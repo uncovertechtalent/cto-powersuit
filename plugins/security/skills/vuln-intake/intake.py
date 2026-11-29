@@ -7,6 +7,9 @@ Inputs, any mix:
   --existing FILE     output of: gh issue list --label security --state all --limit 500 --json number,title,state
   --policy FILE       docs/security/vuln-policy.md; its fix-by table overrides the default windows
 
+from_pentest() reads the confirmed findings of a pentest run record; the pentest skill calls it through
+`pentest.py handover`, which first refuses a record that fails the security.pentest-runs check.
+
 One draft per advisory and package. The window starts on the day the alert was created (Dependabot) or
 on --today (an OSV lookup has no alert date). A draft whose key already appears in an issue title is
 reported as tracked and gets no new draft. Prints the drafts; creates nothing.
@@ -55,6 +58,21 @@ def from_osv(report):
                "since": None, "link": f"https://osv.dev/vulnerability/{v['id']}"}
 
 
+def from_pentest(record):
+    """Confirmed findings of a pentest run record (pentest-run/1, from the pentest skill) with evidence, severity above info."""
+    since = (record.get("finished") or record.get("started") or "")[:10] or None
+    for f in record.get("findings") or []:
+        if not f.get("confirmed") or not f.get("evidence") or f.get("severity") == "info":
+            continue
+        cves = [c for c in f.get("cve") or [] if c]
+        fid = cves[0] if cves else str(f.get("template") or f.get("id") or "finding")
+        target = str(f.get("target") or "")
+        host = target.split("://", 1)[-1].split("/", 1)[0].split("?", 1)[0]  # host:port, no path: the ticket carries no exploit path
+        yield {"id": fid, "aliases": cves[1:], "package": f"host/{host}", "where": host, "severity": level(f.get("severity")),
+               "fixed": [], "summary": str(f.get("title") or ""), "since": since, "kind": "host",
+               "link": f"pentest run {record.get('run_id', '?')}, {len(f.get('evidence') or [])} evidence items in the run record"}
+
+
 def drafts(findings, today, w, existing_titles=()):
     out, tracked, seen = [], [], set()
     for f in findings:
@@ -70,6 +88,23 @@ def drafts(findings, today, w, existing_titles=()):
         since = datetime.date.fromisoformat(f["since"]) if f["since"] else today
         fix_by = since + datetime.timedelta(days=days)
         title = f"[security] {f['id']} {f['package']}: fix by {fix_by.isoformat()}"
+        if f.get("kind") == "host":
+            body = "\n".join([
+                "## Problem", "",
+                f"{f['where']} has the finding {f['id']}" + (f" ({', '.join(f['aliases'])})" if f["aliases"] else "")
+                + f", severity {f['severity']}, confirmed by a pentest run. {f['summary']}".rstrip(),
+                "", f"Evidence: {f['link']}. It stays in the record; no exploit detail goes into the ticket.",
+                f"Reached the team: {since.isoformat()}. Fix-by window for {f['severity']}: {days} days.", "",
+                "## Acceptance criteria", "",
+                f"- A new run of the same scope no longer reports {f['id']} on {f['package'][5:]}.",
+                "- The change that fixes it is live, or the service is no longer reachable from where it should not be.", "",
+                "## Risk", "",
+                "<Is the service reachable from the internet or does it handle credentials? Raise the severity if so. "
+                "Lower it only with a written reason, such as the control that blocks the path.>",
+            ])
+            out.append({"key": key, "title": title, "severity": f["severity"], "fix_by": fix_by.isoformat(), "overdue": fix_by < today,
+                        "labels": ["type: bug", "security", prio], "body": body})
+            continue
         body = "\n".join([
             "## Problem", "",
             f"{f['package']} ({f['where']}) has the known vulnerability {f['id']}"

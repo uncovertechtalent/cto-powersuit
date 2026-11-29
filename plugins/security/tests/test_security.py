@@ -27,6 +27,12 @@
   raw text, sends the reader fenced, stripped and truncated text with no tools in the request, and types, cleans and
   caps the reply or refuses it without an echo; the guard denies every known route into the store and allows the
   known near misses, as a function and as a hook process; the settings snippet. Canary strings only; no network.
+- pentest.py and security.pentest-runs: scope validation (the template, private and public targets, proof of control,
+  wide networks, dates, window, noise) and matching; refusals before any backend call; the tools backend with fake nmap
+  and nuclei on PATH (arguments, exclusions, noise, the nuclei input, a missing tool, a timeout, an answer from outside
+  the scope); the ARTEX adapter against a local fake server (pre-flight order and refusals, scope entries with
+  exclusions cut out, task findings, a timeout, no password or token in any output); the hand-over to intake.py and
+  the baseline validation. No test touches a network target outside the loopback interface.
 
 Standard library only, Python 3.9+. Usage: python3 plugins/security/tests/test_security.py [-v]
 """
@@ -2495,6 +2501,682 @@ def admin_entrances_lists_every_kind_the_skill_walks():
     readme = (MODULE / "README.md").read_text()
     if "security.admin-entrances" not in readme or "### security.admin-entrances" not in readme:
         bad.append("the README has no section for security.admin-entrances")
+    return bad
+
+
+# ---------------------------------------------------------------- pentest
+
+PENTEST_DIR = MODULE / "skills/pentest"
+sys.path.insert(0, str(PENTEST_DIR))
+pentest = load(PENTEST_DIR / "pentest.py", "pentest_skill")
+pentest_check = load(MODULE / "checks/pentest_runs.py", "rule_pentest_runs")
+artex_mod = load(PENTEST_DIR / "backend_artex.py", "backend_artex_test")
+tools_mod = load(PENTEST_DIR / "backend_tools.py", "backend_tools_test")
+PT_CASES = CASES / "pentest"
+
+
+def pt_scope(**over):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    s = {"schema": "pentest-scope/1", "name": "office", "owner": "Example IT",
+         "authorised_by": {"name": "Erika Example", "role": "Head of IT", "date": (now.date() - datetime.timedelta(days=1)).isoformat(),
+                           "reference": "TICKET-1, signed letter"},
+         "targets": ["192.0.2.0/24"], "exclusions": ["192.0.2.1"],
+         "window": {"start": (now - datetime.timedelta(hours=1)).isoformat(), "end": (now + datetime.timedelta(hours=5)).isoformat()},
+         "noise": "quiet"}
+    s.update(over)
+    return s
+
+
+def pt_scope_hostname(**over):
+    """A scope with a host-name target, for the artex backend (the tools backend takes addresses and networks only)."""
+    base = {"targets": ["192.0.2.0/24", "app.example.internal"], "exclusions": ["192.0.2.1"]}
+    base.update(over)
+    return pt_scope(**base)
+
+
+def pt_main(*argv, env=None):
+    """Run pentest.py in process; returns (exit code, stdout)."""
+    old = dict(os.environ)
+    if env is not None:
+        os.environ.clear()
+        os.environ.update(env)
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            code = pentest.main([str(a) for a in argv])
+    finally:
+        os.environ.clear()
+        os.environ.update(old)
+    return code, buf.getvalue()
+
+
+FAKE_TOOL = """#!/usr/bin/env python3
+import json, os, sys, time
+name = os.path.basename(sys.argv[0])
+with open(os.environ["PT_LOG"], "a") as f:
+    f.write(json.dumps([name] + sys.argv[1:]) + "\\n")
+if "--version" in sys.argv or "-version" in sys.argv:
+    print("Nmap version 7.95 ( https://nmap.org )" if name == "nmap" else "", end="")
+    sys.stderr.write("" if name == "nmap" else "[INF] Nuclei Engine Version: v3.3.0\\n")
+    sys.exit(0)
+time.sleep(float(os.environ.get("PT_SLEEP_" + name.upper(), "0")))
+rc = int(os.environ.get("PT_RC_" + name.upper(), "0"))
+if rc:
+    sys.stderr.write(name + ": simulated error output\\n")
+    sys.exit(rc)
+if name == "nuclei":
+    lst = sys.argv[sys.argv.index("-l") + 1]
+    with open(os.environ["PT_LOG"], "a") as f:
+        f.write(json.dumps(["nuclei-input"] + open(lst).read().split()) + "\\n")
+sys.stdout.write(open(os.environ["PT_OUT_" + name.upper()]).read())
+"""
+
+
+def pt_tools(tmp, nmap=True, nuclei=True, nmap_xml="nmap.xml", sleep_nmap="0", rc_nmap="0", rc_nuclei="0"):
+    """A PATH folder with fake nmap and nuclei that log their arguments and print the recorded output."""
+    b = Path(tmp) / "bin"
+    b.mkdir(exist_ok=True)
+    for name, on in (("nmap", nmap), ("nuclei", nuclei)):
+        if on:
+            (b / name).write_text(FAKE_TOOL)
+            (b / name).chmod(0o755)
+    env = dict(os.environ, PATH=str(b) + os.pathsep + os.path.dirname(sys.executable), PT_LOG=str(Path(tmp) / "log.jsonl"),
+               PT_OUT_NMAP=str(PT_CASES / nmap_xml), PT_OUT_NUCLEI=str(PT_CASES / "nuclei.jsonl"), PT_SLEEP_NMAP=sleep_nmap,
+               PT_RC_NMAP=rc_nmap, PT_RC_NUCLEI=rc_nuclei)
+    return env
+
+
+def pt_log(tmp):
+    p = Path(tmp) / "log.jsonl"
+    return [json.loads(x) for x in p.read_text().splitlines()] if p.is_file() else []
+
+
+def pt_write_scope(tmp, scope):
+    p = Path(tmp) / "scope.json"
+    p.write_text(json.dumps(scope))
+    return p
+
+
+def pt_records(runs):
+    return [json.loads(p.read_text()) for p in sorted(Path(runs).glob("*.json")) if not p.name.endswith(".validation.json")]
+
+
+@test
+def pentest_scope_validation():
+    bad = []
+    today = datetime.date.today()
+    errs, _ = pentest.validate_scope(pt_scope(), today)
+    if errs:
+        bad.append(f"a valid scope gives errors: {errs}")
+    tpl = json.loads((MODULE / "templates/security/pentest/scope.json").read_text())
+    errs, _ = pentest.validate_scope(tpl, today)
+    for needle in ("name", "owner", "authorised_by.name", "authorised_by.date", "window", "proof_of_control"):
+        if not any(needle in e for e in errs):
+            bad.append(f"the unfilled template passes on {needle}")
+    cases = [
+        ("public address without proof", pt_scope(targets=["203.0.113.0/28"]), "proof_of_control", False),
+        ("public host without proof", pt_scope(targets=["www.example.com"]), "proof_of_control", True),
+        ("network wider than /16", pt_scope(targets=["10.0.0.0/8"]), "wider than", True),
+        ("authorisation in the future", pt_scope(authorised_by=dict(pt_scope()["authorised_by"], date="2999-01-01")), "future", True),
+        ("no authoriser", pt_scope(authorised_by={"date": "2026-01-01"}), "authorised_by.name", True),
+        ("bad noise", pt_scope(noise="extreme"), "noise", True),
+        ("window too long", pt_scope(window={"start": "2026-01-01T00:00:00+00:00", "end": "2026-03-01T00:00:00+00:00"}), "longer", True),
+        ("window without zone", pt_scope(window={"start": "2026-01-01T00:00:00", "end": "2026-01-02T00:00:00"}), "time zone", True),
+        ("no targets", pt_scope(targets=[]), "at least one", True),
+        ("garbage target", pt_scope(targets=["not a target!"]), "not an address", True),
+    ]
+    for label, scope, needle, doc_private in cases:
+        errs, _ = pentest.validate_scope(scope, today, doc_private=doc_private)
+        if not any(needle in e for e in errs):
+            bad.append(f"{label}: no error with {needle!r}: {errs}")
+    ok = pt_scope(targets=[{"target": "203.0.113.0/28", "proof_of_control": "cloud account 1234 holds this range, contract ref C-9"}])
+    errs, _ = pentest.validate_scope(ok, today, doc_private=False)
+    if errs:
+        bad.append(f"a public target with proof gives errors: {errs}")
+    _, warns = pentest.validate_scope(pt_scope(exclusions=["192.0.2.1", "198.51.100.9"]), today)
+    if not any("198.51.100.9" in w for w in warns):
+        bad.append("an exclusion outside every target gives no warning")
+    errs, _ = pentest.validate_scope(pt_scope(exclusions=["evil.example.com"]), today)
+    if not any("host-name exclusion" in e for e in errs):
+        bad.append("a host-name exclusion that falls under no host-name target is not an error")
+    errs, _ = pentest.validate_scope(pt_scope_hostname(exclusions=["bad.app.example.internal"]), today)  # not under the target
+    errs2, _ = pentest.validate_scope(pt_scope_hostname(targets=["*.app.example.internal"], exclusions=["one.app.example.internal"]), today)
+    if any("host-name exclusion" in e for e in errs2):
+        bad.append("a host-name exclusion under a wildcard target must be allowed")
+    for t, want in (("10.1.2.3", "private"), ("100.100.1.1", "private"), ("fd00::1", "private"), ("8.8.4.0/24", "public"),
+                    ("db.example.internal", "private"), ("example.com", "public"), ("192.0.2.5", "private"),
+                    ("host.corp", "public"), ("host.intranet", "public")):
+        if pentest.classify(*pentest.parse_target(t)) != want:
+            bad.append(f"classify {t}: want {want}")
+    return bad
+
+
+@test
+def pentest_scope_matching():
+    bad = []
+    t, x = ["192.0.2.0/24", "app.example.internal", "*.svc.example.internal", "2001:db8::/64"], ["192.0.2.1", "192.0.2.128/25"]
+    for target, want in (("192.0.2.10", True), ("192.0.2.1", False), ("192.0.2.200", False), ("http://192.0.2.10:8080/x", True),
+                         ("192.0.2.10:22", True), ("198.51.100.1", False), ("app.example.internal", True),
+                         ("https://app.example.internal:443/login", True), ("evil.example.com", False),
+                         ("a.svc.example.internal", True), ("svc.example.internal", False), ("[2001:db8::5]:443", True),
+                         ("2001:db8:1::5", False), ("", False)):
+        if pentest_check.in_scope(target, t, x) != want:
+            bad.append(f"in_scope({target!r}) is not {want}")
+    entries = artex_mod.scope_entries(["192.0.2.0/24", "app.example.internal", "198.51.100.7"], ["192.0.2.1", "app.example.internal"])
+    nets = [v for k, v in entries if k in ("cidr", "ip") and v.startswith("192.0.2.")]
+    if len(nets) != 8 or "192.0.2.1" in nets or "192.0.2.0" not in nets:
+        bad.append(f"a /24 minus one address should be 8 entries without it: {nets}")
+    if ("host", "app.example.internal") in entries or ("ip", "198.51.100.7") not in entries:
+        bad.append(f"excluded host or plain address handled wrong: {entries}")
+    return bad
+
+
+@test
+def pentest_tools_parsers():
+    bad = []
+    assets = tools_mod.parse_nmap_xml((PT_CASES / "nmap.xml").read_text())
+    got = [(a["address"], a["host"], [p["port"] for p in a["ports"]]) for a in assets]
+    if got != [("192.0.2.10", "", [22, 8080]), ("192.0.2.20", "app.example.internal", [443])]:
+        bad.append(f"nmap assets: {got}")
+    fs = tools_mod.parse_nuclei_jsonl((PT_CASES / "nuclei.jsonl").read_text())
+    if len(fs) != 2:
+        return bad + [f"nuclei findings: {len(fs)}, want 2"]
+    f, info = fs
+    if (f["id"], f["severity"], f["cve"], f["confirmed"], f["port"]) != ("CVE-2026-0001", "high", ["CVE-2026-0001"], True, 8080):
+        bad.append(f"nuclei high finding: {f}")
+    if not f["evidence"] or "status-200" not in f["evidence"][0]["detail"] or f["evidence"][1]["kind"] != "request":
+        bad.append("nuclei evidence misses the matcher or the request")
+    if info["confirmed"] or info["severity"] != "info":
+        bad.append("an info result must not count as confirmed")
+    return bad
+
+
+@test
+def pentest_tools_run_end_to_end():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = pt_tools(tmp)
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--seconds", "600", "--runs", runs, env=env)
+        recs = pt_records(runs)
+        if code != 0 or len(recs) != 1:
+            return [f"exit {code}, {len(recs)} records: {out}"]
+        r = recs[0]
+        if r["state"] != "complete" or r["backend"]["name"] != "tools" or r["backend"]["experimental"] or r["model"]["route"] != "none":
+            bad.append(f"record head: {r['state']} {r['backend']} {r['model']}")
+        if r["backend"]["version"] != "nmap-7.95+nuclei-3.3.0":
+            bad.append(f"tool versions: {r['backend']['version']}")
+        if r["scope"]["sha256_start"] != hashlib.sha256(scope.read_bytes()).hexdigest() or r["scope"]["sha256_start"] != r["scope"]["sha256_end"]:
+            bad.append("scope hashes")
+        if len(r["findings"]) != 2 or not all(f["evidence"] for f in r["findings"]):
+            bad.append(f"findings: {r['findings']}")
+        if pentest_check.record_problems(r):
+            bad.append(f"gate problems on a clean run: {pentest_check.record_problems(r)}")
+        log = pt_log(tmp)
+        nmap = next((x for x in log if x[0] == "nmap" and "--version" not in x), [])
+        nuclei = next((x for x in log if x[0] == "nuclei" and "-version" not in x), [])
+        if "-T2" not in nmap or "--exclude" not in nmap or nmap[nmap.index("--exclude") + 1] != "192.0.2.1":
+            bad.append(f"nmap arguments: {nmap}")
+        for flag in ("-duc", "-ni", "-j"):
+            if flag not in nuclei:
+                bad.append(f"nuclei runs without {flag}")
+        if nuclei[nuclei.index("-rl") + 1] != "2":
+            bad.append("quiet noise must cap nuclei at 2 requests per second")
+        inp = next((x for x in log if x[0] == "nuclei-input"), [])
+        if sorted(inp[1:]) != ["192.0.2.10:22", "192.0.2.10:8080", "192.0.2.20:443"]:
+            bad.append(f"nuclei input: {inp}")
+        art = sorted(a["file"].split(".", 1)[1] for a in r["artifacts"])
+        if art != ["nmap.xml", "nuclei.jsonl"]:
+            bad.append(f"artifacts: {art}")
+        if "not validated for this team" not in out:
+            bad.append("an unvalidated backend is not named in the output")
+    return bad
+
+
+@test
+def pentest_refuses_before_any_backend_call():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = pt_tools(tmp)
+        runs = Path(tmp) / "runs"
+        valid = Path(tmp) / "valid.json"
+        valid.write_text(json.dumps(pt_scope()))
+        invalid = Path(tmp) / "invalid.json"
+        invalid.write_text(json.dumps(pt_scope(owner="")))
+        now = datetime.datetime.now(datetime.timezone.utc)
+        cases = [
+            ("target outside the scope", ["--target", "198.51.100.5"], valid, "outside the scope"),
+            ("network wider than the scope", ["--target", "192.0.0.0/16"], valid, "outside the scope"),
+            ("excluded address", ["--target", "192.0.2.1"], valid, "outside the scope"),
+            ("wrong confirmation", ["--confirm", "other"], valid, "--confirm"),
+            ("budget past the window", ["--seconds", str(6 * 3600)], valid, "past the end"),
+            ("outside the window", ["--now", (now + datetime.timedelta(days=1)).isoformat()], valid, "outside the scope window"),
+            ("invalid scope", [], invalid, "invalid"),
+        ]
+        for label, extra, sc, needle in cases:
+            argv = ["run", sc, "--backend", "tools", "--runs", runs] + (["--confirm", "office"] if "--confirm" not in extra else []) + extra
+            code, out = pt_main(*argv, env=env)
+            if code != 2 or needle not in out:
+                bad.append(f"{label}: exit {code}, want 2 with {needle!r}: {out.strip()[:200]}")
+        if pt_log(tmp):
+            bad.append(f"a backend tool ran: {pt_log(tmp)}")
+        if runs.exists():
+            bad.append("a refused run wrote a record")
+    return bad
+
+
+@test
+def pentest_tools_missing_and_timeout():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp, nmap=False, nuclei=False))
+        if code != 3 or "nmap is not on PATH" not in out or "installs nothing" not in out:
+            bad.append(f"missing nmap: exit {code}: {out}")
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp, nuclei=False))
+        if code != 3 or "nuclei is not on PATH" not in out:
+            bad.append(f"missing nuclei: exit {code}: {out}")
+        if runs.exists():
+            bad.append("a missing tool still wrote a record")
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, "--discovery-only",
+                            env=pt_tools(tmp, nuclei=False))
+        recs = pt_records(runs)
+        if code != 0 or not recs or recs[-1]["findings"] or not any("discovery only" in n for n in recs[-1]["notes"]):
+            bad.append(f"discovery only: exit {code}: {out}")
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--seconds", "1", "--runs", runs,
+                            env=pt_tools(tmp, sleep_nmap="5"))
+        recs = pt_records(runs)
+        if code != 1 or not recs or recs[0]["state"] != "timeout":
+            bad.append(f"timeout: exit {code}, records {[r['state'] for r in recs]}")
+        if pt_main("gate", runs)[0] != 1:
+            bad.append("the gate passes a timed-out run")
+    return bad
+
+
+@test
+def pentest_tools_error_exit_is_aborted():
+    """nmap or nuclei exiting non-zero is an aborted run, never a clean one; the gate fails it."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp, rc_nmap="1"))
+        recs = pt_records(runs)
+        if code != 1 or not recs or recs[0]["state"] != "aborted" or "nmap exited 1" not in recs[0]["state_detail"]:
+            bad.append(f"nmap error: exit {code}, records {[(r['state'], r['state_detail']) for r in recs]}")
+        if recs and recs[0]["findings"]:
+            bad.append("an aborted nmap run carried findings")
+        if pt_main("gate", runs)[0] != 1:
+            bad.append("the gate passes an aborted run")
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp, rc_nuclei="2"))
+        recs = pt_records(runs)
+        if code != 1 or not recs or recs[0]["state"] != "aborted" or "nuclei exited 2" not in recs[0]["state_detail"]:
+            bad.append(f"nuclei error: exit {code}, records {[(r['state'], r['state_detail']) for r in recs]}")
+    return bad
+
+
+@test
+def pentest_tools_refuses_a_host_name_target():
+    """The tools backend scans addresses and networks; a host-name target is refused before nmap runs."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        runs = Path(tmp) / "runs"
+        scope = pt_write_scope(tmp, pt_scope_hostname())
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--target", "app.example.internal",
+                            "--runs", runs, env=pt_tools(tmp))
+        if code != 3 or "not host names" not in out or "artex backend" not in out:
+            bad.append(f"host-name target not refused: exit {code}: {out.strip()[:200]}")
+        if pt_log(tmp):
+            bad.append(f"nmap ran for a refused host-name target: {pt_log(tmp)}")
+        # a mixed IPv4 and IPv6 scope is refused by the tools backend
+        code, out = pt_main("run", pt_write_scope(tmp, pt_scope(targets=["192.0.2.0/24", "2001:db8::/64"])),
+                            "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp))
+        if code != 3 or "one IP family" not in out:
+            bad.append(f"mixed IP family not refused: exit {code}: {out.strip()[:200]}")
+    return bad
+
+
+@test
+def pentest_tools_keeps_outside_results_for_the_gate():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs,
+                            env=pt_tools(tmp, nmap_xml="nmap-outside.xml"))
+        recs = pt_records(runs)
+        if code != 1 or not recs or not any(a["address"] == "203.0.113.7" for a in recs[0]["assets"]):
+            bad.append(f"an answer from outside the scope must stay in the record and fail: exit {code}")
+        inp = next((x for x in pt_log(tmp) if x[0] == "nuclei-input"), [])
+        if any(i.startswith("203.0.113.7") for i in inp):
+            bad.append("nuclei was given a host outside the scope")
+        gcode, gout = pt_main("gate", runs)
+        if gcode != 1 or "asset outside the scope: 203.0.113.7" not in gout:
+            bad.append(f"gate: {gout}")
+    return bad
+
+
+class FakeArtex:
+    """A local stand-in for an ARTEX server: the routes the adapter calls, with answers set per test."""
+
+    def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
+                 task_findings=None, assets=None):
+        import http.server, threading
+        self.requests = []
+        self.isolation, self.active = isolation, active
+        self.profiles = profiles if profiles is not None else [{"id": 1, "name": "local", "format": "ollama",
+                                                               "base_url": "http://127.0.0.1:11434/v1", "model": "example-model"}]
+        self.statuses, self.polls = list(statuses), 0
+        self.findings = findings if findings is not None else []
+        self.task_findings = task_findings
+        self.assets = assets if assets is not None else [{"ip": "192.0.2.10", "ports": [8080]}]
+        fake = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def reply(self, code, body, ctype="application/json"):
+                data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def handle_one(self, method):
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n)) if n else None
+                fake.requests.append((method, self.path, body, self.headers.get("Authorization")))
+                path = self.path
+                if path == "/api/auth/login":
+                    ok = body == {"username": "tester", "password": "pw-canary-123"}
+                    return self.reply(200, {"token": "tok-canary-456"}) if ok else self.reply(401, {"error": "bad"})
+                if self.headers.get("Authorization") != "Bearer tok-canary-456":
+                    return self.reply(401, {"error": "no token"})
+                if path == "/api/health":
+                    return self.reply(200, {"ok": True, "isolation": {"mode": fake.isolation}})
+                if path == "/api/tasks" and method == "GET":
+                    return self.reply(200, {"active": fake.active, "tasks": []})
+                if path == "/api/llm/profiles":
+                    return self.reply(200, fake.profiles)
+                if path == "/api/tasks" and method == "POST":
+                    return self.reply(200, {"id": 7})
+                if path == "/api/tasks/7/scope":
+                    return self.reply(200, {"ok": True})
+                if path == "/api/tasks/7":
+                    st = fake.statuses[min(fake.polls, len(fake.statuses) - 1)]
+                    fake.polls += 1
+                    d = {"id": 7, "status": st, "tokens": 1234}
+                    if fake.task_findings is not None:
+                        d["findings"] = fake.task_findings
+                    return self.reply(200, d)
+                if path == "/api/assets":
+                    return self.reply(200, fake.assets)
+                if path == "/api/report?task=7":
+                    return self.reply(200, "# Report\n\nsynthetic\n", "text/markdown")
+                if path == "/api/exploration/findings":
+                    return self.reply(200, {"findings": fake.findings})
+                return self.reply(404, {"error": "no route"})
+
+            def do_GET(self):
+                self.handle_one("GET")
+
+            def do_POST(self):
+                self.handle_one("POST")
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def posted(self, path):
+        return [b for m, p, b, _ in self.requests if m == "POST" and p == path]
+
+
+ARTEX_FINDING = {"id": 31, "task_id": 7, "title": "Model API answers without authentication", "severity": "High",
+                 "target": "http://192.0.2.10:8080/api/tags", "cve": ["CVE-2026-0001"],
+                 "evidence": [{"request": "GET /api/tags", "status": 200}]}
+
+
+def pt_artex(tmp, fake, *extra, scope=None):
+    sc = pt_write_scope(tmp, scope or pt_scope())
+    runs = Path(tmp) / "runs"
+    env = dict(os.environ, ARTEX_PASSWORD="pw-canary-123")
+    code, out = pt_main("run", sc, "--backend", "artex", "--confirm", "office", "--artex-url", fake.url, "--artex-user", "tester",
+                        "--poll-seconds", "0.01", "--seconds", "600", "--runs", runs, *extra, env=env)
+    return code, out, runs
+
+
+@test
+def pentest_artex_run_against_a_fake_server():
+    bad = []
+    fake = FakeArtex(findings=[ARTEX_FINDING, dict(ARTEX_FINDING, id=99, task_id=3), dict(ARTEX_FINDING, id=55, task_id=None)])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, "--backend-version", "0.7.0", "--backend-commit", "e5c7bfc", scope=pt_scope_hostname())
+            recs = pt_records(runs)
+            if code != 0 or len(recs) != 1:
+                return [f"exit {code}: {out}"]
+            r = recs[0]
+            if (r["state"], r["backend"]["experimental"], r["backend"]["version"], r["model"]["route"]) != ("complete", True, "0.7.0", "local"):
+                bad.append(f"record head: {r['state']} {r['backend']} {r['model']}")
+            if [f["id"] for f in r["findings"]] != ["31"] or r["findings"][0]["severity"] != "high" or not r["findings"][0]["confirmed"]:
+                bad.append(f"findings: only this task's finding, mapped: {r['findings']}")
+            if not any("name no task" in n for n in r["notes"]):
+                bad.append("a store finding without a task is not named in the notes")
+            if pentest_check.record_problems(r):
+                bad.append(f"gate problems: {pentest_check.record_problems(r)}")
+            if r["budget"].get("tokens_used") != 1234:
+                bad.append(f"budget: {r['budget']}")
+            created = fake.posted("/api/tasks")
+            if not created or len(created[0]["goal"]) < 80 or "192.0.2.0/24" not in created[0]["goal"] or created[0]["llm_profile_id"] != 1:
+                bad.append(f"create task body: {created}")
+            scope_vals = [b["value"] for b in fake.posted("/api/tasks/7/scope")]
+            if "192.0.2.1" in scope_vals or "192.0.2.0/24" in scope_vals or "app.example.internal" not in scope_vals or len(scope_vals) != 9:
+                bad.append(f"scope entries must cut the excluded address out of the network: {scope_vals}")
+            order = [p for m, p, _, _ in fake.requests]
+            if order[:4] != ["/api/auth/login", "/api/health", "/api/tasks", "/api/llm/profiles"]:
+                bad.append(f"pre-flight order: {order[:4]}")
+            text = out + json.dumps(r) + "".join(p.read_text() for p in runs.iterdir())
+            for canary in ("pw-canary-123", "tok-canary-456"):
+                if canary in text:
+                    bad.append(f"{canary} reached the output or the record")
+            if not (runs / f"{r['run_id']}.report.md").is_file():
+                bad.append("the report is not stored beside the record")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_artex_rented_gpu_model_host():
+    """A model on a GPU host the operator declares in the scope runs as 'rented', without --allow-remote-model."""
+    bad = []
+    host = "198.51.100.50"  # a documentation address, off the adapter's estate ranges
+    fake = FakeArtex(profiles=[{"id": 1, "base_url": f"http://{host}:11434/v1", "model": "ablated-model"}])
+    scope = pt_scope(model_hosts=[{"host": host, "note": "the rented GPU I run the model image on, billed by the hour"}])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=scope)
+            r = pt_records(runs)
+            if code != 0 or not r:
+                bad.append(f"a declared GPU host should run without --allow-remote-model: exit {code}: {out[:200]}")
+            elif r[0]["model"]["route"] != "rented" or r[0]["model"]["host"] != host or "rented GPU" not in r[0]["model"]["note"]:
+                bad.append(f"the route should be rented, with the host and note recorded: {r[0]['model']}")
+    finally:
+        fake.close()
+    # the same off-estate host, but not declared in the scope, is a third party and is refused
+    fake = FakeArtex(profiles=[{"id": 1, "base_url": f"http://{host}:11434/v1", "model": "m"}])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake)
+            if code != 3 or "third party" not in out:
+                bad.append(f"an undeclared off-estate host must be refused: exit {code}: {out[:200]}")
+    finally:
+        fake.close()
+    for host_in, hosts, want in (("127.0.0.1", [], "local"), ("10.0.0.5", [], "local"), ("gpu.example.com", [], "remote"),
+                                 ("gpu.example.com", [{"host": "gpu.example.com", "note": "x"}], "rented"),
+                                 ("gpu.example.com", ["gpu.example.com"], "rented")):
+        route, _ = artex_mod.classify_model_host(host_in, hosts)
+        if route != want:
+            bad.append(f"classify_model_host({host_in!r}, {hosts}) is {route}, want {want}")
+    return bad
+
+
+@test
+def pentest_artex_refusals():
+    bad = []
+    cases = [
+        ("not isolated", FakeArtex(isolation="degraded"), [], "isolation mode"),
+        ("another task active", FakeArtex(active="3"), [], "another task"),
+        ("remote model", FakeArtex(profiles=[{"id": 1, "base_url": "https://api.example.com/v1", "model": "m"}]), [], "third party"),
+        ("several profiles, none default", FakeArtex(profiles=[{"id": 1, "base_url": "http://127.0.0.1:1/v1"},
+                                                                {"id": 2, "base_url": "http://127.0.0.1:2/v1"}]), [], "--llm-profile"),
+        ("unknown profile", FakeArtex(), ["--llm-profile", "9"], "not on the server"),
+    ]
+    for label, fake, extra, needle in cases:
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                code, out, runs = pt_artex(tmp, fake, *extra)
+                if code != 3 or needle not in out:
+                    bad.append(f"{label}: exit {code}, want 3 with {needle!r}: {out.strip()[:200]}")
+                if fake.posted("/api/tasks"):
+                    bad.append(f"{label}: a task was created")
+                if runs.exists():
+                    bad.append(f"{label}: a record was written")
+        finally:
+            fake.close()
+    fake = FakeArtex(profiles=[{"id": 1, "base_url": "https://api.example.com/v1", "model": "m"}])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, "--allow-remote-model")
+            r = pt_records(runs)
+            if code != 0 or r[0]["model"]["route"] != "remote":
+                bad.append(f"--allow-remote-model must run and record the remote route: exit {code}")
+    finally:
+        fake.close()
+    b = artex_mod.ArtexBackend(url="http://artex.example.com:8787", user="tester")
+    if not any("https" in m for m in b.available()):
+        bad.append("plain http to a server outside the estate must not be ready")
+    b = artex_mod.ArtexBackend(url="https://artex.example.com", user="tester")
+    if not any("ARTEX_PASSWORD" in m for m in b.available()) and not os.environ.get("ARTEX_PASSWORD"):
+        bad.append("a missing password is not named")
+    return bad
+
+
+@test
+def pentest_artex_timeout_and_task_findings():
+    bad = []
+    fake = FakeArtex(statuses=("running", "Incomplete scan (timeout)"), task_findings=[dict(ARTEX_FINDING, evidence=[])])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake)
+            r = pt_records(runs)
+            if code != 1 or not r or r[0]["state"] != "timeout":
+                bad.append(f"a timed-out task: exit {code}, state {r and r[0]['state']}")
+            elif r[0]["findings"][0]["confirmed"]:
+                bad.append("a finding without evidence counts as confirmed")
+            gcode, gout = pt_main("gate", runs)
+            if gcode != 1 or "lacks evidence" not in gout or "ended timeout" not in gout:
+                bad.append(f"gate: {gout}")
+    finally:
+        fake.close()
+    for status, want in (("completed", "complete"), ("Incomplete scan (timeout)", "timeout"), ("failed", "aborted"),
+                         ("running", None), ("planning", None)):
+        if artex_mod.map_status(status) != want:
+            bad.append(f"map_status({status!r}) is not {want}")
+    return bad
+
+
+@test
+def pentest_handover_and_validation():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        env = pt_tools(tmp)
+        pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=env)
+        rec_path = next(p for p in runs.glob("*.json") if not p.name.endswith(".validation.json"))
+        code, out = pt_main("handover", rec_path, "--json", "--today", datetime.date.today().isoformat())
+        data = json.loads(out)
+        if code != 0 or len(data["drafts"]) != 1:
+            return [f"handover: exit {code}: {out[:300]}"]
+        d = data["drafts"][0]
+        if d["severity"] != "high" or d["labels"][2] != "P1" or "CVE-2026-0001" not in d["title"] or "host/192.0.2.10:8080" not in d["title"]:
+            bad.append(f"draft: {d['title']} {d['labels']}")
+        fix_by = datetime.date.fromisoformat(json.loads(rec_path.read_text())["finished"][:10]) + datetime.timedelta(days=30)
+        if d["fix_by"] != fix_by.isoformat():
+            bad.append(f"fix-by {d['fix_by']}, want {fix_by}")
+        if "curl" in d["body"] or "/api/admin" in d["body"]:
+            bad.append("the ticket body carries exploit detail from the evidence")
+        if data["backend_trusted"]:
+            bad.append("an unvalidated backend reported as trusted")
+        code, out = pt_main("handover", rec_path, "--existing", _pt_existing(tmp, d["title"]))
+        if "tracked:" not in out:
+            bad.append("an existing ticket is not seen as tracked")
+        code, out = pt_main("validate", rec_path, "--baseline", PT_CASES / "baseline.json")
+        v = json.loads(rec_path.with_name(rec_path.name[:-5] + ".validation.json").read_text())
+        if code != 1 or v["result"] != "not trusted" or v["found"] != ["CVE-2026-0001 192.0.2.10:8080"] or len(v["missed"]) != 1:
+            bad.append(f"validation with a miss: exit {code}: {v}")
+        one = Path(tmp) / "baseline-one.json"
+        base = json.loads((PT_CASES / "baseline.json").read_text())
+        base["findings"] = base["findings"][:1]
+        one.write_text(json.dumps(base))
+        code, out = pt_main("validate", rec_path, "--baseline", one)
+        if code != 0 or "trusted:" not in out:
+            bad.append(f"validation that finds the baseline: exit {code}: {out}")
+        pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=env)
+        newest = max(pt_records(runs), key=lambda r: r["started"] + r["run_id"])
+        if not any(r["backend"]["trusted"] for r in pt_records(runs)):
+            bad.append(f"the next run of the validated backend is not marked trusted: {newest['backend']}")
+        rec = json.loads(rec_path.read_text())
+        rec["findings"][0]["evidence"] = []
+        broken = Path(tmp) / "broken.json"
+        broken.write_text(json.dumps(rec))
+        code, out = pt_main("handover", broken)
+        if code != 1 or "refused" not in out:
+            bad.append("handover of a record that fails the gate is not refused")
+    return bad
+
+
+def _pt_existing(tmp, title):
+    p = Path(tmp) / "existing.json"
+    p.write_text(json.dumps([{"number": 1, "title": title, "state": "OPEN"}]))
+    return p
+
+
+@test
+def pentest_skill_text():
+    bad = []
+    skill = (MODULE / "skills/pentest/SKILL.md").read_text()
+    for needle in ("authorised in writing", "experimental", "isolated", "ARTEX code", "security.pentest-runs", "--confirm",
+                   "rented", "local"):
+        if needle not in skill:
+            bad.append(f"SKILL.md does not say {needle!r}")
+    if "No ARTEX code, prompt or template is in this repository" not in skill:
+        bad.append("SKILL.md must state plainly that no ARTEX code is in the repository")
+    # The shipped files use only documentation addresses (RFC 5737 and 3849) and loopback for host examples. The private
+    # range constants carry a mask, so they are stripped first and not read as a host; any remaining bare IPv4 that is not
+    # a documentation address is a leak. This catches a real host address without naming any host here.
+    ipv4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+    allowed = ("192.0.2.", "198.51.100.", "203.0.113.")
+    for f in list(PENTEST_DIR.glob("*.py")) + [PENTEST_DIR / "SKILL.md"]:
+        text = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}/\d{1,2}\b", "", f.read_text())
+        leaked = [a for a in ipv4.findall(text) if a not in ("127.0.0.1", "0.0.0.0") and not a.startswith(allowed)]
+        if leaked:
+            bad.append(f"{f.name} names a non-documentation address: {sorted(set(leaked))}")
     return bad
 
 
