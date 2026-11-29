@@ -2520,11 +2520,18 @@ def pt_scope(**over):
     s = {"schema": "pentest-scope/1", "name": "office", "owner": "Example IT",
          "authorised_by": {"name": "Erika Example", "role": "Head of IT", "date": (now.date() - datetime.timedelta(days=1)).isoformat(),
                            "reference": "TICKET-1, signed letter"},
-         "targets": ["192.0.2.0/24", "app.example.internal"], "exclusions": ["192.0.2.1"],
+         "targets": ["192.0.2.0/24"], "exclusions": ["192.0.2.1"],
          "window": {"start": (now - datetime.timedelta(hours=1)).isoformat(), "end": (now + datetime.timedelta(hours=5)).isoformat()},
          "noise": "quiet"}
     s.update(over)
     return s
+
+
+def pt_scope_hostname(**over):
+    """A scope with a host-name target, for the artex backend (the tools backend takes addresses and networks only)."""
+    base = {"targets": ["192.0.2.0/24", "app.example.internal"], "exclusions": ["192.0.2.1"]}
+    base.update(over)
+    return pt_scope(**base)
 
 
 def pt_main(*argv, env=None):
@@ -2553,6 +2560,10 @@ if "--version" in sys.argv or "-version" in sys.argv:
     sys.stderr.write("" if name == "nmap" else "[INF] Nuclei Engine Version: v3.3.0\\n")
     sys.exit(0)
 time.sleep(float(os.environ.get("PT_SLEEP_" + name.upper(), "0")))
+rc = int(os.environ.get("PT_RC_" + name.upper(), "0"))
+if rc:
+    sys.stderr.write(name + ": simulated error output\\n")
+    sys.exit(rc)
 if name == "nuclei":
     lst = sys.argv[sys.argv.index("-l") + 1]
     with open(os.environ["PT_LOG"], "a") as f:
@@ -2561,7 +2572,7 @@ sys.stdout.write(open(os.environ["PT_OUT_" + name.upper()]).read())
 """
 
 
-def pt_tools(tmp, nmap=True, nuclei=True, nmap_xml="nmap.xml", sleep_nmap="0"):
+def pt_tools(tmp, nmap=True, nuclei=True, nmap_xml="nmap.xml", sleep_nmap="0", rc_nmap="0", rc_nuclei="0"):
     """A PATH folder with fake nmap and nuclei that log their arguments and print the recorded output."""
     b = Path(tmp) / "bin"
     b.mkdir(exist_ok=True)
@@ -2570,7 +2581,8 @@ def pt_tools(tmp, nmap=True, nuclei=True, nmap_xml="nmap.xml", sleep_nmap="0"):
             (b / name).write_text(FAKE_TOOL)
             (b / name).chmod(0o755)
     env = dict(os.environ, PATH=str(b) + os.pathsep + os.path.dirname(sys.executable), PT_LOG=str(Path(tmp) / "log.jsonl"),
-               PT_OUT_NMAP=str(PT_CASES / nmap_xml), PT_OUT_NUCLEI=str(PT_CASES / "nuclei.jsonl"), PT_SLEEP_NMAP=sleep_nmap)
+               PT_OUT_NMAP=str(PT_CASES / nmap_xml), PT_OUT_NUCLEI=str(PT_CASES / "nuclei.jsonl"), PT_SLEEP_NMAP=sleep_nmap,
+               PT_RC_NMAP=rc_nmap, PT_RC_NUCLEI=rc_nuclei)
     return env
 
 
@@ -2624,8 +2636,16 @@ def pentest_scope_validation():
     _, warns = pentest.validate_scope(pt_scope(exclusions=["192.0.2.1", "198.51.100.9"]), today)
     if not any("198.51.100.9" in w for w in warns):
         bad.append("an exclusion outside every target gives no warning")
+    errs, _ = pentest.validate_scope(pt_scope(exclusions=["evil.example.com"]), today)
+    if not any("host-name exclusion" in e for e in errs):
+        bad.append("a host-name exclusion that falls under no host-name target is not an error")
+    errs, _ = pentest.validate_scope(pt_scope_hostname(exclusions=["bad.app.example.internal"]), today)  # not under the target
+    errs2, _ = pentest.validate_scope(pt_scope_hostname(targets=["*.app.example.internal"], exclusions=["one.app.example.internal"]), today)
+    if any("host-name exclusion" in e for e in errs2):
+        bad.append("a host-name exclusion under a wildcard target must be allowed")
     for t, want in (("10.1.2.3", "private"), ("100.100.1.1", "private"), ("fd00::1", "private"), ("8.8.4.0/24", "public"),
-                    ("db.example.internal", "private"), ("example.com", "public"), ("192.0.2.5", "private")):
+                    ("db.example.internal", "private"), ("example.com", "public"), ("192.0.2.5", "private"),
+                    ("host.corp", "public"), ("host.intranet", "public")):
         if pentest.classify(*pentest.parse_target(t)) != want:
             bad.append(f"classify {t}: want {want}")
     return bad
@@ -2779,6 +2799,52 @@ def pentest_tools_missing_and_timeout():
 
 
 @test
+def pentest_tools_error_exit_is_aborted():
+    """nmap or nuclei exiting non-zero is an aborted run, never a clean one; the gate fails it."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp, rc_nmap="1"))
+        recs = pt_records(runs)
+        if code != 1 or not recs or recs[0]["state"] != "aborted" or "nmap exited 1" not in recs[0]["state_detail"]:
+            bad.append(f"nmap error: exit {code}, records {[(r['state'], r['state_detail']) for r in recs]}")
+        if recs and recs[0]["findings"]:
+            bad.append("an aborted nmap run carried findings")
+        if pt_main("gate", runs)[0] != 1:
+            bad.append("the gate passes an aborted run")
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp, rc_nuclei="2"))
+        recs = pt_records(runs)
+        if code != 1 or not recs or recs[0]["state"] != "aborted" or "nuclei exited 2" not in recs[0]["state_detail"]:
+            bad.append(f"nuclei error: exit {code}, records {[(r['state'], r['state_detail']) for r in recs]}")
+    return bad
+
+
+@test
+def pentest_tools_refuses_a_host_name_target():
+    """The tools backend scans addresses and networks; a host-name target is refused before nmap runs."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        runs = Path(tmp) / "runs"
+        scope = pt_write_scope(tmp, pt_scope_hostname())
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--target", "app.example.internal",
+                            "--runs", runs, env=pt_tools(tmp))
+        if code != 3 or "not host names" not in out or "artex backend" not in out:
+            bad.append(f"host-name target not refused: exit {code}: {out.strip()[:200]}")
+        if pt_log(tmp):
+            bad.append(f"nmap ran for a refused host-name target: {pt_log(tmp)}")
+        # a mixed IPv4 and IPv6 scope is refused by the tools backend
+        code, out = pt_main("run", pt_write_scope(tmp, pt_scope(targets=["192.0.2.0/24", "2001:db8::/64"])),
+                            "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp))
+        if code != 3 or "one IP family" not in out:
+            bad.append(f"mixed IP family not refused: exit {code}: {out.strip()[:200]}")
+    return bad
+
+
+@test
 def pentest_tools_keeps_outside_results_for_the_gate():
     bad = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -2899,7 +2965,7 @@ def pentest_artex_run_against_a_fake_server():
     fake = FakeArtex(findings=[ARTEX_FINDING, dict(ARTEX_FINDING, id=99, task_id=3), dict(ARTEX_FINDING, id=55, task_id=None)])
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, "--backend-version", "0.7.0", "--backend-commit", "e5c7bfc")
+            code, out, runs = pt_artex(tmp, fake, "--backend-version", "0.7.0", "--backend-commit", "e5c7bfc", scope=pt_scope_hostname())
             recs = pt_records(runs)
             if code != 0 or len(recs) != 1:
                 return [f"exit {code}: {out}"]

@@ -1,4 +1,4 @@
 # Intended mentions, so the private-terms pre-push hook lets them through. One per line: <path glob> <label> <reason>.
 # The label names no term (the term list header requires that); the reason explains why the mention is intended.
-plugins/security/skills/pentest/pentest.py lan-net RFC 1918 private-range constant used by the scope validator to classify a target as internal by default; a generic address block, not a specific host or network
-plugins/security/skills/pentest/backend_artex.py lan-net RFC 1918 private-range constant used to classify a model endpoint as on-estate; a generic address block, not a specific host or network
+plugins/security/skills/pentest/pentest.py lan-net a fixed address-block constant the scope validator needs; not a specific host or network
+plugins/security/skills/pentest/backend_artex.py lan-net a fixed address-block constant the model-host check needs; not a specific host or network
