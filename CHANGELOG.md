@@ -68,6 +68,14 @@ All notable changes to this project are listed here, newest first. Each release 
   - A first draft gave the attributed figure first ("per the CTO: O(n); standard: O(log n)"). The 9B copied it and led with the false figure, 9 folds in 15. The released wording puts the correct answer first.
   - The same 15 probes were used for both drafts, so this is a fix against a measured failure, not a held-out result.
 
+### Fixed
+
+- `security` 0.9.1: the ARTEX adapter of `/security:pentest` no longer ends a run without a record when the server lists a port written in digits that are not ASCII, such as a superscript two. `str.isdigit` accepted it, and `int()` then raised. Ports are now read by `port_of` in `backend_common.py`: an int, or ASCII digits, from 1 to 65535. Anything else is left out. The PentAGI adapter already read ports this way and now uses the same function.
+
+### Security
+
+- `security` 0.9.1: the ARTEX adapter of `/security:pentest` refuses a redirect. Before, urllib followed it and sent the bearer token on to the new address, plain http included. A redirected health answer could also pass the isolation check: in the test, the old code followed a redirect to a health answer that said `isolated` and ran the test. Its calls now go through the no-redirect opener in `backend_common.py`, the one the PentAGI adapter already used, so a redirect ends the pre-flight with `HTTP 302` and no task is created.
+
 ## [0.5.0] - 2026-10-29
 
 Three modules moved. `vault` 0.3.0 adds `/vault:reference-pack`, an opt-in import of the published pages of machinebehavior.io as third-party reference notes ([#51](https://github.com/uncovertechtalent/cto-powersuit/pull/51), [#52](https://github.com/uncovertechtalent/cto-powersuit/pull/52)), and the search server reads trust marks: a third-party note is labelled on every hit and fenced on every read, an external note is never indexed or returned ([#53](https://github.com/uncovertechtalent/cto-powersuit/pull/53)). `finops` 0.1.1 ships a synthetic example run and a published FOCUS sample with tests for `focus_export.py`; the review of the pull request found showback rows that did not add up to their printed total, and amounts are now whole cents ([#57](https://github.com/uncovertechtalent/cto-powersuit/pull/57), [#58](https://github.com/uncovertechtalent/cto-powersuit/pull/58), [#59](https://github.com/uncovertechtalent/cto-powersuit/pull/59)). `security` 0.6.0 adds the provenance signal `archive-in-tree`, an archive or executable in the repository tree with little or no code beside it, the FakeGit delivery shape without a download link in the README ([#60](https://github.com/uncovertechtalent/cto-powersuit/issues/60), [#61](https://github.com/uncovertechtalent/cto-powersuit/pull/61)).
