@@ -31,7 +31,7 @@
   wide networks, dates, window, noise) and matching; refusals before any backend call; the tools backend with fake nmap
   and nuclei on PATH (arguments, exclusions, noise, the nuclei input, a missing tool, a timeout, an answer from outside
   the scope); the ARTEX adapter against a local fake server (pre-flight order and refusals, scope entries with
-  exclusions cut out, task findings, a timeout, no password or token in any output); the Strix adapter against a fake
+  exclusions cut out, task findings, a timeout, a refused redirect, odd ports, no password or token in any output); the Strix adapter against a fake
   strix and docker on PATH (the command line, the empty settings and MCP files, the environment allowlist, the
   refusals, the model routes, a timeout, unclean ends, a finding outside the scope, no key in any output); the PentAGI
   adapter against a local fake server (pre-flight order and refusals, the findings block, a timeout, a task waiting
@@ -2872,10 +2872,10 @@ class FakeArtex:
     """A local stand-in for an ARTEX server: the routes the adapter calls, with answers set per test."""
 
     def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
-                 task_findings=None, assets=None):
+                 task_findings=None, assets=None, redirect=False):
         import http.server, threading
         self.requests = []
-        self.isolation, self.active = isolation, active
+        self.isolation, self.active, self.redirect = isolation, active, redirect
         self.profiles = profiles if profiles is not None else [{"id": 1, "name": "local", "format": "ollama",
                                                                "base_url": "http://127.0.0.1:11434/v1", "model": "example-model"}]
         self.statuses, self.polls = list(statuses), 0
@@ -2906,6 +2906,14 @@ class FakeArtex:
                     return self.reply(200, {"token": "tok-canary-456"}) if ok else self.reply(401, {"error": "bad"})
                 if self.headers.get("Authorization") != "Bearer tok-canary-456":
                     return self.reply(401, {"error": "no token"})
+                if path == "/elsewhere":  # where a redirect points; reached only if the token was sent on
+                    return self.reply(200, {"ok": True, "isolation": {"mode": "isolated"}})
+                if path == "/api/health" and fake.redirect:
+                    self.send_response(302)
+                    self.send_header("Location", fake.url + "/elsewhere")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return None
                 if path == "/api/health":
                     return self.reply(200, {"ok": True, "isolation": {"mode": fake.isolation}})
                 if path == "/api/tasks" and method == "GET":
@@ -3077,6 +3085,45 @@ def pentest_artex_refusals():
     b = artex_mod.ArtexBackend(url="https://artex.example.com", user="tester")
     if not any("ARTEX_PASSWORD" in m for m in b.available()) and not os.environ.get("ARTEX_PASSWORD"):
         bad.append("a missing password is not named")
+    return bad
+
+
+@test
+def pentest_artex_refuses_a_redirect_and_reads_ports_strictly():
+    """A redirect is an error, so the token never moves on; a port that is not ASCII digits from 1 to 65535 is left
+    out, and never ends the run without a record."""
+    bad = []
+    fake = FakeArtex(redirect=True)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake)
+            if code != 3 or "HTTP 302" not in out:
+                bad.append(f"a redirect must be refused before a task is created: exit {code}: {out.strip()[:200]}")
+            if any(p == "/elsewhere" for _, p, _, _ in fake.requests):
+                bad.append("the redirect was followed, with the token")
+            if fake.posted("/api/tasks"):
+                bad.append("a task was created")
+            if runs.exists():
+                bad.append("a refused run wrote a record")
+    finally:
+        fake.close()
+    odd = [{"ip": "192.0.2.10", "ports": [8080, "\u00b2", 0, 70000, True, "22", {"port": "\u00b2"}, {"port": 443, "service": "https"}]}]
+    fake = FakeArtex(assets=odd, findings=[ARTEX_FINDING])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake)
+            r = pt_records(runs)
+            if code != 0 or not r:
+                bad.append(f"odd ports must not end the run without a record: exit {code}: {out.strip()[:200]}")
+            elif [p["port"] for a in r[0]["assets"] for p in a["ports"]] != [8080, 22, 443]:
+                bad.append(f"ports: want 8080, 22 and 443 only: {r[0]['assets']}")
+            elif not any(n.startswith("5 ports the server listed were not port numbers") for n in r[0]["notes"]):
+                bad.append(f"the ports left out are not counted in the notes: {r[0]['notes']}")
+    finally:
+        fake.close()
+    for v, want in ((8080, 8080), ("8080", 8080), ("\u00b2", None), ("0", None), (65536, None), (True, None), (None, None), ("8 0", None)):
+        if artex_mod.port_of(v) != want:
+            bad.append(f"port_of({v!r}) is not {want}")
     return bad
 
 
@@ -3725,8 +3772,8 @@ def pentest_pentagi_unclean_ends_and_scope():
         bad.append("a block that is not JSON must read as no block")
     odd = {"assets": [{"address": "192.0.2.10", "ports": ["\u00b2", 70000, True, "443"]}],
            "findings": [dict(PENTAGI_BLOCK["findings"][0], port="\u00b2"), "not an object"]}
-    (assets, findings, dropped), _ = pentagi_mod.findings_block([pentagi_result(odd)])
-    if [p["port"] for p in assets[0]["ports"]] != [443] or findings[0]["port"] is not None or dropped != 1:
+    (assets, findings, dropped, ports), _ = pentagi_mod.findings_block([pentagi_result(odd)])
+    if [p["port"] for p in assets[0]["ports"]] != [443] or findings[0]["port"] is not None or dropped != 1 or ports != 3:
         bad.append(f"ports from model text must be ASCII digits from 1 to 65535, and a dropped entry counted: {assets} {findings}")
     fake = FakePentagi(statuses=("running",), hang=20)  # the server stops answering polls
     try:
