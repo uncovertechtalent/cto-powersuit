@@ -3222,14 +3222,15 @@ vulns = open(cfg["vulns"]).read() if cfg.get("vulns") else "[]"
 open(os.path.join(run, "vulnerabilities.json"), "w").write(vulns)
 open(os.path.join(run, "penetration_test_report.md"), "w").write("# Security Penetration Test Report\\n\\nsynthetic\\n")
 record(cfg.get("status", "completed"))
-print("scan finished")
+print("model key " + str(os.environ.get("LLM_API_KEY")) if cfg.get("print_key") else "scan finished")
 sys.exit(cfg["rc"] if "rc" in cfg else 2 if vulns.strip() not in ("", "[]") else 0)
 """
 
 FAKE_DOCKER = """#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
 cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "fake.json")))
 args = sys.argv[1:]
+time.sleep(cfg.get("docker_sleep", 0) if args[0] == "info" else 0)
 with open(cfg["log"], "a") as f:
     f.write(json.dumps(["docker", args]) + "\\n")
 print({"info": "27.3.1", "image": "sha256:" + "ab" * 32, "network": "pentest-net", "ps": cfg.get("docker_ps", "")}.get(args[0], ""))
@@ -3404,7 +3405,7 @@ def pentest_strix_timeout_and_unclean_ends():
             bad.append(f"a leftover sandbox container is not named: {r[0]['notes']}")
         if pt_main("gate", runs)[0] != 1:
             bad.append("the gate passes a timed-out run")
-    for label, kw, want in (("strix failed", dict(status="failed", rc=1), "'failed'"),
+    for label, kw, want in (("strix failed", dict(status="failed", rc=1, print_key=True, docker_ps="c0ffee"), "'failed'"),
                             ("stopped at a cost or turn limit", dict(status="stopped", rc=0), "cost or turn limit"),
                             ("an unreadable findings file", dict(vulns=str(PT_CASES / "nmap.xml"), rc=2), "could not be read")):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3414,6 +3415,32 @@ def pentest_strix_timeout_and_unclean_ends():
                 bad.append(f"{label}: exit {code}, {[(x['state'], x['state_detail']) for x in r]}")
             if pt_main("gate", runs)[0] != 1:
                 bad.append(f"{label}: the gate passes it")
+            if label == "strix failed":
+                if not r or "[redacted]" not in r[0]["state_detail"]:
+                    bad.append(f"the failed run's output tail is not in the record with the key redacted: {r and r[0]['state_detail']}")
+                if not r or not any("label=strix-run-id=" in n for n in r[0]["notes"]):
+                    bad.append("a leftover sandbox container after a failed run is not named")
+                text = out + "".join(p.read_text() for p in runs.iterdir())
+                if any(c in text for c in STRIX_CANARIES):
+                    bad.append("a key Strix printed reached the record")
+    return bad
+
+
+@test
+def pentest_strix_window_holds_the_stop_time():
+    """The budget plus the 60 s Strix gets to stop must fit the window, and a slow pre-flight cuts the budget."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        end = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=5)
+        code, out, runs = pt_strix(tmp, "--seconds", str(5 * 3600 - 30))
+        if code != 2 or "plus 60 s for the strix backend to stop" not in out or pt_strix_calls(tmp, "strix"):
+            bad.append(f"a budget that leaves no time to stop must be refused before strix runs: exit {code}: {out.strip()[:200]}")
+        scope = pt_scope_hostname(window={"start": (end - datetime.timedelta(hours=6)).isoformat(), "end": end.isoformat()})
+        now = (end - datetime.timedelta(seconds=100)).isoformat()
+        code, out, runs = pt_strix(tmp, "--now", now, "--seconds", "39", scope=scope, docker_sleep=2)
+        r = pt_records(runs)
+        if code != 0 or "the budget is cut to" not in out or not r or r[0]["budget"]["seconds"] >= 39:
+            bad.append(f"a slow pre-flight must cut the budget, and the record must say so: exit {code}: {out.strip()[:200]}")
     return bad
 
 
@@ -3423,6 +3450,7 @@ def pentest_strix_keeps_outside_findings_for_the_gate():
     with tempfile.TemporaryDirectory() as tmp:
         vulns = json.loads((PT_CASES / "strix-vulnerabilities.json").read_text())
         vulns.append(dict(vulns[0], id="vuln-0003", target="https://203.0.113.7", endpoint="https://203.0.113.7/login"))
+        vulns.append(dict(vulns[0], id="vuln-0004", target="https://198.51.100.9", endpoint="https://app.example.internal/x"))
         extra = Path(tmp) / "vulns.json"
         extra.write_text(json.dumps(vulns))
         code, out, runs = pt_strix(tmp, vulns=str(extra))
@@ -3432,8 +3460,8 @@ def pentest_strix_keeps_outside_findings_for_the_gate():
         elif not any("outside the requested targets" in n for n in r[0]["notes"]):
             bad.append("the note does not count the finding outside the scope")
         gcode, gout = pt_main("gate", runs)
-        if gcode != 1 or "outside the scope: 203.0.113.7" not in gout:
-            bad.append(f"gate: {gout}")
+        if gcode != 1 or "outside the scope: 203.0.113.7" not in gout or "outside the scope: 198.51.100.9" not in gout:
+            bad.append(f"gate: a target outside the scope must be recorded even when the endpoint is inside: {gout}")
     f = strix_mod.map_finding({"id": 7, "severity": "Critical", "target": "app.example.internal", "endpoint": "/x",
                                "confidence": "high", "evidence": "", "cve": ["CVE-2026-0003", "not-a-cve"]})
     if f["confirmed"] or f["target"] != "app.example.internal" or f["cve"] != ["CVE-2026-0003"] or f["severity"] != "critical":
