@@ -70,6 +70,7 @@ All notable changes to this project are listed here, newest first. Each release 
 
 ### Fixed
 
+- `security` 0.9.2: the deterministic backend of `/security:pentest` no longer ends a run without a record when nmap's XML lists an open port whose `portid` is not a number, such as letters, an empty value or no `portid` at all. `int()` raised after the scan had run. The backend now reads the `portid` with the same `port_of` as the agentic adapters: an int, or ASCII digits, from 1 to 65535. An open port outside that is left out, and the record's notes count it. Before, port 0 and numbers above 65535 were recorded. A nuclei result's port goes through the same function, so a port outside that range reads as none.
 - `security` 0.9.1: the ARTEX adapter of `/security:pentest` no longer ends a run without a record when the server lists a port written in digits that are not ASCII, such as a superscript two. `str.isdigit` accepted it, and `int()` then raised. Ports are now read by `port_of` in `backend_common.py`: an int, or ASCII digits, from 1 to 65535. Anything else is left out, and the record's notes count what was left out. Before, port 0 and numbers above 65535 were recorded as ports, so an older ARTEX record can list them. The PentAGI adapter already read ports this way and now uses the same function, and it counts the ports it leaves out too.
 
 ### Security

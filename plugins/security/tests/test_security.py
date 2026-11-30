@@ -30,7 +30,7 @@
 - pentest.py and security.pentest-runs: scope validation (the template, private and public targets, proof of control,
   wide networks, dates, window, noise) and matching; refusals before any backend call; the tools backend with fake nmap
   and nuclei on PATH (arguments, exclusions, noise, the nuclei input, a missing tool, a timeout, an answer from outside
-  the scope); the ARTEX adapter against a local fake server (pre-flight order and refusals, scope entries with
+  the scope, open ports whose portid is not a port number); the ARTEX adapter against a local fake server (pre-flight order and refusals, scope entries with
   exclusions cut out, task findings, a timeout, a refused redirect, odd ports, no password or token in any output); the Strix adapter against a fake
   strix and docker on PATH (the command line, the empty settings and MCP files, the environment allowlist, the
   refusals, the model routes, a timeout, unclean ends, a finding outside the scope, no key in any output); the PentAGI
@@ -2692,6 +2692,30 @@ def pentest_tools_parsers():
         bad.append("nuclei evidence misses the matcher or the request")
     if info["confirmed"] or info["severity"] != "info":
         bad.append("an info result must not count as confirmed")
+    return bad
+
+
+@test
+def pentest_tools_reads_nmap_ports_strictly():
+    """An open port whose portid is not a number from 1 to 65535 is left out and counted; the run still ends with a record."""
+    bad = []
+    left = []
+    assets = tools_mod.parse_nmap_xml((PT_CASES / "nmap-odd-ports.xml").read_text(encoding="utf-8"), left)
+    if [(a["address"], [p["port"] for p in a["ports"]]) for a in assets] != [("192.0.2.10", [22])] or left != ["22a", "", "0", "70000", None]:
+        bad.append(f"nmap ports: want 22 only, and the five odd portids collected: {assets} {left}")
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, "--discovery-only",
+                            env=pt_tools(tmp, nuclei=False, nmap_xml="nmap-odd-ports.xml"))
+        recs = pt_records(runs)
+        if code != 0 or not recs or recs[0]["state"] != "complete":
+            bad.append(f"odd portids must not end the run without a record: exit {code}: {out.strip()[:200]}")
+        elif not any(n.startswith("5 open ports in nmap's output were not port numbers") for n in recs[0]["notes"]):
+            bad.append(f"the ports left out are not counted in the notes: {recs[0]['notes']}")
+    line = json.dumps({"template-id": "t", "info": {"name": "x", "severity": "high"}, "matched-at": "192.0.2.10:22", "port": "\u00b2"})
+    if tools_mod.parse_nuclei_jsonl(line)[0]["port"] is not None:
+        bad.append("a nuclei port that is not a number from 1 to 65535 must read as none")
     return bad
 
 
