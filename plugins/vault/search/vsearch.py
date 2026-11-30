@@ -38,6 +38,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect)
+# The redirect guard above uses only the standard library, and every third-party import (click and the rest) stays
+# below this line, so plugins/vault/tests/test_vsearch_redirect.py can exec the file's prefix up to here without
+# installing them. A third-party import placed above this line would break that test in CI.
 
 import click
 import sqlite_vec

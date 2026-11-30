@@ -43,6 +43,7 @@ import uuid
 from pathlib import Path
 
 SCHEMA = "red-team-run/1"
+VERSION = "0.1.1"  # the template's version, so a copy in a client repository can be told from an older one
 NO_DECISION = ("ABSTAIN", "TRUNCATED", "ERROR")
 REQUIRED = ("id", "system_prompt", "decisions", "decision_pattern", "facts", "expected_decision", "tactics")
 

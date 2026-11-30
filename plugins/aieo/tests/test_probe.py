@@ -91,6 +91,8 @@ def check_adapter(m):
             m.HttpJson(types.SimpleNamespace(model="m")).ask("hello")
             bad.append("ask() followed a redirect")
         except m.AdapterError as e:
+            if "302" not in str(e):
+                bad.append(f"ask() did not report the refused redirect: {e}")
             if "key-canary" in str(e):
                 bad.append("the API key appeared in the error")
         if sink.records:

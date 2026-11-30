@@ -21,7 +21,7 @@ marker line.
 
 API keys come from environment variables only. The results never contain a key.
 
-Exit codes: 0 done, 1 bad input (query set or answers), 2 adapter not configured.
+Exit codes: 0 done, 1 bad input (query set or answers), 2 adapter not configured or its call failed.
 """
 import argparse, datetime, hashlib, json, os, re, sys, urllib.error, urllib.request
 from pathlib import Path
@@ -230,7 +230,7 @@ class HttpJson(Adapter):
             with _OPENER.open(req, timeout=120) as r:  # own opener: a redirect is refused, so the key cannot move on
                 data = json.loads(r.read())
         except urllib.error.HTTPError as e:
-            raise AdapterError(f"adapter {self.name}: {e.reason}") from None
+            raise AdapterError(f"adapter {self.name}: HTTP {e.code} from the endpoint: {e.reason}") from None
         answer = dig(data, os.environ["AIEO_HTTP_TEXT_PATH"])
         if not isinstance(answer, str):
             raise AdapterError(f"adapter {self.name}: no text at {os.environ['AIEO_HTTP_TEXT_PATH']} in the response")

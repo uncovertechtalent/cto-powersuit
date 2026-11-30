@@ -92,8 +92,15 @@ def main():
     ns = {}
     exec(compile(src[: src.index(MARKER) + len(MARKER)], str(MODULE), "exec"), ns)  # stdlib imports plus the guard, before click
     bad = check_opener(ns["_OPENER"], "x-api-key")
-    if "_OPENER.open(" not in src:
+    # wire the check to the Anthropic function itself: its body must use the opener and not the default urlopen,
+    # so moving the opener onto an Ollama call would not pass
+    start = src.index("def _anthropic_chat")
+    end = src.index("\ndef ", start + 1)
+    body = src[start:end]
+    if "_OPENER.open(" not in body:
         bad.append("the Anthropic call does not use the no-redirect opener")
+    if "urllib.request.urlopen(" in body:
+        bad.append("the Anthropic call still uses the default opener")
     report("vault vsearch redirect guard", bad)
 
 

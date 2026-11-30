@@ -33,6 +33,8 @@ The probe records what one engine answered on one day. The cause of a citation i
    cp -n "${CLAUDE_PLUGIN_ROOT}/templates/aieo/results/README.md" aieo/results/
    ```
 
+   `cp -n` does not overwrite an existing `aieo/probe.py`, so a copy from before the redirect fix (`aieo` 0.1.1) stays in place and still lets its API key follow a redirect. Check an existing one with `grep -q _NoRedirect aieo/probe.py` (or read its `tool_version`, now `0.1.1`): if the guard is absent, replace `aieo/probe.py` from the template or add the `_NoRedirect` opener by hand.
+
 2. **Write the query set** in `aieo/queries.json` with the user. Ten to twenty queries in four groups:
 
    | Group | What it asks |
