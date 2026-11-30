@@ -70,7 +70,7 @@ All notable changes to this project are listed here, newest first. Each release 
 
 ### Fixed
 
-- `security` 0.9.1: the ARTEX adapter of `/security:pentest` no longer ends a run without a record when the server lists a port written in digits that are not ASCII, such as a superscript two. `str.isdigit` accepted it, and `int()` then raised. Ports are now read by `port_of` in `backend_common.py`: an int, or ASCII digits, from 1 to 65535. Anything else is left out. The PentAGI adapter already read ports this way and now uses the same function.
+- `security` 0.9.1: the ARTEX adapter of `/security:pentest` no longer ends a run without a record when the server lists a port written in digits that are not ASCII, such as a superscript two. `str.isdigit` accepted it, and `int()` then raised. Ports are now read by `port_of` in `backend_common.py`: an int, or ASCII digits, from 1 to 65535. Anything else is left out, and the record's notes count what was left out. Before, port 0 and numbers above 65535 were recorded as ports, so an older ARTEX record can list them. The PentAGI adapter already read ports this way and now uses the same function, and it counts the ports it leaves out too.
 
 ### Security
 

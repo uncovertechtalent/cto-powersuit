@@ -3103,6 +3103,8 @@ def pentest_artex_refuses_a_redirect_and_reads_ports_strictly():
                 bad.append("the redirect was followed, with the token")
             if fake.posted("/api/tasks"):
                 bad.append("a task was created")
+            if runs.exists():
+                bad.append("a refused run wrote a record")
     finally:
         fake.close()
     odd = [{"ip": "192.0.2.10", "ports": [8080, "\u00b2", 0, 70000, True, "22", {"port": "\u00b2"}, {"port": 443, "service": "https"}]}]
@@ -3115,6 +3117,8 @@ def pentest_artex_refuses_a_redirect_and_reads_ports_strictly():
                 bad.append(f"odd ports must not end the run without a record: exit {code}: {out.strip()[:200]}")
             elif [p["port"] for a in r[0]["assets"] for p in a["ports"]] != [8080, 22, 443]:
                 bad.append(f"ports: want 8080, 22 and 443 only: {r[0]['assets']}")
+            elif not any(n.startswith("5 ports the server listed were not port numbers") for n in r[0]["notes"]):
+                bad.append(f"the ports left out are not counted in the notes: {r[0]['notes']}")
     finally:
         fake.close()
     for v, want in ((8080, 8080), ("8080", 8080), ("\u00b2", None), ("0", None), (65536, None), (True, None), (None, None), ("8 0", None)):
@@ -3768,8 +3772,8 @@ def pentest_pentagi_unclean_ends_and_scope():
         bad.append("a block that is not JSON must read as no block")
     odd = {"assets": [{"address": "192.0.2.10", "ports": ["\u00b2", 70000, True, "443"]}],
            "findings": [dict(PENTAGI_BLOCK["findings"][0], port="\u00b2"), "not an object"]}
-    (assets, findings, dropped), _ = pentagi_mod.findings_block([pentagi_result(odd)])
-    if [p["port"] for p in assets[0]["ports"]] != [443] or findings[0]["port"] is not None or dropped != 1:
+    (assets, findings, dropped, ports), _ = pentagi_mod.findings_block([pentagi_result(odd)])
+    if [p["port"] for p in assets[0]["ports"]] != [443] or findings[0]["port"] is not None or dropped != 1 or ports != 3:
         bad.append(f"ports from model text must be ASCII digits from 1 to 65535, and a dropped entry counted: {assets} {findings}")
     fake = FakePentagi(statuses=("running",), hang=20)  # the server stops answering polls
     try:
