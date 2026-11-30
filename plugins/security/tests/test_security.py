@@ -33,8 +33,10 @@
   the scope); the ARTEX adapter against a local fake server (pre-flight order and refusals, scope entries with
   exclusions cut out, task findings, a timeout, no password or token in any output); the Strix adapter against a fake
   strix and docker on PATH (the command line, the empty settings and MCP files, the environment allowlist, the
-  refusals, the model routes, a timeout, unclean ends, a finding outside the scope, no key in any output); the hand-over
-  to intake.py and the baseline validation. No test touches a network target outside the loopback interface.
+  refusals, the model routes, a timeout, unclean ends, a finding outside the scope, no key in any output); the PentAGI
+  adapter against a local fake server (pre-flight order and refusals, the findings block, a timeout, a task waiting
+  for input, a failed flow, an asset outside the scope, no token in any output); the hand-over to intake.py and the
+  baseline validation. No test touches a network target outside the loopback interface.
 
 Standard library only, Python 3.9+. Usage: python3 plugins/security/tests/test_security.py [-v]
 """
@@ -3169,7 +3171,9 @@ def pentest_skill_text():
             bad.append(f"SKILL.md does not say {needle!r}")
     if "No ARTEX code, prompt or template is in this repository" not in skill:
         bad.append("SKILL.md must state plainly that no ARTEX code is in the repository")
-    for needle in ("No Strix code, prompt or skill is in this repository", "Strix enforces no scope", "Apache-2.0", "--strix-image"):
+    for needle in ("No Strix code, prompt or skill is in this repository", "Strix enforces no scope", "Apache-2.0", "--strix-image",
+                   "No PentAGI code, prompt or template is in this repository", "PentAGI enforces no scope", "docker_inside",
+                   "--pentagi-egress-checked", "EULA.md"):
         if needle not in skill:
             bad.append(f"SKILL.md does not say {needle!r}")
     for name in pentest.BACKENDS:
@@ -3466,6 +3470,229 @@ def pentest_strix_keeps_outside_findings_for_the_gate():
                                "confidence": "high", "evidence": "", "cve": ["CVE-2026-0003", "not-a-cve"]})
     if f["confirmed"] or f["target"] != "app.example.internal" or f["cve"] != ["CVE-2026-0003"] or f["severity"] != "critical":
         bad.append(f"map_finding: a high-confidence finding without evidence is not confirmed, a path keeps the target: {f}")
+    return bad
+
+
+pentagi_mod = load(PENTEST_DIR / "backend_pentagi.py", "backend_pentagi_test")
+PENTAGI_LIST = "?type=init&page=1&pageSize=-1"
+PENTAGI_BLOCK = {"assets": [{"address": "192.0.2.10", "ports": [8080]}],
+                 "findings": [{"id": "CVE-2026-0001", "title": "Model API answers without authentication", "severity": "High",
+                               "target": "http://192.0.2.10:8080/api/tags", "cve": ["CVE-2026-0001"], "confirmed": True,
+                               "evidence": ["GET /api/tags returned 200 with the model list, no credentials sent"]},
+                              {"id": "weak-tls", "title": "Old TLS version offered", "severity": "low",
+                               "target": "app.example.internal:443", "confirmed": False,
+                               "evidence": ["the handshake offered TLS 1.0"]}]}
+
+
+def pentagi_result(block=PENTAGI_BLOCK):
+    text = "## Summary\n\nsynthetic write-up\n"
+    return text + ("\n```pentest-findings\n" + json.dumps(block) + "\n```\n" if block is not None else "")
+
+
+class FakePentagi:
+    """A local stand-in for a PentAGI server: the REST routes the adapter calls, with answers set per test."""
+
+    def __init__(self, docker_inside=False, flows=None, providers=None, statuses=("running", "waiting"), task_status="finished",
+                 result=None):
+        import http.server, threading
+        self.requests = []
+        self.docker_inside = docker_inside
+        self.flows = flows if flows is not None else [{"id": 3, "status": "waiting"}]
+        self.providers = providers if providers is not None else [{"name": "local-model", "type": "ollama",
+                                                                   "default_model": "example-model", "models": []}]
+        self.statuses, self.polls = list(statuses), 0
+        self.task_status = task_status
+        self.result = result if result is not None else pentagi_result()
+        fake = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def reply(self, code, data, ok=True):
+                body = json.dumps({"status": "success", "data": data} if ok else {"status": "error", "code": "x", "msg": data})
+                raw = body.encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def handle_one(self, method):
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n)) if n else None
+                fake.requests.append((method, self.path, body))
+                if self.headers.get("Authorization") != "Bearer tok-canary-pentagi":
+                    return self.reply(401, "token is invalid", ok=False)
+                p = self.path
+                if p == "/api/v1/settings/":
+                    return self.reply(200, {"version": "v2.2.0", "docker_inside": fake.docker_inside, "ask_user": False})
+                if p == "/api/v1/flows/" + PENTAGI_LIST:
+                    return self.reply(200, {"flows": fake.flows, "total": len(fake.flows)})
+                if p == "/api/v1/providers/":
+                    return self.reply(200, fake.providers)
+                if p == "/api/v1/flows/" and method == "POST":
+                    return self.reply(201, {"id": 42, "status": "created", "title": "x"})
+                if p == "/api/v1/flows/42" and method == "GET":
+                    st = fake.statuses[min(fake.polls, len(fake.statuses) - 1)]
+                    fake.polls += 1
+                    return self.reply(200, {"id": 42, "status": st})
+                if p == "/api/v1/flows/42" and method == "PUT":
+                    return self.reply(200, {"id": 42, "status": "finished"})
+                if p == "/api/v1/flows/42/tasks/" + PENTAGI_LIST:
+                    return self.reply(200, {"tasks": [{"id": 7, "flow_id": 42, "title": "authorised test", "status": fake.task_status,
+                                                       "input": "x", "result": fake.result}], "total": 1})
+                return self.reply(404, "no route", ok=False)
+
+            def do_GET(self):
+                self.handle_one("GET")
+
+            def do_POST(self):
+                self.handle_one("POST")
+
+            def do_PUT(self):
+                self.handle_one("PUT")
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def actions(self):
+        return [b.get("action") for m, p, b in self.requests if m == "PUT" and p == "/api/v1/flows/42"]
+
+
+def pt_pentagi(tmp, fake, *extra, scope=None, model_url="http://127.0.0.1:11434", egress=True):
+    sc = pt_write_scope(tmp, scope or pt_scope_hostname())
+    runs = Path(tmp) / "runs"
+    env = dict(os.environ, PENTAGI_TOKEN="tok-canary-pentagi")
+    argv = ["run", sc, "--backend", "pentagi", "--confirm", "office", "--pentagi-url", fake.url, "--poll-seconds", "0.01",
+            "--seconds", "600", "--runs", runs]
+    argv += (["--pentagi-model-url", model_url] if model_url else []) + (["--pentagi-egress-checked"] if egress else [])
+    code, out = pt_main(*argv, *extra, env=env)
+    return code, out, runs
+
+
+@test
+def pentest_pentagi_run_against_a_fake_server():
+    bad = []
+    fake = FakePentagi()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_pentagi(tmp, fake)
+            recs = pt_records(runs)
+            if code != 0 or len(recs) != 1:
+                return [f"exit {code}: {out}"]
+            r = recs[0]
+            head = (r["state"], r["backend"]["name"], r["backend"]["experimental"], r["backend"]["version"], r["model"]["route"],
+                    r["model"]["name"], r["model"]["provider_type"], r["model"]["url_source"])
+            if head != ("complete", "pentagi", True, "v2.2.0", "local", "local-model: example-model", "ollama", "stated by the operator"):
+                bad.append(f"record head: {head}")
+            got = [(f["id"], f["severity"], f["confirmed"], f["target"]) for f in r["findings"]]
+            if got != [("CVE-2026-0001", "high", True, "http://192.0.2.10:8080/api/tags"),
+                       ("weak-tls", "low", False, "app.example.internal:443")]:
+                bad.append(f"findings: {got}")
+            if [(a["address"], [p["port"] for p in a["ports"]]) for a in r["assets"]] != [("192.0.2.10", [8080])]:
+                bad.append(f"assets: {r['assets']}")
+            if pentest_check.record_problems(r):
+                bad.append(f"gate problems: {pentest_check.record_problems(r)}")
+            order = [p for m, p, _ in fake.requests][:3]
+            if order != ["/api/v1/settings/", "/api/v1/flows/" + PENTAGI_LIST, "/api/v1/providers/"]:
+                bad.append(f"pre-flight order: {order}")
+            created = [b for m, p, b in fake.requests if m == "POST" and p == "/api/v1/flows/"]
+            inp = created[0]["input"] if created else ""
+            if (not created or created[0].get("provider") != "local-model" or "192.0.2.0/24" not in inp
+                    or "192.0.2.1" not in inp or "```pentest-findings" not in inp or "Erika Example" not in inp):
+                bad.append(f"create flow body: {created}")
+            if fake.actions() != ["finish"]:
+                bad.append(f"the flow must be finished once, and not stopped: {fake.actions()}")
+            if not (runs / f"{r['run_id']}.report.md").is_file():
+                bad.append("the report is not stored beside the record")
+            text = out + json.dumps(r) + "".join(p.read_text() for p in runs.iterdir())
+            if "tok-canary-pentagi" in text:
+                bad.append("the token reached the output or the record")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_pentagi_refusals():
+    bad = []
+    cases = [
+        ("docker inside", dict(docker_inside=True), {}, "docker_inside"),
+        ("egress not checked", {}, dict(egress=False), "--pentagi-egress-checked"),
+        ("another flow running", dict(flows=[{"id": 3, "status": "running"}]), {}, "flow 3 is running"),
+        ("several providers, none named", dict(providers=[{"name": "a", "type": "custom"}, {"name": "b", "type": "ollama"}]), {},
+         "--pentagi-provider"),
+        ("a remote model", {}, dict(model_url="https://api.example.com/v1"), "third party"),
+        ("no model URL stated", {}, dict(model_url=None), "third party"),
+    ]
+    for label, server, client, needle in cases:
+        fake = FakePentagi(**server)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                code, out, runs = pt_pentagi(tmp, fake, **client)
+                if code != 3 or needle not in out:
+                    bad.append(f"{label}: exit {code}, want 3 with {needle!r}: {out.strip()[:200]}")
+                if any(m == "POST" for m, _, _ in fake.requests):
+                    bad.append(f"{label}: a flow was created")
+                if runs.exists():
+                    bad.append(f"{label}: a record was written")
+        finally:
+            fake.close()
+    fake = FakePentagi()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_pentagi(tmp, fake, "--pentagi-provider", "nope")
+            if code != 3 or "not on the server" not in out:
+                bad.append(f"unknown provider: exit {code}: {out.strip()[:200]}")
+    finally:
+        fake.close()
+    b = pentagi_mod.PentagiBackend(pentagi_url="http://pentagi.example.com:8443")
+    if not any("https" in m for m in b.available()):
+        bad.append("plain http to a server outside the estate must not be ready")
+    return bad
+
+
+@test
+def pentest_pentagi_unclean_ends_and_scope():
+    bad = []
+    for label, kw, want_state, needle in (
+            ("timeout", dict(statuses=("running",)), "timeout", "time budget"),
+            ("no findings block", dict(result=pentagi_result(block=None)), "aborted", "without a readable findings block"),
+            ("a task waits for input", dict(task_status="waiting"), "aborted", "waits for a person"),
+            ("a failed flow", dict(statuses=("failed",), task_status="failed"), "aborted", "'failed'")):
+        fake = FakePentagi(**kw)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                extra = ["--seconds", "1"] if label == "timeout" else []
+                code, out, runs = pt_pentagi(tmp, fake, *extra)
+                r = pt_records(runs)
+                if code != 1 or not r or r[0]["state"] != want_state or needle not in r[0]["state_detail"]:
+                    bad.append(f"{label}: exit {code}, {[(x['state'], x['state_detail']) for x in r]}")
+                if pt_main("gate", runs)[0] != 1:
+                    bad.append(f"{label}: the gate passes it")
+                if label == "timeout" and fake.actions() != ["stop", "finish"]:
+                    bad.append(f"a timed-out flow must be stopped, then finished: {fake.actions()}")
+        finally:
+            fake.close()
+    block = json.loads(json.dumps(PENTAGI_BLOCK))
+    block["assets"].append({"address": "203.0.113.7", "ports": [22]})
+    fake = FakePentagi(result=pentagi_result(block))
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_pentagi(tmp, fake)
+            gcode, gout = pt_main("gate", runs)
+            if code != 1 or gcode != 1 or "asset outside the scope: 203.0.113.7" not in gout:
+                bad.append(f"an asset outside the scope must stay in the record and fail the gate: exit {code}: {gout}")
+    finally:
+        fake.close()
+    if pentagi_mod.findings_block(["```pentest-findings\n{not json}\n```"]) is not None:
+        bad.append("a block that is not JSON must read as no block")
     return bad
 
 
