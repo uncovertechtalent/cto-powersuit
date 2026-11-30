@@ -191,7 +191,7 @@
     {
       "name": "security",
       "source": "./plugins/security",
-      "description": "Supply chain, secrets and access for a repository and its agents: action-owner allowlist, vulnerability scan and SBOM, provenance checks for skills and MCP servers, key rotation, access review, an inventory of admin entrances with multi-factor authentication, threat models, and vulnerability intake, with gate checks for secrets, action owners, and admin entrances, a pre-push hook for private terms, and a quarantine for third-party text, and an authorised pentest skill (scope file, run record, gate, intake hand-over, backend validation; deterministic nmap and nuclei, and an experimental ARTEX adapter), which ships the controls and never a scanner.",
+      "description": "Supply chain, secrets and access for a repository and its agents: action-owner allowlist, vulnerability scan and SBOM, provenance checks for skills and MCP servers, key rotation, access review, an inventory of admin entrances with multi-factor authentication, threat models, and vulnerability intake, with gate checks for secrets, action owners, and admin entrances, a pre-push hook for private terms, and a quarantine for third-party text, and an authorised pentest skill (scope file, run record, gate, intake hand-over, backend validation; deterministic nmap and nuclei, and experimental ARTEX and Strix adapters), which ships the controls and never a scanner.",
       "category": "development",
       "skills": [
         "./skills/access-review",

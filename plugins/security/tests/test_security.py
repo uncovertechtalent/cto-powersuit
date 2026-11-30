@@ -31,8 +31,10 @@
   wide networks, dates, window, noise) and matching; refusals before any backend call; the tools backend with fake nmap
   and nuclei on PATH (arguments, exclusions, noise, the nuclei input, a missing tool, a timeout, an answer from outside
   the scope); the ARTEX adapter against a local fake server (pre-flight order and refusals, scope entries with
-  exclusions cut out, task findings, a timeout, no password or token in any output); the hand-over to intake.py and
-  the baseline validation. No test touches a network target outside the loopback interface.
+  exclusions cut out, task findings, a timeout, no password or token in any output); the Strix adapter against a fake
+  strix and docker on PATH (the command line, the empty settings and MCP files, the environment allowlist, the
+  refusals, the model routes, a timeout, unclean ends, a finding outside the scope, no key in any output); the hand-over
+  to intake.py and the baseline validation. No test touches a network target outside the loopback interface.
 
 Standard library only, Python 3.9+. Usage: python3 plugins/security/tests/test_security.py [-v]
 """
@@ -3167,6 +3169,12 @@ def pentest_skill_text():
             bad.append(f"SKILL.md does not say {needle!r}")
     if "No ARTEX code, prompt or template is in this repository" not in skill:
         bad.append("SKILL.md must state plainly that no ARTEX code is in the repository")
+    for needle in ("No Strix code, prompt or skill is in this repository", "Strix enforces no scope", "Apache-2.0", "--strix-image"):
+        if needle not in skill:
+            bad.append(f"SKILL.md does not say {needle!r}")
+    for name in pentest.BACKENDS:
+        if f"(`{name}`)" not in skill:
+            bad.append(f"SKILL.md does not describe the {name} backend")
     # The shipped files use only documentation addresses (RFC 5737 and 3849) and loopback for host examples. The private
     # range constants carry a mask, so they are stripped first and not read as a host; any remaining bare IPv4 that is not
     # a documentation address is a leak. This catches a real host address without naming any host here.
@@ -3177,6 +3185,259 @@ def pentest_skill_text():
         leaked = [a for a in ipv4.findall(text) if a not in ("127.0.0.1", "0.0.0.0") and not a.startswith(allowed)]
         if leaked:
             bad.append(f"{f.name} names a non-documentation address: {sorted(set(leaked))}")
+    return bad
+
+
+strix_mod = load(PENTEST_DIR / "backend_strix.py", "backend_strix_test")
+
+# A fake strix and a fake docker. They read their settings from fake.json beside them, not from the environment, because
+# the adapter starts strix with an allowlisted environment; what strix saw is written to the log.
+FAKE_STRIX = """#!/usr/bin/env python3
+import json, os, signal, sys, time
+cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "fake.json")))
+args = sys.argv[1:]
+if "--version" in args:
+    print("strix 1.7.1")
+    sys.exit(0)
+def val(flag):
+    return open(args[args.index(flag) + 1]).read() if flag in args else None
+seen = {k: os.environ.get(k) for k in cfg["watch"]}
+seen["key_ok"] = os.environ.get("LLM_API_KEY") == cfg["key"]
+with open(cfg["log"], "a") as f:
+    f.write(json.dumps(["strix", {"argv": args, "env": seen, "cwd_files": os.listdir("."), "config": val("--config"),
+                                  "mcp": val("--mcp-config"), "instruction": val("--instruction-file")}]) + "\\n")
+run = os.path.join("strix_runs", "office-run")
+os.makedirs(run)
+def record(status):
+    with open(os.path.join(run, "run.json"), "w") as f:
+        json.dump({"run_id": "office-run", "status": status,
+                   "llm_usage": {"input_tokens": 1000, "output_tokens": 234, "cost": 0.5}}, f)
+record("running")
+def stop(*_):
+    record("interrupted")
+    sys.exit(130)
+signal.signal(signal.SIGINT, stop)
+time.sleep(cfg.get("sleep", 0))
+vulns = open(cfg["vulns"]).read() if cfg.get("vulns") else "[]"
+open(os.path.join(run, "vulnerabilities.json"), "w").write(vulns)
+open(os.path.join(run, "penetration_test_report.md"), "w").write("# Security Penetration Test Report\\n\\nsynthetic\\n")
+record(cfg.get("status", "completed"))
+print("scan finished")
+sys.exit(cfg["rc"] if "rc" in cfg else 2 if vulns.strip() not in ("", "[]") else 0)
+"""
+
+FAKE_DOCKER = """#!/usr/bin/env python3
+import json, os, sys
+cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "fake.json")))
+args = sys.argv[1:]
+with open(cfg["log"], "a") as f:
+    f.write(json.dumps(["docker", args]) + "\\n")
+print({"info": "27.3.1", "image": "sha256:" + "ab" * 32, "network": "pentest-net", "ps": cfg.get("docker_ps", "")}.get(args[0], ""))
+sys.exit({"info": cfg.get("docker_info_rc", 0), "image": cfg.get("docker_image_rc", 0),
+          "network": cfg.get("docker_net_rc", 0)}.get(args[0], 0))
+"""
+
+STRIX_WATCH = ["STRIX_LLM", "LLM_API_BASE", "STRIX_TELEMETRY", "STRIX_NO_UPDATE_CHECK", "STRIX_RUNTIME_BACKEND", "STRIX_IMAGE",
+               "STRIX_RUN_ID", "STRIX_DOCKER_SANDBOX_NETWORK", "TERM", "PERPLEXITY_API_KEY", "EXA_API_KEY", "TRACELOOP_BASE_URL",
+               "TRACELOOP_API_KEY", "STRIX_DEDUPE_MODEL", "DEDUPE_LLM_API_BASE", "OPENAI_API_BASE", "STRIX_DOCKER_SANDBOX_DEVICES",
+               "POSTMAN_API_KEY", "STRIX_STRAY_SETTING"]
+# Set in the caller's environment; none of them may reach strix, and no canary may reach the output or the record.
+STRIX_PARENT_ENV = {"LLM_API_KEY": "key-canary-789", "PERPLEXITY_API_KEY": "pplx-canary-1", "EXA_API_KEY": "exa-canary-2",
+                    "TRACELOOP_BASE_URL": "https://otel.example.com", "TRACELOOP_API_KEY": "otel-canary-3",
+                    "STRIX_DEDUPE_MODEL": "openai/elsewhere", "DEDUPE_LLM_API_BASE": "https://api.example.com/v1",
+                    "OPENAI_API_BASE": "https://api.example.com/v1", "STRIX_DOCKER_SANDBOX_DEVICES": "/dev/net/tun",
+                    "POSTMAN_API_KEY": "pmak-canary-4", "STRIX_TELEMETRY": "1", "STRIX_STRAY_SETTING": "x"}
+STRIX_CANARIES = ("key-canary-789", "pplx-canary-1", "exa-canary-2", "otel-canary-3", "pmak-canary-4")
+STRIX_IMAGE = "ghcr.io/usestrix/strix-sandbox:example"
+
+
+def pt_strix(tmp, *extra, scope=None, targets=("192.0.2.10", "app.example.internal"), model="openai/example-model",
+             model_url="http://127.0.0.1:11434/v1", image=STRIX_IMAGE, strix=True, **fake):
+    """Run the strix backend against a fake strix and docker on PATH. Returns (exit code, stdout, runs folder)."""
+    b = Path(tmp) / "bin"
+    b.mkdir(exist_ok=True)
+    for name, script, on in (("strix", FAKE_STRIX, strix), ("docker", FAKE_DOCKER, True)):
+        if on:
+            (b / name).write_text(script)
+            (b / name).chmod(0o755)
+    cfg = {"log": str(Path(tmp) / "log.jsonl"), "watch": STRIX_WATCH, "key": "key-canary-789",
+           "vulns": str(PT_CASES / "strix-vulnerabilities.json")}
+    cfg.update(fake)
+    (b / "fake.json").write_text(json.dumps(cfg))
+    sc = pt_write_scope(tmp, scope or pt_scope_hostname())
+    runs = Path(tmp) / "runs"
+    env = dict(os.environ, PATH=str(b) + os.pathsep + os.path.dirname(sys.executable), **STRIX_PARENT_ENV)
+    for k in ("STRIX_LLM", "LLM_API_BASE", "STRIX_IMAGE", "STRIX_DOCKER_SANDBOX_NETWORK"):
+        env.pop(k, None)
+    argv = ["run", sc, "--backend", "strix", "--confirm", "office", "--seconds", "600", "--runs", runs]
+    for flag, value in (("--strix-model", model), ("--strix-model-url", model_url), ("--strix-image", image)):
+        if value:
+            argv += [flag, value]
+    for t in targets:
+        argv += ["--target", t]
+    code, out = pt_main(*argv, *extra, env=env)
+    return code, out, runs
+
+
+def pt_strix_calls(tmp, tool):
+    return [x[1] for x in pt_log(tmp) if x[0] == tool]
+
+
+@test
+def pentest_strix_run_against_a_fake_cli():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, runs = pt_strix(tmp)
+        recs = pt_records(runs)
+        if code != 0 or len(recs) != 1:
+            return [f"exit {code}, {len(recs)} records: {out}"]
+        r = recs[0]
+        head = (r["state"], r["backend"]["name"], r["backend"]["experimental"], r["backend"]["version"], r["model"]["route"],
+                r["model"]["name"], r["model"]["host"])
+        if head != ("complete", "strix", True, "1.7.1", "local", "openai/example-model", "127.0.0.1"):
+            bad.append(f"record head: {head}")
+        got = [(f["id"], f["severity"], f["confirmed"], f["target"], f["cve"]) for f in r["findings"]]
+        want = [("vuln-0001", "high", True, "https://app.example.internal/api/login", ["CVE-2026-0002"]),
+                ("vuln-0002", "medium", False, "192.0.2.10", [])]
+        if got != want:
+            bad.append(f"findings: {got}")
+        if not all(e["source"] == "strix" and e["detail"] for f in r["findings"] for e in f["evidence"]):
+            bad.append("a finding's evidence has no source or detail")
+        if any("requests.post" in e["detail"] for f in r["findings"] for e in f["evidence"]):
+            bad.append("the proof-of-concept script reached the finding's evidence; it belongs in the artifact")
+        if pentest_check.record_problems(r):
+            bad.append(f"gate problems: {pentest_check.record_problems(r)}")
+        if r["budget"].get("tokens_used") != 1234 or r["budget"].get("cost_usd") != 0.5:
+            bad.append(f"budget: {r['budget']}")
+        if sorted(a["file"].split(".", 1)[1] for a in r["artifacts"]) != ["findings.jsonl", "report.md"]:
+            bad.append(f"artifacts: {r['artifacts']}")
+        if pt_main("gate", runs)[0] != 0:
+            bad.append("the gate fails a clean strix run: an artifact must never be a .json file in the runs folder")
+        if not any("enforces no scope" in n for n in r["notes"]) or not any(STRIX_IMAGE in n for n in r["notes"]):
+            bad.append(f"notes: {r['notes']}")
+        call = (pt_strix_calls(tmp, "strix") or [None])[0]
+        if not call:
+            return bad + ["strix was not called"]
+        argv = call["argv"]
+        for flag in ("-n", "--config", "--mcp-config", "--instruction-file"):
+            if flag not in argv:
+                bad.append(f"strix runs without {flag}")
+        if [argv[i + 1] for i, a in enumerate(argv) if a == "--target"] != ["192.0.2.10", "app.example.internal"]:
+            bad.append(f"targets: {argv}")
+        if json.loads(call["config"]) != {"env": {}} or json.loads(call["mcp"]) != []:
+            bad.append(f"settings file {call['config']!r} or MCP list {call['mcp']!r} is not empty")
+        if call["cwd_files"]:
+            bad.append(f"strix did not start in an empty folder: {call['cwd_files']}")
+        ins = call["instruction"]
+        if ("Test only these targets: 192.0.2.10, app.example.internal" not in ins or "192.0.2.1" not in ins
+                or "Erika Example" not in ins or "quiet" not in ins):
+            bad.append(f"instruction: {ins}")
+        env = call["env"]
+        want_env = {"STRIX_LLM": "openai/example-model", "LLM_API_BASE": "http://127.0.0.1:11434/v1", "STRIX_TELEMETRY": "0",
+                    "STRIX_NO_UPDATE_CHECK": "1", "STRIX_RUNTIME_BACKEND": "docker", "STRIX_IMAGE": STRIX_IMAGE,
+                    "STRIX_RUN_ID": r["run_id"], "TERM": "dumb"}
+        for k, v in want_env.items():
+            if env.get(k) != v:
+                bad.append(f"strix saw {k}={env.get(k)!r}, want {v!r}")
+        leaked = [k for k in STRIX_PARENT_ENV if k not in ("LLM_API_KEY", "STRIX_TELEMETRY") and env.get(k) is not None]
+        if leaked:
+            bad.append(f"caller settings reached strix: {leaked}")
+        if not env.get("key_ok"):
+            bad.append("the model server key did not reach strix")
+        docker = pt_strix_calls(tmp, "docker")
+        if ["info", "--format", "{{.ServerVersion}}"] not in docker or ["image", "inspect", "--format", "{{.Id}}", STRIX_IMAGE] not in docker:
+            bad.append(f"docker pre-flight: {docker}")
+        text = out + json.dumps(r) + "".join(p.read_text() for p in runs.iterdir())
+        for canary in STRIX_CANARIES:
+            if canary in text:
+                bad.append(f"{canary} reached the output or the record")
+    return bad
+
+
+@test
+def pentest_strix_refusals():
+    bad = []
+    rented = pt_scope_hostname(model_hosts=[{"host": "198.51.100.50", "note": "the rented GPU I run the model image on"}])
+    cases = [
+        ("a network target", dict(targets=()), "not networks", None),
+        ("a remote model", dict(model_url="https://api.example.com/v1"), "third party", None),
+        ("no model URL, so the provider's API", dict(model_url=None), "third party", None),
+        ("a subscription model whatever the URL", dict(model="chatgpt/example"), "third party", None),
+        ("the Docker daemon down", dict(docker_info_rc=1), "Docker daemon", None),
+        ("the sandbox image not pulled", dict(docker_image_rc=1), "pulls nothing", None),
+        ("the host network", dict(), "own network stack", ["--strix-network", "host"]),
+        ("a network that does not exist", dict(docker_net_rc=1), "does not exist", ["--strix-network", "pentest-net"]),
+        ("strix not on PATH", dict(strix=False), "strix is not on PATH", None),
+        ("no sandbox image named", dict(image=None), "--strix-image", None),
+    ]
+    for label, kw, needle, extra in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_strix(tmp, *(extra or []), **kw)
+            if code != 3 or needle not in out:
+                bad.append(f"{label}: exit {code}, want 3 with {needle!r}: {out.strip()[:200]}")
+            if pt_strix_calls(tmp, "strix"):
+                bad.append(f"{label}: strix ran")
+            if runs.exists():
+                bad.append(f"{label}: a record was written")
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, runs = pt_strix(tmp, "--allow-remote-model", model_url="https://api.example.com/v1")
+        r = pt_records(runs)
+        if code != 0 or not r or (r[0]["model"]["route"], r[0]["model"]["host"]) != ("remote", "api.example.com"):
+            bad.append(f"--allow-remote-model must run and record the remote route: exit {code}")
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, runs = pt_strix(tmp, scope=rented, model_url="http://198.51.100.50:8000/v1")
+        r = pt_records(runs)
+        if code != 0 or not r or r[0]["model"]["route"] != "rented" or "rented GPU" not in r[0]["model"]["note"]:
+            bad.append(f"a declared GPU host must run as rented without a flag: exit {code}: {out[:200]}")
+    return bad
+
+
+@test
+def pentest_strix_timeout_and_unclean_ends():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, runs = pt_strix(tmp, "--seconds", "1", sleep=20, docker_ps="c0ffee")
+        r = pt_records(runs)
+        if code != 1 or not r or r[0]["state"] != "timeout" or "interrupted" not in r[0]["state_detail"]:
+            bad.append(f"timeout: exit {code}, {[(x['state'], x['state_detail']) for x in r]}")
+        elif not any(f"label=strix-run-id={r[0]['run_id']}" in n for n in r[0]["notes"]):
+            bad.append(f"a leftover sandbox container is not named: {r[0]['notes']}")
+        if pt_main("gate", runs)[0] != 1:
+            bad.append("the gate passes a timed-out run")
+    for label, kw, want in (("strix failed", dict(status="failed", rc=1), "'failed'"),
+                            ("stopped at a cost or turn limit", dict(status="stopped", rc=0), "cost or turn limit"),
+                            ("an unreadable findings file", dict(vulns=str(PT_CASES / "nmap.xml"), rc=2), "could not be read")):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_strix(tmp, **kw)
+            r = pt_records(runs)
+            if code != 1 or not r or r[0]["state"] != "aborted" or want not in r[0]["state_detail"]:
+                bad.append(f"{label}: exit {code}, {[(x['state'], x['state_detail']) for x in r]}")
+            if pt_main("gate", runs)[0] != 1:
+                bad.append(f"{label}: the gate passes it")
+    return bad
+
+
+@test
+def pentest_strix_keeps_outside_findings_for_the_gate():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        vulns = json.loads((PT_CASES / "strix-vulnerabilities.json").read_text())
+        vulns.append(dict(vulns[0], id="vuln-0003", target="https://203.0.113.7", endpoint="https://203.0.113.7/login"))
+        extra = Path(tmp) / "vulns.json"
+        extra.write_text(json.dumps(vulns))
+        code, out, runs = pt_strix(tmp, vulns=str(extra))
+        r = pt_records(runs)
+        if code != 1 or not r or not any(f["target"].startswith("https://203.0.113.7") for f in r[0]["findings"]):
+            bad.append(f"a finding outside the scope must stay in the record and fail: exit {code}")
+        elif not any("outside the requested targets" in n for n in r[0]["notes"]):
+            bad.append("the note does not count the finding outside the scope")
+        gcode, gout = pt_main("gate", runs)
+        if gcode != 1 or "outside the scope: 203.0.113.7" not in gout:
+            bad.append(f"gate: {gout}")
+    f = strix_mod.map_finding({"id": 7, "severity": "Critical", "target": "app.example.internal", "endpoint": "/x",
+                               "confidence": "high", "evidence": "", "cve": ["CVE-2026-0003", "not-a-cve"]})
+    if f["confirmed"] or f["target"] != "app.example.internal" or f["cve"] != ["CVE-2026-0003"] or f["severity"] != "critical":
+        bad.append(f"map_finding: a high-confidence finding without evidence is not confirmed, a path keeps the target: {f}")
     return bad
 
 
