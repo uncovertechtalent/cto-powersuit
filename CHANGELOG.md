@@ -6,6 +6,12 @@ All notable changes to this project are listed here, newest first. Each release 
 
 ## Unreleased
 
+### Fixed
+
+- `security` 0.7.1: two latent bugs in the `pentest` skill's ARTEX adapter (`backend_artex.py`), found in the review of the follow-up backends.
+  - **The bearer token no longer follows a redirect off the server's origin.** The adapter built its requests with `urllib.request.urlopen`, whose default opener follows a 3xx redirect and re-sends the `Authorization` header, including to another host, scheme, or port: a redirect from the server (or a machine between) could capture the ARTEX token. The adapter now uses its own opener with a `SameOriginRedirect` handler: a same-origin redirect is still followed (the token stays on the same server), and a cross-origin redirect is refused with a clear error that does not print the token. A new test with two local servers asserts that a cross-origin redirect is refused and that no request, and so no token, reaches the other origin, and that a same-origin redirect is still followed.
+  - **A port value crashed the run instead of being skipped.** `map_asset` guarded ports with `str.isdigit()`, which is true for Unicode digit characters (for example the superscript or Eastern-Arabic forms) that `int()` then rejects, so a server asset with such a value raised and ended the run. Ports now parse through `port_number`, which takes ASCII digits in 1..65535 only and skips anything else. `finding_port` in `pentest.py` had the same latent crash (its regex used `\d`, which also matches Unicode digits) and now matches `[0-9]` only. Tests cover the odd inputs.
+
 ### Added
 
 - `security` 0.7.0: `/security:pentest`, an authorised network test wrapped in the module's controls. The powersuit ships the controls around a scanner and never a scanner; the skill installs nothing. The eight parts:

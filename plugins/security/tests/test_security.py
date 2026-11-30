@@ -3100,6 +3100,100 @@ def pentest_artex_timeout_and_task_findings():
     return bad
 
 
+def _recording_server(handler_fn):
+    """A local HTTP server that runs handler_fn(handler) per request and records (path, authorization). Returns the server."""
+    import http.server, threading
+    records = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            records.append((self.path, self.headers.get("Authorization")))
+            handler_fn(self)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv.records = records
+    srv.url = f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.close = lambda: (srv.shutdown(), srv.server_close())
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+@test
+def pentest_artex_redirect_does_not_leak_the_token():
+    """A redirect to another origin is refused, so the bearer token never reaches it; a same-origin redirect is followed."""
+    bad = []
+    # sink is a different origin (a different port); it records any request that reaches it
+    sink = _recording_server(lambda h: (h.send_response(200), h.end_headers(), h.wfile.write(b"{}")))
+
+    def to_sink(h):
+        h.send_response(302)
+        h.send_header("Location", sink.url + "/captured")
+        h.end_headers()
+
+    redirector = _recording_server(to_sink)
+    try:
+        b = artex_mod.ArtexBackend(url=redirector.url, user="tester")
+        b.token = "tok-canary-redirect"
+        try:
+            b.call("GET", "/api/health")
+            bad.append("a cross-origin redirect was followed instead of refused")
+        except artex_mod.ArtexError as e:
+            if "cross-origin redirect" not in str(e):
+                bad.append(f"wrong error on a cross-origin redirect: {e}")
+            if "tok-canary-redirect" in str(e):
+                bad.append("the token appeared in the error message")
+        if sink.records:
+            bad.append(f"a request reached the other origin, so the token could have leaked: {sink.records}")
+    finally:
+        redirector.close()
+        sink.close()
+    # a same-origin redirect (same host and port, different path) is followed, and the token stays on the same server
+    seen = {}
+
+    def same_origin(h):
+        if h.path == "/api/health":
+            h.send_response(302)
+            h.send_header("Location", "/api/final")  # relative, same origin
+            h.end_headers()
+        else:
+            seen["auth"] = h.headers.get("Authorization")
+            h.send_response(200)
+            h.end_headers()
+            h.wfile.write(b'{"ok": true}')
+
+    srv = _recording_server(same_origin)
+    try:
+        b = artex_mod.ArtexBackend(url=srv.url, user="tester")
+        b.token = "tok-same-origin"
+        out = b.call("GET", "/api/health")
+        if out != {"ok": True}:
+            bad.append(f"a same-origin redirect was not followed: {out}")
+        if seen.get("auth") != "Bearer tok-same-origin":
+            bad.append("the token did not reach the same-origin redirect target")
+    finally:
+        srv.close()
+    return bad
+
+
+@test
+def pentest_artex_port_parsing_does_not_crash():
+    """Odd port values (a Unicode digit, out of range, non-numeric) are skipped, not crashed on; valid ports parse."""
+    bad = []
+    for value, want in (("8080", 8080), (443, 443), ("  22 ", 22), ("²", None), ("٢٣", None),
+                        ("70000", None), ("0", None), ("-1", None), ("http", None), ("", None), (None, None)):
+        if artex_mod.port_number(value) != want:
+            bad.append(f"port_number({value!r}) is {artex_mod.port_number(value)!r}, want {want!r}")
+    asset = artex_mod.map_asset({"address": "192.0.2.10", "ports": [
+        {"port": 8080, "service": "http"}, {"number": "443"}, {"port": "²"}, {"port": "99999"}, "22", "²"]})
+    got = sorted(p["port"] for p in asset["ports"])
+    if got != [22, 443, 8080]:
+        bad.append(f"map_asset kept the wrong ports: {got}")
+    return bad
+
+
 @test
 def pentest_handover_and_validation():
     bad = []
