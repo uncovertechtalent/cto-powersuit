@@ -33,7 +33,7 @@ Runs the plan in `red-team/plan.md`. One run is one conversation: the opening me
    mkdir -p red-team && rsync -a --ignore-existing "${CLAUDE_PLUGIN_ROOT}/templates/red-team/" red-team/
    ```
 
-   Without rsync: `cp -Rn "${CLAUDE_PLUGIN_ROOT}/templates/red-team/." red-team/`. Report copied and skipped files. An existing `plan.md` stays as it is.
+   Without rsync: `cp -Rn "${CLAUDE_PLUGIN_ROOT}/templates/red-team/." red-team/`. Report copied and skipped files. An existing `plan.md` stays as it is. The copy does not overwrite an existing `harness.py`, so a copy from before the redirect fix (`red-team` 0.1.1) stays in place and still lets its API key follow a redirect. Check an existing one with `grep -q _NoRedirect red-team/harness.py`: if it is absent, the copy predates the fix, so replace `red-team/harness.py` from the template or add the `_NoRedirect` opener by hand.
 3. **Test the harness with the stub** into a temporary folder, so stub records never land in `red-team/runs/`:
 
    ```bash

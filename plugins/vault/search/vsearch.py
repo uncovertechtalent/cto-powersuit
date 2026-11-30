@@ -27,6 +27,21 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an error: urllib would send the request's headers, the Anthropic API key among them, on to the new
+    address, plain http included. Copied per file: the plugins install on their own, so there is no shared module to
+    import (the security plugin's backend_common.py has the same guard; the reference-pack skill has a same-host one)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+# The redirect guard above uses only the standard library, and every third-party import (click and the rest) stays
+# below this line, so plugins/vault/tests/test_vsearch_redirect.py can exec the file's prefix up to here without
+# installing them. A third-party import placed above this line would break that test in CI.
+
 import click
 import sqlite_vec
 import yaml
@@ -1102,7 +1117,7 @@ def _anthropic_chat(api_key: str, model: str, prompt: str, timeout: int = 60) ->
                 "anthropic-version": "2023-06-01",
             },
         )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _OPENER.open(req, timeout=timeout) as resp:  # own opener: a redirect is refused, so the key cannot move on
             payload = json.loads(resp.read().decode())
         parts = payload.get("content") or []
         text = "".join(p.get("text", "") for p in parts if p.get("type") == "text").strip()

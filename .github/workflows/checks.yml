@@ -53,6 +53,12 @@ jobs:
         run: python plugins/vault/tests/test_reference_pack.py
       - name: Vault search trust label tests
         run: python plugins/vault/tests/test_vsearch_trust.py
+      - name: Vault search redirect guard
+        run: python plugins/vault/tests/test_vsearch_redirect.py
+      - name: Red-team adapter redirect guard
+        run: python plugins/red-team/tests/test_harness.py
+      - name: AIEO adapter redirect guard
+        run: python plugins/aieo/tests/test_probe.py
       - name: Release check tests
         run: python scripts/test_release.py
       - name: Repository consistency

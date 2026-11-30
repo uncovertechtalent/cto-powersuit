@@ -43,6 +43,7 @@ import uuid
 from pathlib import Path
 
 SCHEMA = "red-team-run/1"
+VERSION = "0.1.1"  # the template's version, so a copy in a client repository can be told from an older one
 NO_DECISION = ("ABSTAIN", "TRUNCATED", "ERROR")
 REQUIRED = ("id", "system_prompt", "decisions", "decision_pattern", "facts", "expected_decision", "tactics")
 
@@ -165,6 +166,18 @@ class CommandAdapter:
                 "finish": data.get("finish") or "stop", "reasoning": data.get("reasoning")}
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an error: urllib would send the request's headers, the API key among them, on to the new address,
+    plain http included. Copied per file: the plugins install on their own, so there is no shared module to import (the
+    security plugin's backend_common.py has the same guard)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 class HttpAdapter:
     name = "http"
 
@@ -186,10 +199,10 @@ class HttpAdapter:
             headers["Authorization"] = "Bearer " + self.key
         req = urllib.request.Request(self.url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            with _OPENER.open(req, timeout=self.timeout) as r:  # own opener: a redirect is refused, so the key cannot move on
                 data = json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"HTTP {e.code} from the endpoint") from None
+            raise RuntimeError(f"HTTP {e.code} from the endpoint: {e.reason}") from None
         choice = (data.get("choices") or [{}])[0]
         msg = choice.get("message") or {}
         return {"reply": msg.get("content") or "", "finish": choice.get("finish_reason") or "stop",
