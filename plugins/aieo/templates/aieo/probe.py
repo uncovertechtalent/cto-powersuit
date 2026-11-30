@@ -23,10 +23,22 @@ API keys come from environment variables only. The results never contain a key.
 
 Exit codes: 0 done, 1 bad input (query set or answers), 2 adapter not configured.
 """
-import argparse, datetime, hashlib, json, os, re, sys, urllib.request
+import argparse, datetime, hashlib, json, os, re, sys, urllib.error, urllib.request
 from pathlib import Path
 
-VERSION = "0.1.0"
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an error: urllib would send the request's headers, the API key among them, on to the new address,
+    plain http included. Copied per file: the plugins install on their own, so there is no shared module to import (the
+    security plugin's backend_common.py has the same guard)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+VERSION = "0.1.1"
 URL = re.compile(r"https?://[^\s<>()\[\]\"']+")
 FACT_STATES = ("correct", "wrong", "absent")
 
@@ -214,8 +226,11 @@ class HttpJson(Adapter):
         req = urllib.request.Request(os.environ["AIEO_HTTP_URL"], data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json",
                                               "Authorization": "Bearer " + os.environ["AIEO_HTTP_KEY"]})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            data = json.loads(r.read())
+        try:
+            with _OPENER.open(req, timeout=120) as r:  # own opener: a redirect is refused, so the key cannot move on
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise AdapterError(f"adapter {self.name}: {e.reason}") from None
         answer = dig(data, os.environ["AIEO_HTTP_TEXT_PATH"])
         if not isinstance(answer, str):
             raise AdapterError(f"adapter {self.name}: no text at {os.environ['AIEO_HTTP_TEXT_PATH']} in the response")
