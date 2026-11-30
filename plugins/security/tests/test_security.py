@@ -3180,17 +3180,51 @@ def pentest_artex_redirect_does_not_leak_the_token():
 
 @test
 def pentest_artex_port_parsing_does_not_crash():
-    """Odd port values (a Unicode digit, out of range, non-numeric) are skipped, not crashed on; valid ports parse."""
+    """Odd port values (a non-ASCII digit, a very long run, out of range, non-numeric) are skipped, not crashed on."""
     bad = []
-    for value, want in (("8080", 8080), (443, 443), ("  22 ", 22), ("²", None), ("٢٣", None),
-                        ("70000", None), ("0", None), ("-1", None), ("http", None), ("", None), (None, None)):
-        if artex_mod.port_number(value) != want:
-            bad.append(f"port_number({value!r}) is {artex_mod.port_number(value)!r}, want {want!r}")
+    cases = [("8080", 8080), (443, 443), ("  22 ", 22), ("²", None), ("٢٣", None), ("70000", None),
+             ("0", None), ("-1", None), ("http", None), ("", None), (None, None), ("9" * 5000, None), ("123456", None)]
+    for value, want in cases:
+        try:
+            got = artex_mod.port_number(value)
+        except Exception as e:  # a raise is the bug this closes
+            bad.append(f"port_number({str(value)[:12]!r}) raised {type(e).__name__}")
+            continue
+        if got != want:
+            bad.append(f"port_number({str(value)[:12]!r}) is {got!r}, want {want!r}")
+    # ٢٣ (Eastern-Arabic 23) is a decimal digit int() accepts, but it is not ASCII, so port_number skips it
+    if artex_mod.port_number("٢٣") is not None:
+        bad.append("a non-ASCII decimal-digit port must be skipped, not kept")
     asset = artex_mod.map_asset({"address": "192.0.2.10", "ports": [
-        {"port": 8080, "service": "http"}, {"number": "443"}, {"port": "²"}, {"port": "99999"}, "22", "²"]})
+        {"port": 8080, "service": "http"}, {"number": "443"}, {"port": "²"}, {"port": "99999"}, {"port": "9" * 5000}, "22", "²"]})
     got = sorted(p["port"] for p in asset["ports"])
     if got != [22, 443, 8080]:
         bad.append(f"map_asset kept the wrong ports: {got}")
+    # finding_port: a long or non-ASCII port must not raise and must not be read as a port
+    for target, want in (("192.0.2.10:8080", 8080), ("http://192.0.2.10:443/x", 443), ("192.0.2.10:٢٣", None),
+                         ("192.0.2.10:" + "9" * 5000, None), ("192.0.2.10:70000", None), ("192.0.2.10", None)):
+        try:
+            got = pentest.finding_port({"target": target})
+        except Exception as e:
+            bad.append(f"finding_port({target[:16]!r}) raised {type(e).__name__}")
+            continue
+        if got != want:
+            bad.append(f"finding_port({target[:16]!r}) is {got!r}, want {want!r}")
+    # origin() covers host, scheme, and port, not only the port the server test uses
+    o = artex_mod.origin
+    if o("https://h.example/x") != ("https", "h.example", 443) or o("http://h.example") != ("http", "h.example", 80):
+        bad.append("origin default ports wrong")
+    if o("http://h.example:80/a") != o("http://h.example/b"):
+        bad.append("an explicit default port must equal the implicit one")
+    for a, b in (("http://h.example", "https://h.example"), ("http://h.example", "http://other.example"),
+                 ("http://h.example:8787", "http://h.example:8788")):
+        if o(a) == o(b):
+            bad.append(f"origin treats {a} and {b} as the same")
+    try:
+        o("http://h.example:99999999999")  # a malformed port: urlsplit raises ValueError, which the redirect guard catches
+        bad.append("origin did not raise on a malformed port")
+    except ValueError:
+        pass
     return bad
 
 
