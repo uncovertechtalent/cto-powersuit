@@ -23,8 +23,33 @@ API keys come from environment variables only. The results never contain a key.
 
 Exit codes: 0 done, 1 bad input (query set or answers), 2 adapter not configured.
 """
-import argparse, datetime, hashlib, json, os, re, sys, urllib.request
+import argparse, datetime, hashlib, json, os, re, sys, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
+
+
+def _origin(url):
+    u = urllib.parse.urlsplit(url)
+    return (u.scheme.lower(), (u.hostname or "").lower(), u.port or (443 if u.scheme == "https" else 80))
+
+
+class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse a redirect that leaves the request's origin, so the API key never reaches another host, scheme, or port;
+    a same-origin redirect is still followed. The default urllib opener would forward the Authorization header on a
+    redirect. Copied here rather than imported: the plugins install on their own, so there is no shared module (the
+    same guard is in the security plugin's backend_artex.py)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            same = _origin(newurl) == _origin(req.full_url)
+        except ValueError:
+            same = False
+        if not same:
+            raise urllib.error.HTTPError(req.full_url, code,
+                "refusing a cross-origin redirect: the API key must not follow a redirect to another host", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_SameOriginRedirect)
 
 VERSION = "0.1.0"
 URL = re.compile(r"https?://[^\s<>()\[\]\"']+")
@@ -214,7 +239,7 @@ class HttpJson(Adapter):
         req = urllib.request.Request(os.environ["AIEO_HTTP_URL"], data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json",
                                               "Authorization": "Bearer " + os.environ["AIEO_HTTP_KEY"]})
-        with urllib.request.urlopen(req, timeout=120) as r:
+        with _OPENER.open(req, timeout=120) as r:  # own opener: a redirect must not carry the API key off-origin
             data = json.loads(r.read())
         answer = dig(data, os.environ["AIEO_HTTP_TEXT_PATH"])
         if not isinstance(answer, str):

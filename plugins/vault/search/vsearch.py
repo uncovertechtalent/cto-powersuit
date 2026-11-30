@@ -24,8 +24,34 @@ import struct
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
+
+
+def _origin(url):
+    u = urllib.parse.urlsplit(url)
+    return (u.scheme.lower(), (u.hostname or "").lower(), u.port or (443 if u.scheme == "https" else 80))
+
+
+class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse a redirect that leaves the request's origin, so the Anthropic API key never reaches another host, scheme,
+    or port; a same-origin redirect is still followed. The default urllib opener would forward the x-api-key header on a
+    redirect. Copied here rather than imported: the plugins install on their own, so there is no shared module (the
+    same guard is in the security plugin's backend_artex.py; the reference-pack skill has a same-host variant)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            same = _origin(newurl) == _origin(req.full_url)
+        except ValueError:
+            same = False
+        if not same:
+            raise urllib.error.HTTPError(req.full_url, code,
+                "refusing a cross-origin redirect: the API key must not follow a redirect to another host", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_CREDENTIALED_OPENER = urllib.request.build_opener(_SameOriginRedirect)
 
 import click
 import sqlite_vec
@@ -1102,7 +1128,7 @@ def _anthropic_chat(api_key: str, model: str, prompt: str, timeout: int = 60) ->
                 "anthropic-version": "2023-06-01",
             },
         )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _CREDENTIALED_OPENER.open(req, timeout=timeout) as resp:  # own opener: a redirect must not carry the API key off-origin
             payload = json.loads(resp.read().decode())
         parts = payload.get("content") or []
         text = "".join(p.get("text", "") for p in parts if p.get("type") == "text").strip()
