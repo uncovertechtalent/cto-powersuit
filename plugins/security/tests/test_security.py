@@ -40,7 +40,7 @@
 
 Standard library only, Python 3.9+. Usage: python3 plugins/security/tests/test_security.py [-v]
 """
-import contextlib, datetime, hashlib, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile
+import contextlib, datetime, hashlib, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -3493,9 +3493,10 @@ class FakePentagi:
     """A local stand-in for a PentAGI server: the REST routes the adapter calls, with answers set per test."""
 
     def __init__(self, docker_inside=False, flows=None, providers=None, statuses=("running", "waiting"), task_status="finished",
-                 result=None):
+                 result=None, hang=0, put_fails=False, redirect=False):
         import http.server, threading
         self.requests = []
+        self.hang, self.put_fails, self.redirect = hang, put_fails, redirect
         self.docker_inside = docker_inside
         self.flows = flows if flows is not None else [{"id": 3, "status": "waiting"}]
         self.providers = providers if providers is not None else [{"name": "local-model", "type": "ollama",
@@ -3522,9 +3523,17 @@ class FakePentagi:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n)) if n else None
                 fake.requests.append((method, self.path, body))
+                p = self.path
+                if p == "/elsewhere":
+                    return self.reply(200, {"version": "x", "docker_inside": False})
                 if self.headers.get("Authorization") != "Bearer tok-canary-pentagi":
                     return self.reply(401, "token is invalid", ok=False)
-                p = self.path
+                if p == "/api/v1/settings/" and fake.redirect:
+                    self.send_response(302)
+                    self.send_header("Location", fake.url + "/elsewhere")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return None
                 if p == "/api/v1/settings/":
                     return self.reply(200, {"version": "v2.2.0", "docker_inside": fake.docker_inside, "ask_user": False})
                 if p == "/api/v1/flows/" + PENTAGI_LIST:
@@ -3534,11 +3543,12 @@ class FakePentagi:
                 if p == "/api/v1/flows/" and method == "POST":
                     return self.reply(201, {"id": 42, "status": "created", "title": "x"})
                 if p == "/api/v1/flows/42" and method == "GET":
+                    time.sleep(fake.hang)
                     st = fake.statuses[min(fake.polls, len(fake.statuses) - 1)]
                     fake.polls += 1
                     return self.reply(200, {"id": 42, "status": st})
                 if p == "/api/v1/flows/42" and method == "PUT":
-                    return self.reply(200, {"id": 42, "status": "finished"})
+                    return self.reply(500, "broken", ok=False) if fake.put_fails else self.reply(200, {"id": 42, "status": "finished"})
                 if p == "/api/v1/flows/42/tasks/" + PENTAGI_LIST:
                     return self.reply(200, {"tasks": [{"id": 7, "flow_id": 42, "title": "authorised test", "status": fake.task_status,
                                                        "input": "x", "result": fake.result}], "total": 1})
@@ -3565,10 +3575,10 @@ class FakePentagi:
         return [b.get("action") for m, p, b in self.requests if m == "PUT" and p == "/api/v1/flows/42"]
 
 
-def pt_pentagi(tmp, fake, *extra, scope=None, model_url="http://127.0.0.1:11434", egress=True):
+def pt_pentagi(tmp, fake, *extra, scope=None, model_url="http://127.0.0.1:11434", egress=True, token="tok-canary-pentagi"):
     sc = pt_write_scope(tmp, scope or pt_scope_hostname())
     runs = Path(tmp) / "runs"
-    env = dict(os.environ, PENTAGI_TOKEN="tok-canary-pentagi")
+    env = dict(os.environ, PENTAGI_TOKEN=token)
     argv = ["run", sc, "--backend", "pentagi", "--confirm", "office", "--pentagi-url", fake.url, "--poll-seconds", "0.01",
             "--seconds", "600", "--runs", runs]
     argv += (["--pentagi-model-url", model_url] if model_url else []) + (["--pentagi-egress-checked"] if egress else [])
@@ -3630,6 +3640,10 @@ def pentest_pentagi_refusals():
          "--pentagi-provider"),
         ("a remote model", {}, dict(model_url="https://api.example.com/v1"), "third party"),
         ("no model URL stated", {}, dict(model_url=None), "third party"),
+        ("a flow just created", dict(flows=[{"id": 4, "status": "created"}]), {}, "flow 4 is running"),
+        ("no provider", dict(providers=[]), {}, "lists no provider"),
+        ("a wrong token", {}, dict(token="wrong"), "HTTP 401"),
+        ("a redirect, which must not carry the token on", dict(redirect=True), {}, "HTTP 302"),
     ]
     for label, server, client, needle in cases:
         fake = FakePentagi(**server)
@@ -3640,6 +3654,8 @@ def pentest_pentagi_refusals():
                     bad.append(f"{label}: exit {code}, want 3 with {needle!r}: {out.strip()[:200]}")
                 if any(m == "POST" for m, _, _ in fake.requests):
                     bad.append(f"{label}: a flow was created")
+                if any(p == "/elsewhere" for _, p, _ in fake.requests):
+                    bad.append(f"{label}: a redirect was followed")
                 if runs.exists():
                     bad.append(f"{label}: a record was written")
         finally:
@@ -3655,6 +3671,18 @@ def pentest_pentagi_refusals():
     b = pentagi_mod.PentagiBackend(pentagi_url="http://pentagi.example.com:8443")
     if not any("https" in m for m in b.available()):
         bad.append("plain http to a server outside the estate must not be ready")
+    rented = pt_scope_hostname(model_hosts=[{"host": "198.51.100.50", "note": "the rented GPU I run the model image on"}])
+    for label, kw, extra, want in (("--allow-remote-model", dict(model_url="https://api.example.com/v1"), ["--allow-remote-model"], "remote"),
+                                   ("a declared GPU host", dict(model_url="http://198.51.100.50:11434", scope=rented), [], "rented")):
+        fake = FakePentagi()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                code, out, runs = pt_pentagi(tmp, fake, *extra, **kw)
+                r = pt_records(runs)
+                if code != 0 or not r or r[0]["model"]["route"] != want:
+                    bad.append(f"{label}: exit {code}, want a run with the {want} route: {out.strip()[:200]}")
+        finally:
+            fake.close()
     return bad
 
 
@@ -3663,7 +3691,9 @@ def pentest_pentagi_unclean_ends_and_scope():
     bad = []
     for label, kw, want_state, needle in (
             ("timeout", dict(statuses=("running",)), "timeout", "time budget"),
-            ("no findings block", dict(result=pentagi_result(block=None)), "aborted", "without a readable findings block"),
+            ("no findings block", dict(result=pentagi_result(block=None)), "aborted", "could not be read: no pentest-findings block"),
+            ("two findings blocks", dict(result=pentagi_result() + pentagi_result(block={"assets": [], "findings": []})),
+             "aborted", "2 pentest-findings blocks"),
             ("a task waits for input", dict(task_status="waiting"), "aborted", "waits for a person"),
             ("a failed flow", dict(statuses=("failed",), task_status="failed"), "aborted", "'failed'")):
         fake = FakePentagi(**kw)
@@ -3691,8 +3721,52 @@ def pentest_pentagi_unclean_ends_and_scope():
                 bad.append(f"an asset outside the scope must stay in the record and fail the gate: exit {code}: {gout}")
     finally:
         fake.close()
-    if pentagi_mod.findings_block(["```pentest-findings\n{not json}\n```"]) is not None:
+    if pentagi_mod.findings_block(["```pentest-findings\n{not json}\n```"])[0] is not None:
         bad.append("a block that is not JSON must read as no block")
+    odd = {"assets": [{"address": "192.0.2.10", "ports": ["\u00b2", 70000, True, "443"]}],
+           "findings": [dict(PENTAGI_BLOCK["findings"][0], port="\u00b2"), "not an object"]}
+    (assets, findings, dropped), _ = pentagi_mod.findings_block([pentagi_result(odd)])
+    if [p["port"] for p in assets[0]["ports"]] != [443] or findings[0]["port"] is not None or dropped != 1:
+        bad.append(f"ports from model text must be ASCII digits from 1 to 65535, and a dropped entry counted: {assets} {findings}")
+    fake = FakePentagi(statuses=("running",), hang=20)  # the server stops answering polls
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            t0 = time.monotonic()
+            code, out, runs = pt_pentagi(tmp, fake, "--seconds", "2")
+            took, r = time.monotonic() - t0, pt_records(runs)
+            if not r or r[0]["state"] != "timeout" or took > 12 or fake.actions() != ["stop", "finish"]:
+                bad.append(f"a silent server must not hold the stop past the deadline: {took:.1f} s, "
+                           f"{[x['state'] for x in r]}, {fake.actions()}")
+    finally:
+        fake.close()
+    fake = FakePentagi(statuses=("running",), put_fails=True)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_pentagi(tmp, fake, "--seconds", "1")
+            r = pt_records(runs)
+            if not r or not any(n.startswith("stop: ") for n in r[0]["notes"]) or not any(n.startswith("finish: ") for n in r[0]["notes"]):
+                bad.append(f"a failed stop or finish must be named in the notes: {r and r[0]['notes']}")
+    finally:
+        fake.close()
+    fake = FakePentagi(statuses=("running",))
+    old = os.environ.get("PENTAGI_TOKEN")
+    os.environ["PENTAGI_TOKEN"] = "tok-canary-pentagi"
+    try:
+        def stop_now(_):
+            raise KeyboardInterrupt
+        b = pentagi_mod.PentagiBackend(pentagi_url=fake.url, pentagi_model_url="http://127.0.0.1:11434", pentagi_egress_checked=True,
+                                       poll_seconds=0.01, sleep=stop_now)
+        plan = {"scope_name": "office", "targets": ["192.0.2.10"], "exclusions": [], "noise": "quiet", "seconds": 60,
+                "authorised_by": pt_scope()["authorised_by"], "owner": "Example IT", "model_hosts": [], "run_id": "x"}
+        res = b.run(plan) if not b.preflight(plan) else {}
+        if res.get("state") != "aborted" or "interrupted" not in res.get("state_detail", "") or fake.actions() != ["stop", "finish"]:
+            bad.append(f"an interrupted adapter must stop and finish the flow and return a record: {res.get('state')}, {fake.actions()}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("PENTAGI_TOKEN", None)
+        else:
+            os.environ["PENTAGI_TOKEN"] = old
     return bad
 
 
