@@ -74,6 +74,7 @@ All notable changes to this project are listed here, newest first. Each release 
 
 ### Security
 
+- `security` 0.9.3: `finding_port` in `pentest.py` is hardened the same way `0.9.1` hardened the adapters' port reading. It took a port from a finding's value or from its target string and ran `int()` on whatever matched, so a value `int()` rejects (a string of thousands of digits, past the interpreter's int-string limit) raised and ended a `validate` run, and a non-ASCII decimal-digit port in a target (`host:٢٣`) was read as port 23 and matched a baseline. It now caps the length, reads ASCII digits only, and range-checks to 1 to 65535, the same rule as `backend_common.port_of`. `security` 0.9.2 is the `backend_tools.py` port fix in a separate pull request; this is 0.9.3.
 - `security` 0.9.1: the ARTEX adapter of `/security:pentest` refuses a redirect. Before, urllib followed it and sent the bearer token on to the new address, plain http included. A redirected health answer could also pass the isolation check: in the test, the old code followed a redirect to a health answer that said `isolated` and ran the test. Its calls now go through the no-redirect opener in `backend_common.py`, the one the PentAGI adapter already used, so a redirect ends the pre-flight with `HTTP 302` and no task is created.
 
 ## [0.5.0] - 2026-10-29
