@@ -2563,6 +2563,10 @@ if "--version" in sys.argv or "-version" in sys.argv:
     print("Nmap version 7.95 ( https://nmap.org )" if name == "nmap" else "", end="")
     sys.stderr.write("" if name == "nmap" else "[INF] Nuclei Engine Version: v3.3.0\\n")
     sys.exit(0)
+early = os.environ.get("PT_EARLY_" + name.upper()) == "1"
+if early:  # like a tool that has printed its result when the budget runs out
+    sys.stdout.write(open(os.environ["PT_OUT_" + name.upper()]).read())
+    sys.stdout.flush()
 time.sleep(float(os.environ.get("PT_SLEEP_" + name.upper(), "0")))
 rc = int(os.environ.get("PT_RC_" + name.upper(), "0"))
 if rc:
@@ -2572,11 +2576,12 @@ if name == "nuclei":
     lst = sys.argv[sys.argv.index("-l") + 1]
     with open(os.environ["PT_LOG"], "a") as f:
         f.write(json.dumps(["nuclei-input"] + open(lst).read().split()) + "\\n")
-sys.stdout.write(open(os.environ["PT_OUT_" + name.upper()]).read())
+if not early:
+    sys.stdout.write(open(os.environ["PT_OUT_" + name.upper()]).read())
 """
 
 
-def pt_tools(tmp, nmap=True, nuclei=True, nmap_xml="nmap.xml", sleep_nmap="0", rc_nmap="0", rc_nuclei="0"):
+def pt_tools(tmp, nmap=True, nuclei=True, nmap_xml="nmap.xml", sleep_nmap="0", rc_nmap="0", rc_nuclei="0", early_nmap="0"):
     """A PATH folder with fake nmap and nuclei that log their arguments and print the recorded output."""
     b = Path(tmp) / "bin"
     b.mkdir(exist_ok=True)
@@ -2586,7 +2591,7 @@ def pt_tools(tmp, nmap=True, nuclei=True, nmap_xml="nmap.xml", sleep_nmap="0", r
             (b / name).chmod(0o755)
     env = dict(os.environ, PATH=str(b) + os.pathsep + os.path.dirname(sys.executable), PT_LOG=str(Path(tmp) / "log.jsonl"),
                PT_OUT_NMAP=str(PT_CASES / nmap_xml), PT_OUT_NUCLEI=str(PT_CASES / "nuclei.jsonl"), PT_SLEEP_NMAP=sleep_nmap,
-               PT_RC_NMAP=rc_nmap, PT_RC_NUCLEI=rc_nuclei)
+               PT_RC_NMAP=rc_nmap, PT_RC_NUCLEI=rc_nuclei, PT_EARLY_NMAP=early_nmap)
     return env
 
 
@@ -2713,9 +2718,22 @@ def pentest_tools_reads_nmap_ports_strictly():
             bad.append(f"odd portids must not end the run without a record: exit {code}: {out.strip()[:200]}")
         elif not any(n.startswith("5 open ports in nmap's output were not port numbers") for n in recs[0]["notes"]):
             bad.append(f"the ports left out are not counted in the notes: {recs[0]['notes']}")
-    line = json.dumps({"template-id": "t", "info": {"name": "x", "severity": "high"}, "matched-at": "192.0.2.10:22", "port": "\u00b2"})
-    if tools_mod.parse_nuclei_jsonl(line)[0]["port"] is not None:
-        bad.append("a nuclei port that is not a number from 1 to 65535 must read as none")
+    with tempfile.TemporaryDirectory() as tmp:  # the timeout path counts them too
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, "--discovery-only",
+                            "--seconds", "1",
+                            env=pt_tools(tmp, nuclei=False, nmap_xml="nmap-odd-ports.xml", sleep_nmap="5", early_nmap="1"))
+        recs = pt_records(runs)
+        if code != 1 or not recs or recs[0]["state"] != "timeout":
+            bad.append(f"timeout with odd portids: exit {code}, {[r['state'] for r in recs]}")
+        elif ([p["port"] for a in recs[0]["assets"] for p in a["ports"]] != [22]
+              or not any(n.startswith("5 open ports in nmap's output were not port numbers") for n in recs[0]["notes"])):
+            bad.append(f"the timeout path must keep port 22 and count the five left out: {recs[0]['assets']} {recs[0]['notes']}")
+    for port, want in ((0, None), (70000, None), (True, None), ("\u00b2", None), ("443", 443), (8080, 8080)):
+        line = json.dumps({"template-id": "t", "info": {"name": "x", "severity": "high"}, "matched-at": "192.0.2.10:22", "port": port})
+        if tools_mod.parse_nuclei_jsonl(line)[0]["port"] != want:
+            bad.append(f"a nuclei port {port!r} must read as {want}, by the same rule as nmap's")
     return bad
 
 
