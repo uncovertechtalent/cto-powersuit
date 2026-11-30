@@ -3822,10 +3822,15 @@ def pentest_finding_port_does_not_crash():
     """finding_port reads a port from a value or a target string without raising on a long or non-ASCII run, same rule as port_of."""
     bad = []
     cases = [
+        # the value branch, including inputs int() would mis-read or raise on
         ({"port": 8080}, 8080), ({"port": "443"}, 443), ({"port": 0}, None), ({"port": 70000}, None), ({"port": "x"}, None),
+        ({"port": "٢٣"}, None), ({"port": "9" * 5000}, None), ({"port": True}, None), ({"port": " 443 "}, None),
+        ({"port": "4_43"}, None), ({"port": 443.9}, None), ({"port": float("inf")}, None),
+        # the target-string branch
         ({"target": "192.0.2.10:8080"}, 8080), ({"target": "http://192.0.2.10:443/x"}, 443),
         ({"target": "192.0.2.10:٢٣"}, None), ({"target": "192.0.2.10:" + "9" * 5000}, None),
         ({"target": "192.0.2.10:70000"}, None), ({"target": "192.0.2.10"}, None), ({"target": "[2001:db8::1]:22"}, 22),
+        ({"target": "2001:470::1"}, None),  # a bare IPv6 address is not read as host:port
     ]
     for f, want in cases:
         try:
