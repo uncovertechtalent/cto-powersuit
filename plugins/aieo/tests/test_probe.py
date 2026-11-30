@@ -3,7 +3,7 @@
 
 Usage: python3 plugins/aieo/tests/test_probe.py
 """
-import http.server, importlib.util, sys, threading, urllib.error, urllib.request
+import http.server, importlib.util, os, sys, threading, types, urllib.error, urllib.request
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -99,11 +99,37 @@ def report(name, bad):
 MODULE = Path(__file__).resolve().parents[1] / "templates/aieo/probe.py"
 
 
+def check_adapter(m):
+    """Drive HttpJson.ask through a cross-origin redirect: it must raise AdapterError with the reason and leak no key."""
+    bad = []
+    sink = _server(lambda h: (h.send_response(200), h.end_headers(), h.wfile.write(b"{}")))
+    red = _server(lambda h: (h.send_response(302), h.send_header("Location", sink.url + "/captured"), h.end_headers()))
+    try:
+        os.environ.update(AIEO_HTTP_URL=red.url, AIEO_HTTP_KEY="key-canary",
+                          AIEO_HTTP_BODY='{"q": "{query}"}', AIEO_HTTP_TEXT_PATH="text")
+        adapter = m.HttpJson(types.SimpleNamespace(model="m"))
+        try:
+            adapter.ask("hello")
+            bad.append("ask() followed a cross-origin redirect")
+        except m.AdapterError as e:
+            if "cross-origin redirect" not in str(e):
+                bad.append(f"ask() lost the refusal reason: {e}")
+            if "key-canary" in str(e):
+                bad.append("the API key appeared in the error")
+        if sink.records:
+            bad.append(f"the API key could have reached the other origin: {sink.records}")
+    finally:
+        for k in ("AIEO_HTTP_URL", "AIEO_HTTP_KEY", "AIEO_HTTP_BODY", "AIEO_HTTP_TEXT_PATH"):
+            os.environ.pop(k, None)
+        red.close()
+        sink.close()
+    return bad
+
+
 def main():
     m = _load(MODULE, "aieo_probe")
-    bad = check_opener(m._OPENER, "Authorization")
-    src = MODULE.read_text()
-    if "_OPENER.open(" not in src:
+    bad = check_opener(m._OPENER, "Authorization") + check_adapter(m)
+    if "_OPENER.open(" not in MODULE.read_text():
         bad.append("the http-json adapter's request does not use the same-origin opener")
     report("aieo probe redirect guard", bad)
 

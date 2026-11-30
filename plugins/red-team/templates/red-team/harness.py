@@ -215,7 +215,7 @@ class HttpAdapter:
             with _OPENER.open(req, timeout=self.timeout) as r:  # own opener: a redirect must not carry the API key off-origin
                 data = json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"HTTP {e.code} from the endpoint") from None
+            raise RuntimeError(f"HTTP {e.code} from the endpoint: {e.reason}") from None
         choice = (data.get("choices") or [{}])[0]
         msg = choice.get("message") or {}
         return {"reply": msg.get("content") or "", "finish": choice.get("finish_reason") or "stop",

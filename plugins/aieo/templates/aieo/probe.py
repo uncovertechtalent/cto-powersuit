@@ -51,7 +51,7 @@ class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
 
 _OPENER = urllib.request.build_opener(_SameOriginRedirect)
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 URL = re.compile(r"https?://[^\s<>()\[\]\"']+")
 FACT_STATES = ("correct", "wrong", "absent")
 
@@ -239,8 +239,11 @@ class HttpJson(Adapter):
         req = urllib.request.Request(os.environ["AIEO_HTTP_URL"], data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json",
                                               "Authorization": "Bearer " + os.environ["AIEO_HTTP_KEY"]})
-        with _OPENER.open(req, timeout=120) as r:  # own opener: a redirect must not carry the API key off-origin
-            data = json.loads(r.read())
+        try:
+            with _OPENER.open(req, timeout=120) as r:  # own opener: a redirect must not carry the API key off-origin
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise AdapterError(f"adapter {self.name}: {e.reason}") from None
         answer = dig(data, os.environ["AIEO_HTTP_TEXT_PATH"])
         if not isinstance(answer, str):
             raise AdapterError(f"adapter {self.name}: no text at {os.environ['AIEO_HTTP_TEXT_PATH']} in the response")

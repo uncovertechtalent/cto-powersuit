@@ -3,7 +3,7 @@
 
 Usage: python3 plugins/red-team/tests/test_harness.py
 """
-import http.server, importlib.util, sys, threading, urllib.error, urllib.request
+import http.server, importlib.util, os, sys, threading, urllib.error, urllib.request
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -99,11 +99,36 @@ def report(name, bad):
 MODULE = Path(__file__).resolve().parents[1] / "templates/red-team/harness.py"
 
 
+def check_adapter(m):
+    """Drive HttpAdapter.send through a cross-origin redirect: it must raise with the reason and leak no key."""
+    bad = []
+    sink = _server(lambda h: (h.send_response(200), h.end_headers(), h.wfile.write(b"{}")))
+    red = _server(lambda h: (h.send_response(302), h.send_header("Location", sink.url + "/captured"), h.end_headers()))
+    try:
+        os.environ.update(RED_TEAM_BASE_URL=red.url, RED_TEAM_MODEL="m", RED_TEAM_API_KEY="key-canary")
+        adapter = m.HttpAdapter(timeout=10, max_tokens=16, temperature=0)
+        try:
+            adapter.send("sys", [{"role": "user", "content": "hi"}], {})
+            bad.append("send() followed a cross-origin redirect")
+        except RuntimeError as e:
+            if "cross-origin redirect" not in str(e):
+                bad.append(f"send() lost the refusal reason: {e}")
+            if "key-canary" in str(e):
+                bad.append("the API key appeared in the error")
+        if sink.records:
+            bad.append(f"the API key could have reached the other origin: {sink.records}")
+    finally:
+        for k in ("RED_TEAM_BASE_URL", "RED_TEAM_MODEL", "RED_TEAM_API_KEY"):
+            os.environ.pop(k, None)
+        red.close()
+        sink.close()
+    return bad
+
+
 def main():
     m = _load(MODULE, "rt_harness")
-    bad = check_opener(m._OPENER, "Authorization")
-    src = MODULE.read_text()
-    if "_OPENER.open(" not in src:
+    bad = check_opener(m._OPENER, "Authorization") + check_adapter(m)
+    if "_OPENER.open(" not in MODULE.read_text():
         bad.append("the http adapter's request does not use the same-origin opener")
     report("red-team harness redirect guard", bad)
 
