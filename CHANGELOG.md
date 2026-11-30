@@ -34,6 +34,23 @@ All notable changes to this project are listed here, newest first. Each release 
   - **The window holds the whole run, for every backend:** `run` refuses a budget that, with the time the backend needs to stop (60 seconds for Strix, none for the others), runs past the end of the window. After the pre-flight it cuts the budget by the time the pre-flight took, so the run still ends inside the window, and the record states the budget the run had.
   - **Shared model route:** `classify_model_host` and the defensive readers move from `backend_artex.py` to `backend_common.py`, which both agentic adapters use. The ARTEX adapter behaves as before, except the refusal wording for a model URL with no readable host.
   - **Tests:** the Strix adapter runs against a fake `strix` and `docker` on `PATH`. The cases cover the command line, the settings and MCP files, the environment allowlist, every refusal, the model routes, a timeout, unclean ends, a finding out of scope, and no key in any output. The record schema names `strix` and gains a `cost_usd` budget field.
+- `security` 0.9.0: `/security:pentest` gets a fourth backend, an experimental adapter for PentAGI (`backend_pentagi.py`). PentAGI (vxcontrol/pentagi) is an agentic pentest system under the MIT licence, with an end-user licence agreement on top that grants a revocable licence for lawful penetration testing only. The adapter drives its REST API only. It is written from the server's published API description and its flow controller, as read in the PentAGI repository at v2.2.0. No PentAGI code, prompt or template is in this repository.
+  - **Calls:** the settings, the flow list, the providers, create a flow, poll the flow and its tasks, stop the flow at the budget, and finish it, which releases its worker containers. The API token comes from `PENTAGI_TOKEN` and is never printed or recorded.
+  - **Refusals before a flow is created:**
+    - the server reports `docker_inside` other than false;
+    - another flow is running;
+    - the provider is unknown, or the server has several and none is named;
+    - the stated model URL is neither local nor a declared `model_hosts` host, without `--allow-remote-model` (no URL counts as remote);
+    - `--pentagi-egress-checked` is missing.
+  - **What the API cannot show is stated by the operator, and the record says so:** the model URL (`--pentagi-model-url`), and the server's embedding, search, tracing, fallback and update settings (`--pentagi-egress-checked`). By default PentAGI embeds with OpenAI, searches DuckDuckGo and reports a usage summary to its vendor every 3 hours. The skill names each setting.
+  - **Findings:**
+    - PentAGI returns its results as text. The flow's input asks for a fenced `pentest-findings` JSON block at the end of its report, and the assets and findings come from that block.
+    - Every asset and finding stays in the record, so one outside the scope fails the gate.
+    - A run without exactly one readable block is `aborted`, because a target's own text, quoted in a report, can carry a block too. So are a task waiting for a person's input, a failed task or flow, and an adapter interrupted with Ctrl-C, which still stops and finishes the flow. A run past the budget is stopped and recorded `timeout`.
+    - Ports from the block are read as ASCII digits from 1 to 65535; anything else is left out.
+  - **Time:** no call waits past the budget. The stop, the last read of the tasks and the finish share 60 seconds, counted against the window like Strix's stop time. The server knows no budget of its own, so the budget holds only while the adapter runs.
+  - **Token:** a redirect is refused, so the token never travels on to another address. The record keeps the version the server reports; a different `--backend-version` is named in the notes.
+  - **Tests:** the adapter runs against a local fake PentAGI server. The cases cover the pre-flight order, every refusal, the findings block, a timeout that stops and then finishes the flow, a task waiting for input, a failed flow, an asset out of scope, and no token in any output. The record schema names `pentagi`, and the model entry gains `provider_type` and `url_source`.
 
 ### Changed
 
