@@ -12,7 +12,7 @@ Documentation only: two plugin READMEs caught up with release 0.6.0, found by th
 
 Plugin versions: ai-ops 0.2.0, aieo 0.1.1, compliance 0.1.1, decisions 0.1.0, direction 0.1.1, docs 0.1.0, finops 0.1.1, fit 0.3.1, gate 0.3.0, handover 0.1.4, hiring 0.1.0, observability 0.1.0, red-team 0.1.1, reliability 0.3.0, sdlc 0.2.4, security 0.9.4, stance 0.1.1, vault 0.3.1, vestige 0.1.0.
 
-To roll back, pin v0.6.0 again ([Versions and rollback](https://github.com/uncovertechtalent/cto-powersuit#versions-and-rollback)). The two releases differ in documentation and descriptions only: the two READMEs, the description of the pentest skill and of the `security` plugin, which an agent reads to choose a skill, and the version rule in both root READMEs. No script, check or template changed.
+To roll back, pin v0.6.0 again: remove the marketplace, add it at `#v0.6.0`, and install the plugins again ([Versions and rollback](https://github.com/uncovertechtalent/cto-powersuit#versions-and-rollback)). `claude plugin update` alone does not do it, because `security` 0.9.3 is a lower version. The two releases differ in documentation and descriptions only: the two READMEs, the description of the pentest skill and of the `security` plugin, which an agent reads to choose a skill, and the version rule in both root READMEs. No script, check or template changed.
 
 ### Fixed
 
