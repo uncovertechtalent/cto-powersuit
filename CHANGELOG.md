@@ -12,12 +12,12 @@ Documentation only: two plugin READMEs caught up with release 0.6.0, found by th
 
 Plugin versions: ai-ops 0.2.0, aieo 0.1.1, compliance 0.1.1, decisions 0.1.0, direction 0.1.1, docs 0.1.0, finops 0.1.1, fit 0.3.1, gate 0.3.0, handover 0.1.4, hiring 0.1.0, observability 0.1.0, red-team 0.1.1, reliability 0.3.0, sdlc 0.2.4, security 0.9.4, stance 0.1.1, vault 0.3.1, vestige 0.1.0.
 
-To roll back, pin v0.6.0 again ([Versions and rollback](https://github.com/uncovertechtalent/cto-powersuit#versions-and-rollback)). The two releases differ in documentation only: the two READMEs, the description of the pentest skill and of the `security` plugin, and the version rule in both root READMEs.
+To roll back, pin v0.6.0 again ([Versions and rollback](https://github.com/uncovertechtalent/cto-powersuit#versions-and-rollback)). The two releases differ in documentation and descriptions only: the two READMEs, the description of the pentest skill and of the `security` plugin, which an agent reads to choose a skill, and the version rule in both root READMEs. No script, check or template changed.
 
 ### Fixed
 
 - `security` 0.9.4: the README's introduction names five gate checks, adding `security.pentest-runs`, and the network test of `/security:pentest`. The sentence "The skills read, draft and propose" names `/security:pentest` as the one exception: it sends traffic to the targets of its scope file, inside the file's window. The zero-trust list gains `/security:pentest`. "Enable them" copies `checks/pentest_runs.py` and adds `security.pentest-runs` on `warn`, the step the skill's own instructions point to. The false-positive table lists the check as not yet tested. The site's plugin page shows the introduction next to facts that count five checks. "Signed scope file" becomes a scope file that names who authorised the test in writing, in the README, the skill's description, the plugin's description and both root READMEs: `check-scope` checks a named authoriser and a reference, and no signature.
-- Root README, EN and DE: the version rule names what needs no raise, a plugin's top-level README and its tests, evals, fixtures and recorded cases, as `scripts/check_release.py` has it.
+- Root README, EN and DE: the version rule names what needs no raise (a plugin's tests, evals, fixtures and recorded cases, and its top-level README unless a skill sends the agent to it at run time) and says that `scripts/check_release.py` does not see the README case, so a release raises such a plugin by hand.
 - `vault` 0.3.1: the README's introduction names `/vault:reference-pack`, which arrived in 0.3.0.
 
 ## [0.6.0] - 2026-12-03

@@ -136,7 +136,7 @@ With `/gate:add-rule` (path A: install a module's check), or by hand from a clon
    "security.pentest-runs": {"tier": "warn"}
    ```
 
-4. Move each to `block` once the repository has no real hits, its fixtures are in place and your own false-positive test is recorded under the rule. Run one on its own with `python3 .github/actions/gate/run.py --only security.secrets --dry-run`.
+4. Move each to `block` once the repository has no real hits, its fixtures are in place and your own false-positive test is recorded under the rule. `security.pentest-runs` runs without fixtures in the gate, so copying its fixtures is optional. Run one on its own with `python3 .github/actions/gate/run.py --only security.secrets --dry-run`.
 
 False-positive tests, 2026-10-11, over 16 local repositories, 2 of them third-party clones, and 2026-10-18 for the hook:
 
