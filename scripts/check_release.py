@@ -9,7 +9,9 @@
 - since the newest v* tag, every plugin whose shipped files changed has a higher version than at that
   tag. `claude plugin update` compares the plugin.json version only, so a change without a bump never
   reaches an installed plugin. Evals, tests, fixtures, recorded cases and the plugin README do not ship
-  behaviour and do not need a bump.
+  behaviour and do not need a bump. Exception this script does not see: a top-level README that a skill
+  sends the agent to at run time ships behaviour, so a release raises that plugin by hand (README, Versions
+  and rollback).
 Needs the git history and tags (actions/checkout with fetch-depth: 0). Without a v* tag the git
 checks are skipped. Standard library only. Exit 0 when all hold.
 
