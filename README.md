@@ -100,7 +100,7 @@ The skills CLI copies the skill folders only. Skills that copy templates, the ho
 
 ## Versions and rollback
 
-Each release is a git tag `v<version>` on `main` with an entry in [CHANGELOG.md](CHANGELOG.md). The suit version sits in `.claude-plugin/marketplace.json` under `metadata.version`. Each plugin keeps its own version in its `plugin.json`, and a release raises the version of every plugin whose files changed since the last tag, other than its tests, evals, fixtures and recorded cases, and its top-level README unless a skill sends the agent to that README at run time. `scripts/check_release.py` does not see that case, so a release raises such a plugin by hand. `claude plugin update` compares that version only, so CI fails a change to a plugin that does not raise it.
+Each release is a git tag `v<version>` on `main` with an entry in [CHANGELOG.md](CHANGELOG.md). The suit version sits in `.claude-plugin/marketplace.json` under `metadata.version`. Each plugin keeps its own version in its `plugin.json`, and a release raises the version of every plugin whose files changed since the last tag, other than its tests, evals, fixtures and recorded cases, and its top-level README unless a skill sends the agent to that README at run time. `scripts/check_release.py` does not see that case, so a release raises such a plugin by hand. `claude plugin update` compares that version only, so CI fails a change to a shipped file of a plugin that does not raise it.
 
 The install commands above follow `main`. To pin a release, add its tag to the source:
 
