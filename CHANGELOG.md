@@ -8,15 +8,16 @@ All notable changes to this project are listed here, newest first. Each release 
 
 ## [0.6.1] - 2026-12-03
 
-Documentation only: two plugin READMEs caught up with release 0.6.0. The introduction of the `security` README named four gate checks and no network test; it now names the five checks and `/security:pentest`, and its install steps copy the pentest check too. The introduction of the `vault` README now names the reference pack. Plugin versions are unchanged, because a README ships no behaviour.
+Documentation only: two plugin READMEs caught up with release 0.6.0, found by the review of the site's pin pull request ([machinebehavior.io#274](https://github.com/uncovertechtalent/machinebehavior.io/pull/274)). The introduction of the `security` README named four gate checks and no network test; it now names the five checks and `/security:pentest`, and its install steps copy the pentest check too. `security` goes to 0.9.4, because the pentest skill sends the agent to that README at run time, and an installed plugin updates only on a version change. The introduction of the `vault` README now names the reference pack; nothing reads it at run time, so `vault` stays at 0.3.1.
 
-Plugin versions: ai-ops 0.2.0, aieo 0.1.1, compliance 0.1.1, decisions 0.1.0, direction 0.1.1, docs 0.1.0, finops 0.1.1, fit 0.3.1, gate 0.3.0, handover 0.1.4, hiring 0.1.0, observability 0.1.0, red-team 0.1.1, reliability 0.3.0, sdlc 0.2.4, security 0.9.3, stance 0.1.1, vault 0.3.1, vestige 0.1.0.
+Plugin versions: ai-ops 0.2.0, aieo 0.1.1, compliance 0.1.1, decisions 0.1.0, direction 0.1.1, docs 0.1.0, finops 0.1.1, fit 0.3.1, gate 0.3.0, handover 0.1.4, hiring 0.1.0, observability 0.1.0, red-team 0.1.1, reliability 0.3.0, sdlc 0.2.4, security 0.9.4, stance 0.1.1, vault 0.3.1, vestige 0.1.0.
 
-To roll back, pin v0.6.0 again ([Versions and rollback](https://github.com/uncovertechtalent/cto-powersuit#versions-and-rollback)). The two releases differ in the two READMEs only.
+To roll back, pin v0.6.0 again ([Versions and rollback](https://github.com/uncovertechtalent/cto-powersuit#versions-and-rollback)). The two releases differ in documentation only: the two READMEs, the description of the pentest skill and of the `security` plugin, and the version rule in both root READMEs.
 
 ### Fixed
 
-- `security` 0.9.3: the README's introduction names five gate checks, adding `security.pentest-runs`, and the network test of `/security:pentest`. The sentence "The skills read, draft and propose" names `/security:pentest` as the one skill that sends traffic, to the targets of a signed scope file inside its window. The zero-trust list gains `/security:pentest`. "Enable them" copies `checks/pentest_runs.py` and adds `security.pentest-runs` on `warn`, the step the skill's own instructions point to. The false-positive table lists the check as not yet tested. The site's plugin page shows the introduction next to facts that count five checks.
+- `security` 0.9.4: the README's introduction names five gate checks, adding `security.pentest-runs`, and the network test of `/security:pentest`. The sentence "The skills read, draft and propose" names `/security:pentest` as the one exception: it sends traffic to the targets of its scope file, inside the file's window. The zero-trust list gains `/security:pentest`. "Enable them" copies `checks/pentest_runs.py` and adds `security.pentest-runs` on `warn`, the step the skill's own instructions point to. The false-positive table lists the check as not yet tested. The site's plugin page shows the introduction next to facts that count five checks. "Signed scope file" becomes a scope file that names who authorised the test in writing, in the README, the skill's description, the plugin's description and both root READMEs: `check-scope` checks a named authoriser and a reference, and no signature.
+- Root README, EN and DE: the version rule names what needs no raise, a plugin's top-level README and its tests, evals, fixtures and recorded cases, as `scripts/check_release.py` has it.
 - `vault` 0.3.1: the README's introduction names `/vault:reference-pack`, which arrived in 0.3.0.
 
 ## [0.6.0] - 2026-12-03
