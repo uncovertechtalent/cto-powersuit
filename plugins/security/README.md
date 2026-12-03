@@ -1,8 +1,8 @@
 # security
 
-Security for a repository and the coding agents that work in it. The skills secure what the repository's CI and agents run from outside (actions, packages, agent skills, and MCP servers), keep secrets out of tracked files and rotate the ones that got out, review who can change the repository and every merge that went past a rule, list every admin entrance with the owner, the multi-factor method and the dated exceptions, model the threats of risky changes, turn vulnerability alerts into tickets with fix-by dates, and keep third-party text away from the agents that hold tools. Four gate checks run in the deploy gate of the `gate` module: no secret patterns in tracked files, actions only from owners on an allowlist, no private term in tracked files, file names and built pages, and an admin entrance inventory in which every entrance enforces multi-factor authentication or carries a dated exception. The third one reads a term list that stays on the owner's machine, so it runs in a pre-push hook and in local dry runs, and returns `n/a` in CI. The secrets check is also a pre-push hook, so a key is refused on the machine that pushes it, before the remote has it; the gate check then covers every tracked file from any machine.
+Security for a repository and the coding agents that work in it. The skills secure what the repository's CI and agents run from outside (actions, packages, agent skills, and MCP servers), keep secrets out of tracked files and rotate the ones that got out, review who can change the repository and every merge that went past a rule, list every admin entrance with the owner, the multi-factor method and the dated exceptions, model the threats of risky changes, turn vulnerability alerts into tickets with fix-by dates, keep third-party text away from the agents that hold tools, and run an authorised network test inside a signed scope file. Five gate checks run in the deploy gate of the `gate` module: no secret patterns in tracked files, actions only from owners on an allowlist, no private term in tracked files, file names and built pages, an admin entrance inventory in which every entrance enforces multi-factor authentication or carries a dated exception, and pentest run records that stay inside their scope, back each finding with evidence, and end complete. The third one reads a term list that stays on the owner's machine, so it runs in a pre-push hook and in local dry runs, and returns `n/a` in CI. The secrets check is also a pre-push hook, so a key is refused on the machine that pushes it, before the remote has it; the gate check then covers every tracked file from any machine.
 
-The skills read, draft and propose. They never change repository settings, rulesets or organisation policies, never install anything without the user's go, and never print a secret value.
+The skills read, draft and propose, with one exception: `/security:pentest` runs a network test against the targets of a signed scope file, inside its time window. They never change repository settings, rulesets or organisation policies, never install anything without the user's go, and never print a secret value.
 
 ## Zero trust
 
@@ -14,6 +14,7 @@ The module works on one principle: nothing is trusted because of where it comes 
 - `/security:access-review`: every admin, key, and bypass actor is reviewed against the rules each window, and a merge past a rule is a finding, whoever made it.
 - `/security:admin-entrances`: every place an admin signs in is listed, and its second factor is recorded from the system's setting, whoever says it is on. A deferral names the person who accepted it and the date it ends.
 - `/security:quarantine`: third-party text never reaches an agent that holds tools. A reader with no tools turns it into a fixed-shape summary, and the agent treats every field as data.
+- `/security:pentest`: a backend counts as trusted for a team only after one complete run reproduces a baseline of known findings the team supplies, and a run counts as evidence only when its record passes the gate check.
 
 Principle: [machinebehavior.io/inside/docs/sre/principle-zero-trust/](https://machinebehavior.io/inside/docs/sre/principle-zero-trust/), what the platform behind machinebehavior.io already does and the gaps it still has.
 
@@ -122,16 +123,17 @@ Ships on `warn`. The false-positive test that moves it to `block` needs a real i
 
 With `/gate:add-rule` (path A: install a module's check), or by hand from a clone of this repository:
 
-`security.private-terms` needs the private list on the machine that runs it; install it with `/security:private-terms`. The pre-push hook of `security.secrets` needs no gate: install it with `/security:secrets`, step 1. For the other three checks:
+`security.private-terms` needs the private list on the machine that runs it; install it with `/security:private-terms`. The pre-push hook of `security.secrets` needs no gate: install it with `/security:secrets`, step 1. For the other four checks:
 
-1. `cp plugins/security/checks/secrets.py plugins/security/checks/action_owners.py plugins/security/checks/admin_entrances.py <repo>/.github/actions/gate/rules/`
+1. `cp plugins/security/checks/secrets.py plugins/security/checks/action_owners.py plugins/security/checks/admin_entrances.py plugins/security/checks/pentest_runs.py <repo>/.github/actions/gate/rules/`
 2. `mkdir -p <repo>/gate/fixtures && cp -R plugins/security/checks/fixtures/security.* <repo>/gate/fixtures/`
 3. Add them to `gate/gate.json` on `warn`, with your owner list:
 
    ```json
    "security.secrets": {"tier": "warn"},
    "security.action-owners": {"tier": "warn", "options": {"owners": ["actions"], "images": []}},
-   "security.admin-entrances": {"tier": "warn"}
+   "security.admin-entrances": {"tier": "warn"},
+   "security.pentest-runs": {"tier": "warn"}
    ```
 
 4. Move each to `block` once the repository has no real hits, its fixtures are in place and your own false-positive test is recorded under the rule. Run one on its own with `python3 .github/actions/gate/run.py --only security.secrets --dry-run`.
@@ -142,6 +144,7 @@ False-positive tests, 2026-10-11, over 16 local repositories, 2 of them third-pa
 |---|---|---|---|---|
 | `security.secrets` | 2,194 tracked text files | 0 | 0 | The `git grep -nIE` line of `/security:secrets` found 0 lines and 0 tracked `.env` files in the same repositories |
 | `security.admin-entrances` | None: no repository has an inventory page yet | n/a | n/a | Not recorded. The first inventory a team fills is the corpus; until its hits are classified the rule stays on `warn` |
+| `security.pentest-runs` | None: the check shipped in `security` 0.7.0 with its fixtures and no false-positive test | n/a | n/a | Not recorded. The first run records a team keeps are the corpus; until their hits are classified the rule stays on `warn` |
 | `security.action-owners` (owners `actions`) | 5 repositories with workflows, 25 external references | 3 | 0 | A line count of `uses:` references gave the same 25. The 3 hits are owners not on the default list yet (an action publisher and the team's own organisation): the expected result before a team builds its list |
 | `security.secrets` pre-push hook | The added lines of every commit on every branch, tag and remote-tracking ref of 25 local repositories (18 distinct, 1,062 distinct commits) | 11 | 0 | All 11 hits are made-up values in three clones of this repository: the check's own `fail/` fixtures (8), a repo-clinic test case (1), and two example keys in a test (2). `git log -p \| grep -E` with the same patterns found the same 10 lines, the eleventh hit being a `.env` file, and no line in any other repository. Decision: `block`. The 11 are listed in this repository's `.secrets-allow` with reasons, and the tests build their example keys at run time |
 
