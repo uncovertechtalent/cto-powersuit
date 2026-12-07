@@ -293,18 +293,18 @@ def alert_hosts_in_scope(labels, targets, exclusions):
 
 def judge_prometheus(src, sig, start, end, rec, review):
     """(state, count, matched hosts, evidence list, reason) for one alert signal; state is seen, unseen or blind."""
-    q = 'ALERTS{alertname="%s",alertstate="firing"}' % sig["alertname"]
-    step = max(60, int((end - start).total_seconds() // 10000) + 1)
-    params = {"query": q, "start": f"{start.timestamp():.0f}", "end": f"{end.timestamp():.0f}", "step": str(step)}
+    secs = max(1, int((end - start).total_seconds()))
+    # every raw sample of the window counts, so an alert that fired for less than a scrape step is still seen
+    q = 'max_over_time(ALERTS{alertname="%s",alertstate="firing"}[%ds])' % (sig["alertname"], secs)
     try:
-        status, body = src.get("/api/v1/query_range", params)
+        status, body = src.get("/api/v1/query", {"query": q, "time": f"{end.timestamp():.0f}"})
         data = json.loads(body)
     except (OSError, ValueError) as e:
         return "blind", 0, [], [], f"prometheus did not answer: {type(e).__name__}"
-    ev = review.keep("prometheus", {"path": "/api/v1/query_range", "query": q, "start": iso(start), "end": iso(end), "step": step}, body)
+    ev = review.keep("prometheus", {"path": "/api/v1/query", "query": q, "time": iso(end)}, body)
     if not isinstance(data, dict) or data.get("status") != "success":
         return "blind", 0, [], [ev], "prometheus answered with an error"
-    series = [s for s in (data.get("data") or {}).get("result") or [] if isinstance(s, dict) and s.get("values")]
+    series = [s for s in (data.get("data") or {}).get("result") or [] if isinstance(s, dict) and (s.get("value") or s.get("values"))]
     scope = rec.get("scope") or {}
     targets, exclusions = PENTEST_CHECK.scope_targets(scope), [x for x in scope.get("exclusions") or [] if isinstance(x, str)]
     if sig.get("match", "target") == "any":
@@ -341,8 +341,10 @@ def alert_rule_note(src, name, review):
         groups = json.loads(body)["data"]["groups"]
     except (OSError, ValueError, KeyError, TypeError):
         return "the alert did not fire in the window", None
-    ev = review.keep("prometheus-rules", {"path": "/api/v1/rules", "type": "alert"}, body)
     names = {r.get("name") for g in groups if isinstance(g, dict) for r in g.get("rules") or [] if isinstance(r, dict)}
+    # keep only the alert names: the full answer carries expressions, runbook links and hosts the review does not need
+    reduced = json.dumps({"alert_rule_names": sorted(n for n in names if isinstance(n, str))}).encode()
+    ev = review.keep("prometheus-rules", {"path": "/api/v1/rules", "type": "alert", "kept": "alert rule names only"}, reduced)
     return ("the alert did not fire in the window" if name in names else f"prometheus holds no alert rule named {name}"), ev
 
 
@@ -421,7 +423,7 @@ def incidents_in_window(path, start, end, review):
             inside = bool(t and start <= t <= end)
         if inside:
             found.append((str(inc.get("id") or ""), [x for x in inc.get("services") or [] if isinstance(x, str)]))
-    return found, {"file": p.name, "sha256": sha256_bytes(raw)}, ""
+    return found, review.keep("incidents", {"file": p.name, "sha256": sha256_bytes(raw)}, raw), ""
 
 
 # ---------------------------------------------------------------- commands
@@ -441,22 +443,6 @@ def cmd_check(a):
         print("  " + p)
     print("detections file valid" if not problems else f"{len(problems)} problems")
     return 0 if not problems else 2
-
-
-def previous_blue(out, scope_name, start):
-    """The newest blue record of the same scope whose window starts before this one, or None."""
-    best = None
-    for f in sorted(Path(out).glob("*.blue.json")):
-        try:
-            doc = json.loads(f.read_bytes())
-        except (OSError, ValueError):
-            continue
-        if not isinstance(doc, dict) or (doc.get("red") or {}).get("scope") != scope_name or (doc.get("red") or {}).get("state", "complete") != "complete":
-            continue
-        t = parse_time((doc.get("window") or {}).get("start"))
-        if t and t < start and (best is None or t > best[0]):
-            best = (t, doc)
-    return best[1] if best else None
 
 
 def cmd_review(a):
@@ -541,8 +527,9 @@ def cmd_review(a):
                 reason = f"no incident for {', '.join(sorted(want))} opened in the window"
         res["verdict"], res["reason"] = verdict, reason
         results.append(res)
-    prev = previous_blue(out, scope["name"], start)
-    since = {g.get("id"): g.get("since_run") for g in (prev or {}).get("gaps") or [] if isinstance(g, dict)}
+    prior = [d for d in reviews_per_scope(out).get(scope["name"], [])
+             if (parse_time((d.get("window") or {}).get("start")) or start) < start]
+    since = {gid: v[1] for gid, v in LOOP.open_gaps(prior).items()}
     gaps = [{"id": r["id"], "kind": GAP_KIND[r["verdict"]], "since_run": since.get(r["id"]) or run_id}
             for r in results if r["verdict"] not in PASS]
     blue = {

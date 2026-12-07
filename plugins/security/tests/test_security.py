@@ -3929,6 +3929,11 @@ class FakeMonitoring:
                 elif u.path == "/loki/api/v1/series":
                     sel = q.get("match[]", "")
                     body = {"status": "success", "data": [] if ("absent" in sel or loki_empty) else [{"job": "ids"}]}
+                elif u.path == "/api/v1/query" and "ALERTS" in q.get("query", ""):
+                    m = re.search(r'alertname="([^"]+)"', q.get("query", ""))
+                    series = fake.alerts.get(m.group(1) if m else "", [])
+                    body = {"status": "success", "data": {"resultType": "vector", "result": [
+                        {"metric": dict(s, alertname=m.group(1), alertstate="firing"), "value": [1, "1"]} for s in series]}}
                 elif u.path == "/api/v1/query":
                     body = {"status": "success", "data": {"resultType": "vector", "result": [] if window_gone else [{"metric": {}, "value": [1, "3"]}]}}
                 elif u.path == "/loki/api/v1/labels":
@@ -4089,16 +4094,17 @@ def purple_review_verdicts_and_evidence():
                 bad.append(f"incidents in window {blue['incidents']['in_window']}, want 1")
             for r in blue["results"]:
                 for e in r["evidence"]:
-                    p = out_dir / e["file"] if e["file"] != "incidents.json" else ip
+                    p = out_dir / e["file"]
                     if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest() != e["sha256"]:
                         bad.append(f"evidence {e['file']} missing or its sha256 differs")
             loki = [r for r in mon.requests if r["path"] == "/loki/api/v1/query"]
             hosts_re = "|".join(re.escape(h) for h in ("192.0.2.10", "192.0.2.11"))
             if not loki or hosts_re not in loki[0]["query"]["query"] or "[4500s]" not in loki[0]["query"]["query"]:
                 bad.append(f"the loki query lacks the run's hosts or its window: {loki[:1]}")
-            prom = [r for r in mon.requests if r["path"] == "/api/v1/query_range"]
-            if not prom or prom[0]["query"]["end"] != str(int(datetime.datetime(2026, 12, 1, 11, 15, tzinfo=datetime.timezone.utc).timestamp())):
-                bad.append("the alert query does not end at finish plus the grace")
+            prom = [r for r in mon.requests if r["path"] == "/api/v1/query" and "ALERTS" in r["query"].get("query", "")]
+            if (not prom or prom[0]["query"]["time"] != str(int(datetime.datetime(2026, 12, 1, 11, 15, tzinfo=datetime.timezone.utc).timestamp()))
+                    or "max_over_time(" not in prom[0]["query"]["query"] or "[4500s]" not in prom[0]["query"]["query"]):
+                bad.append(f"the alert query does not cover start to finish plus the grace: {prom[:1]}")
             if not all(r["auth"] and r["auth"].startswith("Basic ") for r in mon.requests):
                 bad.append("a request went without the credential")
             if [r["incidents"] for r in blue["results"] if r["id"] == "exploit-logged"] != [["2026-12-01-scan-noticed"]]:
@@ -4158,7 +4164,7 @@ def purple_review_response_and_blind():
             r = blue["results"][0]
             if r["verdict"] != "blind" or "retention of 90 days" not in r["reason"]:
                 bad.append(f"a window older than the retention is {r['verdict']}: {r['reason']}")
-            if any(q["path"] == "/api/v1/query_range" for q in mon.requests[seen_before:]):
+            if any("ALERTS" in q["query"].get("query", "") for q in mon.requests[seen_before:]):
                 bad.append("a window beyond the retention was still queried")
         with tempfile.TemporaryDirectory() as tmp:  # an unreachable source is blind
             import socket
@@ -4383,15 +4389,22 @@ def purple_loop_fixture_hits():
     snippets = [h["file"].rsplit("/", 1)[-1] + ": " + h["snippet"] for h in res["hits"]]
     wants = [
         "broken.blue.json: not valid JSON",
-        "dmz-tools-20261130T100000Z-bb04.blue.json: no run record for dmz-tools-20261130T100000Z-bb04",
+        "dmz-tools-20261130T100000Z-bb04.blue.json: no run record for dmz-tools-20261130T100000Z-bb04: not counted in the loop",
         "dmz-tools-20261203T100000Z-bb03.blue.json: run record of dmz-tools-20261203T100000Z-bb03 changed after the review",
+        "edge-tools-20261209T100000Z-bb09.blue.json: the review names scope office, its run record edge",
+        "files-tools-20261211T100000Z-bb11.blue.json: expectation scan-seen: detected with no evidence",
+        "mail-tools-20261210T100000Z-bb10.blue.json: the review's window start differs from the start of run mail-tools-20261210T100000Z-bb10",
         "ops-tools-20261204T100000Z-bb05.blue.json: expectation exploit-answered: unknown verdict maybe",
         "ops-tools-20261204T100000Z-bb05.blue.json: expectation scan-seen is a detection gap the gap list leaves out",
+        "print-tools-20261212T100000Z-bb12.blue.json: expectation scan-seen: evidence print-tools-20261212T100000Z-bb12.blue.q1.json changed after the review",
+        "print-tools-20261212T100000Z-bb12.blue.json: expectation exploit-answered: evidence print-tools-20261212T100000Z-bb12.blue.q2.json is not next to the review",
+        "web-tools-20261207T100000Z-bb08.blue.json: review of a run that ended timeout: not counted in the loop",
         "lab-tools-20261202T100000Z-bb02.json: newest complete run of scope lab has no blue review",
         "office-tools-20261201T100000Z-bb01.blue.json: scope office: detection gap scan-seen open since office-tools-20261201T100000Z-bb01",
         "web-tools-20261206T100000Z-bb07.blue.json: scope web: detection gap scan-seen open since web-tools-20261205T100000Z-bb06: its expectation left the detections file, and no review passed it",
-        "web-tools-20261207T100000Z-bb08.blue.json: review of a run that ended timeout: not counted in the loop",
     ]
+    if len(snippets) != len(wants):
+        bad.append(f"{len(snippets)} hits, want {len(wants)}: {snippets}")
     for w in wants:
         if w not in snippets:
             bad.append(f"no hit {w!r}")

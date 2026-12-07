@@ -1,4 +1,5 @@
 """Every pentest run gets a blue review, every review rests on the run record it names, and a detection gap stays open until a later review passes it."""
+import datetime
 import hashlib
 import json
 import re
@@ -6,11 +7,14 @@ from pathlib import Path
 
 ID = "security.purple-loop"
 DESCRIPTION = ("The purple loop over the pentest records: each blue review (security/pentest/blue/*.blue.json, "
-               "purple-blue/1) names a run record that exists and still has the sha256 the review read, gives every "
-               "expectation a known verdict, and lists exactly its non-passing verdicts as gaps. The newest complete run "
-               "of each scope has a blue review. Every gap in the newest review of a scope is a hit, with the run since "
-               "which it is open, so it closes only when the review of a later run passes it. A hit names the record, "
-               "the expectation and the gap kind, never an alert, a log line or a host.")
+               "purple-blue/1) names a complete run record that exists, still has the sha256 the review read, and has "
+               "the scope and start the review states; gives every expectation a known verdict, with at least one "
+               "evidence file for a passing one, each file next to the review with the sha256 it names; and lists "
+               "exactly its non-passing verdicts as gaps. The newest complete run of each scope has a blue review. The "
+               "reviews of each scope, read in the order of their runs, leave no gap open: a gap closes only when a "
+               "later review passes its expectation. A hit names the record, the expectation and the gap kind, never "
+               "an alert, a log line or a host. Run it where the blue folder is kept: a private repository, or a local "
+               "dry run.")
 DEFAULTS = {"globs": ["security/pentest/blue/*.blue.json"], "runs": ["security/pentest/runs/*.json"]}
 
 SCHEMA = "purple-blue/1"
@@ -52,9 +56,12 @@ def blue_problems(doc):
         if v not in VERDICTS:
             out.append(("results", f"expectation {rid}: unknown verdict {str(v)[:20]}"))
             continue
-        for e in r.get("evidence") or []:
-            if not (isinstance(e, dict) and HEX64.match(str(e.get("sha256") or ""))):
-                out.append(("results", f"expectation {rid}: evidence without a sha256"))
+        evidence = r.get("evidence") if isinstance(r.get("evidence"), list) else []
+        for e in evidence:
+            if not (isinstance(e, dict) and HEX64.match(str(e.get("sha256") or "")) and str(e.get("file") or "").strip()):
+                out.append(("results", f"expectation {rid}: evidence without a file name or a sha256"))
+        if v in PASS and not evidence:
+            out.append(("results", f"expectation {rid}: {v} with no evidence"))
         if v in GAP_KIND:
             want[rid] = GAP_KIND[v]
     gaps = doc.get("gaps") if isinstance(doc.get("gaps"), list) else []
@@ -70,6 +77,32 @@ def blue_problems(doc):
     return out
 
 
+def evidence_problems(doc, folder):
+    """Evidence files a review names that are missing next to it, or whose sha256 differs: messages."""
+    out = []
+    for r in doc.get("results") or []:
+        if not isinstance(r, dict):
+            continue
+        for e in r.get("evidence") or []:
+            if not isinstance(e, dict) or not HEX64.match(str(e.get("sha256") or "")):
+                continue
+            name = str(e.get("file") or "")
+            f = Path(folder) / name
+            if "/" in name or "\\" in name or name.startswith(".") or not f.is_file():
+                out.append(f"expectation {r.get('id')}: evidence {name[:80]} is not next to the review")
+            elif hashlib.sha256(f.read_bytes()).hexdigest() != e["sha256"]:
+                out.append(f"expectation {r.get('id')}: evidence {name[:80]} changed after the review")
+    return out
+
+
+def _time(text):
+    try:
+        t = datetime.datetime.fromisoformat(str(text or "").strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else None
+
+
 def open_gaps(reviews):
     """The gaps still open after a scope's reviews, read oldest first: {id: (kind, since_run, dropped)}.
 
@@ -77,7 +110,7 @@ def open_gaps(reviews):
     verdict; a later review that has no result for it at all (the expectation left the detections file)
     keeps it open and marks it dropped."""
     gaps = {}
-    for doc in sorted(reviews, key=lambda d: str((d.get("window") or {}).get("start") or "")):
+    for doc in sorted(reviews, key=lambda d: str(d.get("_started") or (d.get("window") or {}).get("start") or "")):
         results = {str(r.get("id")): r.get("verdict") for r in doc.get("results") or [] if isinstance(r, dict)}
         for gid in list(gaps):
             if results.get(gid) in PASS:
@@ -112,7 +145,7 @@ def check(ctx):
         if not isinstance(rec, dict) or not rec.get("run_id"):
             continue
         scope = (rec.get("scope") or {}).get("name") if isinstance(rec.get("scope"), dict) else None
-        runs[str(rec["run_id"])] = (ctx.rel(f), hashlib.sha256(raw_b).hexdigest(), rec.get("state"))
+        runs[str(rec["run_id"])] = (ctx.rel(f), hashlib.sha256(raw_b).hexdigest(), rec.get("state"), scope, str(rec.get("started") or ""))
         started = str(rec.get("started") or "")
         if scope and rec.get("state") == "complete" and (scope not in newest_complete or started > newest_complete[scope][0]):
             newest_complete[scope] = (started, str(rec["run_id"]), ctx.rel(f), ctx.read(f))
@@ -131,25 +164,33 @@ def check(ctx):
             hit(rel, raw, field, msg)
         if doc.get("schema") != SCHEMA:
             continue
+        for msg in evidence_problems(doc, Path(f).parent):
+            hit(rel, raw, "evidence", msg)
         run_id, red = str(doc.get("run_id") or ""), doc.get("red") if isinstance(doc.get("red"), dict) else {}
-        if run_id in runs:
-            reviewed.add(run_id)
-            if runs[run_id][1] != red.get("sha256"):
-                hit(rel, raw, "red", f"run record of {run_id} changed after the review")
-            if runs[run_id][2] != "complete":
-                hit(rel, raw, "red", f"review of a run that ended {runs[run_id][2]}: not counted in the loop")
-                continue
-        elif run_id:
-            hit(rel, raw, "run_id", f"no run record for {run_id}")
-        scope = str(red.get("scope") or "")
+        if run_id not in runs:
+            if run_id:
+                hit(rel, raw, "run_id", f"no run record for {run_id}: not counted in the loop")
+            continue
+        reviewed.add(run_id)
+        _, sha, state, scope, started = runs[run_id]
+        if sha != red.get("sha256"):
+            hit(rel, raw, "red", f"run record of {run_id} changed after the review")
+        if state != "complete":
+            hit(rel, raw, "red", f"review of a run that ended {state}: not counted in the loop")
+            continue
+        if str(red.get("scope") or "") != str(scope or ""):
+            hit(rel, raw, "red", f"the review names scope {str(red.get('scope'))[:60]}, its run record {str(scope)[:60]}")
+        w = doc.get("window") if isinstance(doc.get("window"), dict) else {}
+        if _time(w.get("start")) != _time(started) or _time(started) is None:
+            hit(rel, raw, "window", f"the review's window start differs from the start of run {run_id}")
         if scope:
-            by_scope.setdefault(scope, []).append((rel, raw, doc))
+            by_scope.setdefault(scope, []).append((rel, raw, dict(doc, _started=_time(started).isoformat() if _time(started) else started)))
     for scope, (_, run_id, rel, raw) in sorted(newest_complete.items()):
         if run_id not in reviewed:
             hit(rel, raw, "run_id", f"newest complete run of scope {scope} has no blue review")
     n_open = 0
     for scope, items in sorted(by_scope.items()):
-        rel, raw, _ = max(items, key=lambda x: str((x[2].get("window") or {}).get("start") or ""))
+        rel, raw, _ = max(items, key=lambda x: str(x[2].get("_started") or ""))
         for gid, (kind, since, dropped) in sorted(open_gaps([d for _, _, d in items]).items()):
             n_open += 1
             tail = ": its expectation left the detections file, and no review passed it" if dropped else ""
