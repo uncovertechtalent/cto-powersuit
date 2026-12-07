@@ -348,6 +348,14 @@ def alert_rule_note(src, name, review):
     return ("the alert did not fire in the window" if name in names else f"prometheus holds no alert rule named {name}"), ev
 
 
+def targets_regex(hosts):
+    """A LogQL (RE2) expression that matches any of the hosts as a whole host, never inside a longer address or name:
+    the characters around it may not be letters, digits, dots or hyphens. RE2 has no lookaround, so the boundary is
+    a group that takes the neighbouring character or the start or end of the line."""
+    alt = "|".join(re.escape(h) for h in hosts)
+    return f"(?:^|[^A-Za-z0-9.-])(?:{alt})(?:$|[^A-Za-z0-9.-])"
+
+
 def stream_selector(query):
     """The stream selector of a LogQL query: everything up to its closing brace, skipping braces inside quoted and
     backtick strings (a regular expression such as \\d{2} in a label matcher)."""
@@ -373,7 +381,7 @@ def judge_loki(src, sig, start, end, rec, review):
         hosts = run_hosts(rec)
         if not hosts:
             return "blind", 0, [], [], "no literal host to put in $TARGETS: the scope holds only networks and the run found no asset"
-        q = q.replace("$TARGETS", "|".join(re.escape(h) for h in hosts))
+        q = q.replace("$TARGETS", targets_regex(hosts))
     selector = stream_selector(q)
     try:
         _, sbody = src.get("/loki/api/v1/series", {"match[]": selector, "start": f"{start.timestamp():.0f}", "end": f"{end.timestamp():.0f}"})
@@ -482,6 +490,8 @@ def cmd_review(a):
         return refuse(f"the run ended {rec.get('state') or 'without a state'}: review only a complete run, so a cut-short "
                       "run can neither open nor close a gap")
     grace = a.grace if a.grace is not None else exp.get("grace_minutes", 15)
+    if not 0 <= grace <= 240:
+        return refuse("--grace must be from 0 to 240 minutes")
     end = finished + datetime.timedelta(minutes=grace)
     now = parse_time(a.now) if a.now else now_utc()
     if now is None:
@@ -508,7 +518,8 @@ def cmd_review(a):
     srcs = {"prometheus": Source(a.prometheus, auth) if a.prometheus else None,
             "loki": Source(a.loki, auth, headers=loki_headers) if a.loki else None}
     retention = {"prometheus": prometheus_retention(srcs["prometheus"]) if srcs["prometheus"] else None,
-                 "loki": loki_retention(srcs["loki"]) if srcs["loki"] else None}
+                 # a tenant may override the global retention, and /config does not show it: unknown
+                 "loki": loki_retention(srcs["loki"]) if srcs["loki"] and not a.loki_tenant else None}
     out = Path(a.out)
     review = Review(out, run_id)
     incs, inc_ev, inc_reason = incidents_in_window(a.incidents, start, end, review)
@@ -563,8 +574,10 @@ def cmd_review(a):
         "results": results, "gaps": gaps,
     }
     out.mkdir(parents=True, exist_ok=True)
+    stale_name = re.compile(re.escape(run_id) + r"\.blue\.q\d+\.json")
     for stale in out.glob(f"{run_id}.blue.q*.json"):  # evidence of a removed review belongs to no record
-        stale.unlink()
+        if stale_name.fullmatch(stale.name):
+            stale.unlink()
     for name, raw in review.files:
         (out / name).write_bytes(raw)
     target.write_text(json.dumps(blue, indent=1) + "\n", encoding="utf-8")

@@ -4098,7 +4098,7 @@ def purple_review_verdicts_and_evidence():
                     if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest() != e["sha256"]:
                         bad.append(f"evidence {e['file']} missing or its sha256 differs")
             loki = [r for r in mon.requests if r["path"] == "/loki/api/v1/query"]
-            hosts_re = "|".join(re.escape(h) for h in ("192.0.2.10", "192.0.2.11"))
+            hosts_re = purple.targets_regex(["192.0.2.10", "192.0.2.11"])
             if not loki or hosts_re not in loki[0]["query"]["query"] or "[4500s]" not in loki[0]["query"]["query"]:
                 bad.append(f"the loki query lacks the run's hosts or its window: {loki[:1]}")
             prom = [r for r in mon.requests if r["path"] == "/api/v1/query" and "ALERTS" in r["query"].get("query", "")]
@@ -4291,6 +4291,9 @@ def purple_review_refusals():
                             "--out", Path(tmp) / "b", "--now", "2026-12-02T00:00:00Z")
         if code != 2 or "plain HTTP" not in out or "plain-canary" in out:
             bad.append(f"a credential over plain HTTP to another host is not refused: {code} {out!r}")
+        code, out = pp_main("review", rp, "--expect", ep, "--grace", "-30", "--now", "2026-12-02T00:00:00Z")
+        if code != 2 or "--grace" not in out:
+            bad.append(f"a negative --grace is not refused: {code} {out!r}")
         code, out = pp_main("review", rp, "--expect", ep, "--now", "not-a-time")
         if code != 2 or "--now" not in out:
             bad.append(f"a bad --now is not refused: {code} {out!r}")
@@ -4430,6 +4433,16 @@ def purple_loop_fixture_hits():
             bad.append(f"stream_selector({q!r}) is {purple.stream_selector(q)!r}, want {want!r}")
     if purple_check._time("2026-12-06T11:21:03.512Z") != purple_check._time("2026-12-06T11:21:03Z"):
         bad.append("a run start with fractional seconds does not match the review's whole-second window start")
+    rx = re.compile(purple.targets_regex(["192.0.2.10", "db.example.com"]))
+    host, name = "192.0.2.10", "db.example.com"
+    for line, want in ((f"DROP src={host} dst=x", True), (f"{host}:443 refused", True), (f"from {name} ok", True), (name, True),
+                       (f"DROP src={host}0", False), (f"DROP src=1{host}", False), (f"{name}.other.net", False), (f"x{name}", False)):
+        if bool(rx.search(line)) != want:
+            bad.append(f"targets_regex on {line!r}: {not want}, want {want}")
+    hit_list = purple_check.check(purple._Ctx(PURPLE_FIX / "fail", dict(purple_check.DEFAULTS)))  # no crash on odd field types
+    odd = {"schema": "purple-blue/1", "results": 7, "gaps": True}
+    if purple_check.evidence_problems(odd, PURPLE_FIX) != [] or purple_check.open_gaps([odd]) != {}:
+        bad.append("odd field types in a review are not skipped")
     code, out = pp_main("gaps", PURPLE_FIX / "fail/security/pentest/blue", "--scope", "web")
     if "web: scan-seen (detection) since web-tools-20261205T100000Z-bb06" not in out or "dropped from the detections file" not in out:
         bad.append(f"gaps does not list the dropped gap: {out!r}")

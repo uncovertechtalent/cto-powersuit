@@ -101,11 +101,11 @@ def evidence_problems(doc, folder):
     """Evidence files a review names that are missing next to it or changed, and passing verdicts whose evidence shows
     no signal: messages."""
     out = []
-    for r in doc.get("results") or []:
+    for r in doc.get("results") if isinstance(doc.get("results"), list) else []:
         if not isinstance(r, dict):
             continue
         seen = False
-        for e in r.get("evidence") or []:
+        for e in r.get("evidence") if isinstance(r.get("evidence"), list) else []:
             if not isinstance(e, dict) or not HEX64.match(str(e.get("sha256") or "")):
                 continue
             name = str(e.get("file") or "")
@@ -139,13 +139,13 @@ def open_gaps(reviews):
     keeps it open and marks it dropped."""
     gaps = {}
     for doc in sorted(reviews, key=lambda d: str(d.get("_started") or (d.get("window") or {}).get("start") or "")):
-        results = {str(r.get("id")): r.get("verdict") for r in doc.get("results") or [] if isinstance(r, dict)}
+        results = {str(r.get("id")): r.get("verdict") for r in (doc.get("results") if isinstance(doc.get("results"), list) else []) if isinstance(r, dict)}
         for gid in list(gaps):
             if results.get(gid) in PASS:
                 del gaps[gid]
             elif gid not in results:
                 gaps[gid] = (gaps[gid][0], gaps[gid][1], True)
-        for g in doc.get("gaps") or []:
+        for g in doc.get("gaps") if isinstance(doc.get("gaps"), list) else []:
             if isinstance(g, dict) and g.get("id"):
                 gid = str(g["id"])
                 since = gaps[gid][1] if gid in gaps else str(g.get("since_run") or doc.get("run_id") or "")
