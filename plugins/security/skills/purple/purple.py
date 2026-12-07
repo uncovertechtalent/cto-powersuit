@@ -61,6 +61,7 @@ ATTACK = re.compile(r"^T\d{4}(\.\d{3})?$")
 D3FEND = re.compile(r"^D3-[A-Z0-9]+$")
 SIGMA = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 PLACEHOLDER = re.compile(r"<[^>]*>")
+RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
 SOURCES = ("prometheus", "loki")
 # Label names that never carry a host: they are left out when an alert is matched to the run's targets.
 NOT_HOST_LABELS = {"__name__", "alertname", "alertstate", "severity", "route", "job", "team"}
@@ -167,6 +168,9 @@ def expect_problems(doc):
                 out.append(f"{where}: a loki signal needs a query that starts with a stream selector")
             elif match == "target" and "$TARGETS" not in q:
                 out.append(f"{where}: a loki signal with match target needs $TARGETS in its query")
+            elif any("$TARGETS" in part for part in q.split("`")[0::2]):
+                out.append(f"{where}: put $TARGETS inside a backtick string (|~ `$TARGETS`): in a double-quoted "
+                           "string the escaped dots of the hosts are invalid LogQL")
             mn = sig.get("min", 1)
             if not isinstance(mn, int) or isinstance(mn, bool) or mn < 1:
                 out.append(f"{where}: min must be a whole number of at least 1")
@@ -228,13 +232,30 @@ def prometheus_retention(src):
         return None
 
 
+def yaml_block(text, key):
+    """The indented lines under a top-level YAML key, as one string; empty when the key is absent."""
+    out, inside = [], False
+    for line in text.splitlines():
+        if re.match(r"^\S", line):
+            inside = line.split("#", 1)[0].strip() == key + ":"
+            continue
+        if inside:
+            out.append(line)
+    return "\n".join(out)
+
+
 def loki_retention(src):
-    """Seconds of Loki retention from /config (retention_period), None when unknown; 0 means kept without limit."""
+    """Seconds of Loki retention, None when unknown. Read from /config: retention_period under limits_config, and only
+    when the compactor applies retention; per-tenant overrides are not visible there, so a tenant review treats it as
+    unknown. 0 means kept without limit."""
     try:
         _, body = src.get("/config")
     except OSError:
         return None
-    m = re.search(r"^\s*retention_period:\s*(\S+)\s*$", body.decode("utf-8", "replace"), re.M)
+    text = body.decode("utf-8", "replace")
+    if not re.search(r"^\s*retention_enabled:\s*true\s*$", yaml_block(text, "compactor"), re.M):
+        return None
+    m = re.search(r"^\s+retention_period:\s*(\S+)\s*$", yaml_block(text, "limits_config"), re.M)
     return parse_duration(m.group(1)) if m else None
 
 
@@ -295,18 +316,34 @@ def judge_prometheus(src, sig, start, end, rec, review):
         return "seen", len(matched), hosts, [ev], ""
     if series:
         return "unseen", 0, [], [ev], f"{len(series)} firing series named no host of the run's scope"
-    return "unseen", 0, [], [ev], alert_rule_note(src, sig["alertname"])
+    held, hev = prometheus_holds(src, start, review)
+    if not held:
+        return "blind", 0, [], [ev] + ([hev] if hev else []), "prometheus holds no samples at the window's start: its retention dropped the window"
+    note, rev = alert_rule_note(src, sig["alertname"], review)
+    return "unseen", 0, [], [x for x in (ev, hev, rev) if x], note
 
 
-def alert_rule_note(src, name):
-    """Why an alert never fired: says so when Prometheus holds no alert rule of that name."""
+def prometheus_holds(src, start, review):
+    """(True, evidence) when Prometheus still has samples at the window's start; time or size retention may have dropped it."""
+    try:
+        _, body = src.get("/api/v1/query", {"query": "count(up)", "time": f"{start.timestamp():.0f}"})
+        data = json.loads(body)
+    except (OSError, ValueError):
+        return True, None  # the alert query answered; do not turn a missed into blind on a second failure
+    ev = review.keep("prometheus-window", {"path": "/api/v1/query", "query": "count(up)", "time": iso(start)}, body)
+    return bool(isinstance(data, dict) and (data.get("data") or {}).get("result")), ev
+
+
+def alert_rule_note(src, name, review):
+    """(reason, evidence) for an alert that never fired: says so when Prometheus holds no alert rule of that name."""
     try:
         _, body = src.get("/api/v1/rules", {"type": "alert"})
         groups = json.loads(body)["data"]["groups"]
     except (OSError, ValueError, KeyError, TypeError):
-        return "the alert did not fire in the window"
+        return "the alert did not fire in the window", None
+    ev = review.keep("prometheus-rules", {"path": "/api/v1/rules", "type": "alert"}, body)
     names = {r.get("name") for g in groups if isinstance(g, dict) for r in g.get("rules") or [] if isinstance(r, dict)}
-    return "the alert did not fire in the window" if name in names else f"prometheus holds no alert rule named {name}"
+    return ("the alert did not fire in the window" if name in names else f"prometheus holds no alert rule named {name}"), ev
 
 
 def stream_selector(query):
@@ -330,7 +367,14 @@ def judge_loki(src, sig, start, end, rec, review):
         return "blind", 0, [], [], f"loki did not answer: {type(e).__name__}"
     sev = review.keep("loki-series", {"path": "/loki/api/v1/series", "match": selector, "start": iso(start), "end": iso(end)}, sbody)
     if not streams:
-        return "blind", 0, [], [sev], f"no log stream matches {selector} in the window: the logs never reached loki"
+        try:
+            _, lbody = src.get("/loki/api/v1/labels", {"start": f"{start.timestamp():.0f}", "end": f"{end.timestamp():.0f}"})
+            any_logs = bool(json.loads(lbody).get("data"))
+        except (OSError, ValueError, AttributeError):
+            any_logs = True
+        if not any_logs:
+            return "blind", 0, [], [sev], "loki holds no log stream at all in the window: its retention dropped the window, or nothing was shipped then"
+        return "blind", 0, [], [sev], f"no log stream matches {selector} in the window: those logs never reached loki"
     secs = max(1, int((end - start).total_seconds()))
     expr = f"sum(count_over_time({q} [{secs}s]))"
     params = {"query": expr, "time": f"{end.timestamp():.0f}"}
@@ -362,13 +406,16 @@ def incidents_in_window(path, start, end, review):
         doc = json.loads(raw)
     except (OSError, ValueError):
         return None, None, f"incident records unreadable: {p.name}"
+    if not isinstance(doc, dict) or not isinstance(doc.get("incidents"), list):
+        return None, None, f"incident records hold no incidents list: {p.name}"
     found = []
-    for inc in doc.get("incidents") or [] if isinstance(doc, dict) else []:
+    for inc in doc["incidents"]:
         if not isinstance(inc, dict):
             continue
         s, t = str(inc.get("started") or ""), None
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
-            inside = start.date().isoformat() <= s <= end.date().isoformat()
+            # a date alone places the incident inside the window only when the whole day lies inside it
+            inside = start.date().isoformat() < s < end.date().isoformat()
         else:
             t = parse_time(s)
             inside = bool(t and start <= t <= end)
@@ -430,6 +477,8 @@ def cmd_review(a):
     run_id, scope = str(rec.get("run_id") or ""), rec.get("scope") or {}
     if not (start and finished and run_id and scope.get("name")):
         return refuse("the run record lacks a run id, a scope name, or its start and finish times")
+    if not RUN_ID.match(run_id) or ".." in run_id:
+        return refuse("the run id holds characters a file name cannot carry safely")
     if rec.get("state") != "complete":
         return refuse(f"the run ended {rec.get('state') or 'without a state'}: review only a complete run, so a cut-short "
                       "run can neither open nor close a gap")
@@ -493,8 +542,8 @@ def cmd_review(a):
         res["verdict"], res["reason"] = verdict, reason
         results.append(res)
     prev = previous_blue(out, scope["name"], start)
-    since = {(g.get("id"), g.get("kind")): g.get("since_run") for g in (prev or {}).get("gaps") or [] if isinstance(g, dict)}
-    gaps = [{"id": r["id"], "kind": GAP_KIND[r["verdict"]], "since_run": since.get((r["id"], GAP_KIND[r["verdict"]])) or run_id}
+    since = {g.get("id"): g.get("since_run") for g in (prev or {}).get("gaps") or [] if isinstance(g, dict)}
+    gaps = [{"id": r["id"], "kind": GAP_KIND[r["verdict"]], "since_run": since.get(r["id"]) or run_id}
             for r in results if r["verdict"] not in PASS]
     blue = {
         "schema": BLUE_SCHEMA, "run_id": run_id, "reviewed": iso(now),

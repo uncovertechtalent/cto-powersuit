@@ -33,9 +33,9 @@ Script next to this file, Python 3.9+, standard library only: `purple.py`. The g
    | `attack` | MITRE ATT&CK technique ids the red side exercises, such as `T1046` (Network Service Discovery) |
    | `d3fend` | MITRE D3FEND technique ids that should counter them, such as `D3-NTA` (Network Traffic Analysis) |
    | `sigma` | Sigma rule ids (the rule's `id` UUID) when the detection is written as a Sigma rule |
-   | `signal` | `prometheus` with an `alertname`, or `loki` with a LogQL query and a `min` count. `match: target` (default) counts only signals about the run's targets: for an alert, a label value inside the scope; for a log query, the placeholder `$TARGETS` inside a backtick string (`` |~ `$TARGETS` ``), which the review fills with the run's hosts as a regular expression; only addresses and plain host names go in. `match: any` counts any signal in the window |
+   | `signal` | `prometheus` with an `alertname`, or `loki` with a LogQL query and a `min` count. `match: target` (default) counts only signals about the run's targets: for an alert, a label value inside the scope; for a log query, the placeholder `$TARGETS` inside a backtick string (`` |~ `$TARGETS` ``), which the review fills with the run's hosts as a regular expression; only addresses and plain host names go in. `match: any` counts any signal in the window, including alerts the test setup causes itself (load on the host that runs the red side's model, a scanner's own exporter), so prefer `target` |
    | `incident` | `true` when the signal should also open an incident in the reliability module's records |
-   | `incident_services` | With `incident: true`, the service catalogue ids whose incident answers it. Only an incident in the window whose `services` include one of them counts, so an unrelated outage during the run never passes a response check |
+   | `incident_services` | With `incident: true`, the service catalogue ids whose incident answers it. Only an incident in the window whose `services` include one of them counts, so an unrelated outage during the run never passes a response check. An incident whose `started` is a date alone counts only when that whole day lies inside the window |
 
    Validate it before the first review:
 
@@ -79,7 +79,12 @@ Script next to this file, Python 3.9+, standard library only: `purple.py`. The g
 
 ## Retention
 
-A review reads the monitoring after the run, so each source has to keep the run's window until the review. The review reads Prometheus's retention from its flags and Loki's from its configuration, and gives `blind` for a window older than that, never `missed`. Keep the retention of the logs and alerts at least as long as the time between a run and its review, and as long as the team's evidence rules require.
+A review reads the monitoring after the run, so each source has to keep the run's window until the review. A window the source no longer holds is `blind`, never `missed`:
+
+- **Prometheus.** The review reads the time retention from the flags and refuses to query a window older than it. When an alert never fired, it also checks that Prometheus still holds samples at the window's start, which catches retention by size.
+- **Loki.** The review reads `retention_period` under `limits_config` in `/config`, and only when the compactor applies retention (`retention_enabled: true`); otherwise the retention is recorded as unknown. Per-tenant overrides do not show in `/config`. When no stream matches a query, the review asks whether Loki holds any stream in the window at all, and names which of the two it found.
+
+Keep the retention of the logs and alerts at least as long as the time between a run and its review, and as long as the team's evidence rules require.
 
 ## Rules
 

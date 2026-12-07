@@ -3896,7 +3896,8 @@ PURPLE_FIX = MODULE / "checks/fixtures/security.purple-loop"
 class FakeMonitoring:
     """A local Prometheus and Loki: canned alert series per alertname, a log count, retention answers; logs every request."""
 
-    def __init__(self, alerts=None, loki_count=0, prom_retention="90d", loki_retention="744h", redirect=False):
+    def __init__(self, alerts=None, loki_count=0, prom_retention="90d", loki_retention="744h", redirect=False,
+                 window_gone=False, loki_empty=False, loki_config=None):
         import http.server, threading
         fake = self
         self.alerts, self.loki_count, self.requests = (alerts if alerts is not None else {}), loki_count, []
@@ -3927,9 +3928,14 @@ class FakeMonitoring:
                     body = {"status": "success", "data": {"groups": [{"name": "g", "rules": [{"name": n} for n in fake.alerts]}]}}
                 elif u.path == "/loki/api/v1/series":
                     sel = q.get("match[]", "")
-                    body = {"status": "success", "data": [] if "absent" in sel else [{"job": "ids"}]}
+                    body = {"status": "success", "data": [] if ("absent" in sel or loki_empty) else [{"job": "ids"}]}
+                elif u.path == "/api/v1/query":
+                    body = {"status": "success", "data": {"resultType": "vector", "result": [] if window_gone else [{"metric": {}, "value": [1, "3"]}]}}
+                elif u.path == "/loki/api/v1/labels":
+                    body = {"status": "success", "data": [] if loki_empty else ["job"]}
                 elif u.path == "/config":
-                    raw = f"limits_config:\n  retention_period: {loki_retention}\n".encode()
+                    raw = (loki_config if loki_config is not None else
+                           f"table_manager:\n  retention_period: 0s\ncompactor:\n  retention_enabled: true\nlimits_config:\n  retention_period: {loki_retention}\n").encode()
                     self.send_response(200)
                     self.end_headers()
                     self.wfile.write(raw)
@@ -4030,6 +4036,7 @@ def purple_check_expectations():
         (pp_expect(dict(pp_exp("a"), incident="yes")), "true or false"),
         (pp_expect(dict(pp_exp("A b"))), "lowercase"),
         (pp_expect(dict(pp_exp("a"), incident=True)), "needs incident_services"),
+        (pp_expect(pp_exp("a", source="loki", query='{job="ids"} |~ "$TARGETS"')), "inside a backtick string"),
         (pp_expect(dict(pp_exp("a", incident=True), incident_services=[])), "needs incident_services"),
     ]
     for doc, want in cases:
@@ -4189,6 +4196,51 @@ def purple_review_response_and_blind():
                 bad.append(f"an absent log stream is {v['no-stream']}")
             if v["no-rule"][0] != "missed" or "no alert rule named NoSuchRule" not in v["no-rule"][1]:
                 bad.append(f"an alert with no rule is {v['no-rule']}")
+            rule_ev = [e["file"] for r in blue["results"] if r["id"] == "no-rule" for e in r["evidence"]]
+            if not any(json.loads((Path(tmp) / "b" / f).read_text())["kind"] == "prometheus-rules" for f in rule_ev):
+                bad.append("the no-rule reason has no rules answer as evidence")
+        gone = FakeMonitoring(window_gone=True, loki_empty=True)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:  # samples gone at the window start: blind, never missed
+                exps = pp_expect(pp_exp("scan-seen"), pp_exp("logs", source="loki"))
+                rp, ep, _ = pp_write(tmp, expect=exps)
+                code, out = pp_main("review", rp, "--expect", ep, "--prometheus", gone.url, "--loki", gone.url, "--out", Path(tmp) / "b",
+                                    "--now", "2026-12-02T00:00:00Z")
+                blue = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())
+                v = {r["id"]: (r["verdict"], r["reason"]) for r in blue["results"]}
+                if v["scan-seen"][0] != "blind" or "retention dropped the window" not in v["scan-seen"][1]:
+                    bad.append(f"an alert window with no samples left is {v['scan-seen']}")
+                if v["logs"][0] != "blind" or "no log stream at all" not in v["logs"][1]:
+                    bad.append(f"a loki window with no streams at all is {v['logs']}")
+        finally:
+            gone.close()
+        # the Loki retention comes from limits_config, and only when the compactor applies it
+        for cfg, want in (("table_manager:\n  retention_period: 0s\ncompactor:\n  retention_enabled: true\nlimits_config:\n  retention_period: 744h\n", 744 * 3600),
+                          ("compactor:\n  retention_enabled: false\nlimits_config:\n  retention_period: 744h\n", None),
+                          ("limits_config:\n  retention_period: 744h\n", None)):
+            m2 = FakeMonitoring(loki_config=cfg)
+            try:
+                got = purple.loki_retention(purple.Source(m2.url))
+            finally:
+                m2.close()
+            if got != want:
+                bad.append(f"loki retention from {cfg!r} is {got}, want {want}")
+        with tempfile.TemporaryDirectory() as tmp:  # incident records without a list are blind; a date alone on the run day does not count
+            rp, ep, ip = pp_write(tmp, expect=pp_expect(pp_exp("paged", incident=True)))
+            ip = Path(tmp) / "inc.json"
+            ip.write_text(json.dumps({"incidents": {"a": 1}}))
+            code, out = pp_main("review", rp, "--expect", ep, "--prometheus", mon.url, "--incidents", ip, "--out", Path(tmp) / "b",
+                                "--now", "2026-12-02T00:00:00Z")
+            r = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())["results"][0]
+            if r["verdict"] != "blind" or "no incidents list" not in r["reason"]:
+                bad.append(f"incident records without a list give {r['verdict']}: {r['reason']}")
+            ip.write_text(json.dumps({"incidents": [{"id": "2026-12-01-same-day", "started": "2026-12-01", "services": ["web"]}]}))
+            shutil.rmtree(Path(tmp) / "b")
+            code, out = pp_main("review", rp, "--expect", ep, "--prometheus", mon.url, "--incidents", ip, "--out", Path(tmp) / "b",
+                                "--now", "2026-12-02T00:00:00Z")
+            r = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())["results"][0]
+            if r["verdict"] != "unanswered":
+                bad.append(f"a date-only incident on the run day answers the run: {r['verdict']}")
     finally:
         mon.close()
     return bad
@@ -4216,6 +4268,12 @@ def purple_review_refusals():
         code, out = pp_main("review", rp, "--expect", ep, "--auth-file", auth, "--now", "2026-12-02T00:00:00Z")
         if code != 2 or "no-colon-canary" in out:
             bad.append(f"a malformed auth file is not refused, or its content is printed: {code} {out!r}")
+        rp3, _, _ = pp_write(tmp, red=pp_red(run_id="x"))
+        bad_id = pp_red(run_id="../../escape")
+        rp3.write_text(json.dumps(bad_id))
+        code, out = pp_main("review", rp3, "--expect", ep, "--out", Path(tmp) / "b", "--now", "2026-12-02T00:00:00Z")
+        if code != 2 or "run id" not in out or (Path(tmp).parent / "escape.blue.json").exists():
+            bad.append(f"a run id with a path in it is not refused: {code} {out!r}")
         red = pp_red()
         red["state"] = "timeout"
         rp2, _, _ = pp_write(tmp, red=dict(red, run_id="office-tools-20261201T100000Z-cc02"))
@@ -4294,6 +4352,22 @@ def purple_gap_stays_open_until_a_later_review_passes():
             code, out = pp_main("gaps", blue, "--json")
             if json.loads(out) != []:
                 bad.append(f"gaps still lists something: {out}")
+        with tempfile.TemporaryDirectory() as tmp:  # a gap that changes kind keeps its age
+            runs, blue = Path(tmp) / "runs", Path(tmp) / "blue"
+            runs.mkdir()
+            ep = Path(tmp) / "detections.json"
+            ep.write_text(json.dumps(pp_expect(pp_exp("scan-seen"))))
+            ids = []
+            for day, src in ((1, []), (8, ["--prometheus", mon.url])):
+                rid = f"office-tools-202612{day:02d}T100000Z-ee{day:02d}"
+                ids.append(rid)
+                rp = runs / f"{rid}.json"
+                rp.write_text(json.dumps(pp_red(rid, f"2026-12-{day:02d}T10:00:00Z", f"2026-12-{day:02d}T11:00:00Z")))
+                alerts.clear()
+                pp_main("review", rp, "--expect", ep, *src, "--out", blue, "--now", f"2026-12-{day:02d}T23:00:00Z")
+            doc = json.loads((blue / f"{ids[1]}.blue.json").read_text())
+            if [(g["kind"], g["since_run"]) for g in doc["gaps"]] != [("detection", ids[0])]:
+                bad.append(f"a gap that moved from blind to detection lost its age: {doc['gaps']}")
     finally:
         mon.close()
     return bad
