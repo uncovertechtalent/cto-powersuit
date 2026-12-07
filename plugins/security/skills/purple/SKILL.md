@@ -93,7 +93,7 @@ Keep the retention of the logs and alerts at least as long as the time between a
 - Review only runs from a scope the team was authorised to test; the review adds no target.
 - Read-only: queries to the monitoring, files under `security/pentest/blue/`. No alert rule, log pipeline or incident is changed or created.
 - A `blind` verdict is a gap: a source the review cannot read is no evidence of detection.
-- A gap closes only through the review of a later run that passes it. Never edit a blue record to close a gap. The gate catches an edit that leaves the records disagreeing with each other or with their evidence; an edit of a review and its evidence together is caught only by the repository's history and the review of the change.
+- A gap closes only through the review of a later run that passes it. Never edit a blue record to close a gap. The gate catches an edit that leaves the records disagreeing with each other, a changed run record or evidence file, and a passing verdict whose evidence shows no signal. It does not yet tie each evidence file to its own expectation, and an edit of a review and its evidence together is caught only by the repository's history and the review of the change.
 - No credential, alert text or log line goes into a ticket, a chat message or a public repository. The blue record names the monitoring addresses, and the raw answers hold alert labels and stream labels (instances, hosts, addresses). Keep `security/pentest/blue/` in a private repository or store; in a public repository, keep it out of git, or put the private-terms hook in front of it.
 
 ## Check the scripts
