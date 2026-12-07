@@ -2920,7 +2920,8 @@ class FakeArtex:
         self.settings = {"traffic_capture": True, "agent_traffic_binding": True} if settings == "on" else settings
         self.isolation, self.active, self.redirect = isolation, active, redirect
         self.profiles = profiles if profiles is not None else [{"id": 1, "name": "local", "format": "ollama",
-                                                               "base_url": "http://127.0.0.1:11434/v1", "model": "example-model"}]
+                                                               "base_url": "http://127.0.0.1:11434/v1", "model": "example-model",
+                                                               "context_window_k": 120}]
         self.statuses, self.polls = list(statuses), 0
         self.findings = findings if findings is not None else []
         self.task_findings = task_findings
@@ -3070,13 +3071,25 @@ def pentest_artex_proof_setting_warnings():
         ("window set", FakeArtex(profiles=[{"id": 1, "base_url": "http://127.0.0.1:11434/v1", "model": "m", "context_window_k": 120}]),
          [], []),
         ("settings unreadable", FakeArtex(settings=None), [], ["settings could not be read"]),
+        ("settings without the keys", FakeArtex(settings={}), [], ["do not state traffic_capture", "do not state agent_traffic_binding"]),
+        ("a string is not a boolean", FakeArtex(settings={"traffic_capture": "false", "agent_traffic_binding": True}), [],
+         ["do not state traffic_capture"]),
+        ("wrapped answer", FakeArtex(settings={"settings": {"traffic_capture": False, "agent_traffic_binding": True}}), [],
+         ["traffic capture is off"]),
+        ("window missing", FakeArtex(profiles=[{"id": 1, "base_url": "http://127.0.0.1:11434/v1", "model": "m"}]), [],
+         ["states no context window"]),
         ("remote model, window unset", FakeArtex(profiles=[{"id": 1, "base_url": "https://api.example.com/v1", "model": "m", "context_window_k": 0}]),
          ["--allow-remote-model"], []),
     ]
-    for name, fake, extra, wants in cases:
+    rented_scope = pt_scope(model_hosts=[{"host": "198.51.100.50", "note": "the rented GPU the team runs the model image on"}])
+    cases.append(("rented model, window unset", FakeArtex(profiles=[{"id": 1, "base_url": "http://198.51.100.50:8000/v1", "model": "m",
+                                                                    "context_window_k": 0}]), [], ["no context window set"], rented_scope))
+    for case in cases:
+        name, fake, extra, wants = case[:4]
+        scope = case[4] if len(case) > 4 else None
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                code, out, runs = pt_artex(tmp, fake, *extra)
+                code, out, runs = pt_artex(tmp, fake, *extra, scope=scope)
                 recs = pt_records(runs)
                 if code != 0 or len(recs) != 1 or recs[0]["state"] != "complete":
                     bad.append(f"{name}: a warning must not stop the run: exit {code}: {out[-300:]}")
