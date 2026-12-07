@@ -33,8 +33,9 @@ Script next to this file, Python 3.9+, standard library only: `purple.py`. The g
    | `attack` | MITRE ATT&CK technique ids the red side exercises, such as `T1046` (Network Service Discovery) |
    | `d3fend` | MITRE D3FEND technique ids that should counter them, such as `D3-NTA` (Network Traffic Analysis) |
    | `sigma` | Sigma rule ids (the rule's `id` UUID) when the detection is written as a Sigma rule |
-   | `signal` | `prometheus` with an `alertname`, or `loki` with a LogQL query and a `min` count. `match: target` (default) counts only signals about the run's targets: for an alert, a label value inside the scope; for a log query, the placeholder `$TARGETS`, which the review fills with the run's hosts as a regular expression. `match: any` counts any signal in the window |
+   | `signal` | `prometheus` with an `alertname`, or `loki` with a LogQL query and a `min` count. `match: target` (default) counts only signals about the run's targets: for an alert, a label value inside the scope; for a log query, the placeholder `$TARGETS` inside a backtick string (`` |~ `$TARGETS` ``), which the review fills with the run's hosts as a regular expression; only addresses and plain host names go in. `match: any` counts any signal in the window |
    | `incident` | `true` when the signal should also open an incident in the reliability module's records |
+   | `incident_services` | With `incident: true`, the service catalogue ids whose incident answers it. Only an incident in the window whose `services` include one of them counts, so an unrelated outage during the run never passes a response check |
 
    Validate it before the first review:
 
@@ -42,21 +43,21 @@ Script next to this file, Python 3.9+, standard library only: `purple.py`. The g
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/purple/purple.py" check security/pentest/detections.json
    ```
 
-2. **Blue review**, after the run's window and its grace have passed:
+2. **Blue review** of a complete run, after its window and its grace have passed. A timed-out or aborted run is refused, so a cut-short run can neither open nor close a gap:
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/purple/purple.py" review security/pentest/runs/<run id>.json \
      --expect security/pentest/detections.json --prometheus <url> --loki <url> --incidents incidents/incidents.json
    ```
 
-   A source behind basic authentication takes `--auth-file <file>` with one line `user:password`; the review never prints or stores it, and refuses a redirect so the credential stays with the source. The review writes `security/pentest/blue/<run id>.blue.json` (schema `templates/security/pentest/blue.schema.json`) and, next to it, every raw answer it read as `<run id>.blue.q<n>.json`, each with its sha256 in the record. The record also holds the sha256 of the run record and of the detections file, so a later reader can check what the review saw.
+   A source behind basic authentication takes `--auth-file <file>` with one line `user:password`; the review never prints or stores it, sends it only over HTTPS or to a loopback address (`--allow-plain-http` overrides this, for a closed lab network), and refuses a redirect so the credential stays with the source. A Loki with multi-tenancy needs `--loki-tenant <id>`, sent as `X-Scope-OrgID` to Loki only. The review writes `security/pentest/blue/<run id>.blue.json` (schema `templates/security/pentest/blue.schema.json`) and, next to it, every raw answer it read as `<run id>.blue.q<n>.json`, each with its sha256 in the record. The record also holds the sha256 of the run record and of the detections file, so a later reader can check what the review saw.
 
    | Verdict | Meaning | Gap kind |
    |---|---|---|
    | `detected` | The signal appeared in the window | none |
    | `answered` | Detected, and an incident opened in the window, as the expectation asks | none |
    | `missed` | The source answered, and the signal did not appear | detection |
-   | `unanswered` | Detected, an incident was expected, and none opened | response |
+   | `unanswered` | Detected, an incident was expected, and none for its services opened | response |
    | `blind` | The source could not answer for the window: unreachable, an error, a redirect, a window older than its retention, or no incident records | blind |
 
    Exit 0 when every expectation passed, 1 when there are gaps, 2 when the review was refused (an invalid file, or a review before the window and its grace have passed).
@@ -67,8 +68,8 @@ Script next to this file, Python 3.9+, standard library only: `purple.py`. The g
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/purple/purple.py" gaps --scope <scope name>
    ```
 
-   Each line names the expectation, the gap kind, the run since which it is open, and its ATT&CK and D3FEND ids. Before the next run of that scope, fix what the team can (a missing alert, a log stream that never reached Loki, an incident route), then make sure the next run exercises the techniques of the open gaps: for an agentic backend, name them in the run's goal; for the deterministic backend, check that the run covers them. A gap closes only when the review of a later run passes it. The gap keeps the run since which it is open, so the age of a gap is visible.
-4. **Gate check** `security.purple-loop`. It fails when a blue review is unreadable or inconsistent (an unknown verdict, a gap list that disagrees with the verdicts, evidence without a sha256), when the run record a review names is missing or changed after the review, when the newest complete run of a scope has no blue review, and for every gap in the newest review of each scope, with the run since which it is open. A hit names the record, the expectation and the gap kind, never an alert, a log line or a host.
+   Each line names the expectation, the gap kind, the run since which it is open, and its ATT&CK and D3FEND ids. A gap whose expectation left the detections file stays open and says so: removing an expectation never closes its gap. Before the next run of that scope, fix what the team can (a missing alert, a log stream that never reached Loki, an incident route), then make sure the next run exercises the techniques of the open gaps: for an agentic backend, name them in the run's goal; for the deterministic backend, check that the run covers them. A gap closes only when the review of a later run passes it. The gap keeps the run since which it is open, so the age of a gap is visible.
+4. **Gate check** `security.purple-loop`. It fails when a blue review is unreadable or inconsistent (an unknown verdict, a gap list that disagrees with the verdicts, evidence without a sha256), when the run record a review names is missing, changed after the review, or did not complete, and when the newest complete run of a scope has no blue review. It reads the reviews of each scope oldest first: a review opens the gaps it lists, and a gap closes only when a later review gives its expectation a passing verdict. Every gap still open is a hit, with the run since which it is open, also when its expectation left the detections file. A hit names the record, the expectation and the gap kind, never an alert, a log line or a host.
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/purple/purple.py" gate .
@@ -86,7 +87,7 @@ A review reads the monitoring after the run, so each source has to keep the run'
 - Read-only: queries to the monitoring, files under `security/pentest/blue/`. No alert rule, log pipeline or incident is changed or created.
 - A `blind` verdict is a gap: a source the review cannot read is no evidence of detection.
 - A gap closes only through the review of a later run that passes it. Never edit a blue record to close a gap.
-- No credential, alert text or log line goes into a ticket, a chat message or a public repository. The raw answers stay next to the record in the team's repository.
+- No credential, alert text or log line goes into a ticket, a chat message or a public repository. The blue record names the monitoring addresses, and the raw answers hold alert labels and stream labels (instances, hosts, addresses). Keep `security/pentest/blue/` in a private repository or store; in a public repository, keep it out of git, or put the private-terms hook in front of it.
 
 ## Check the scripts
 

@@ -70,6 +70,28 @@ def blue_problems(doc):
     return out
 
 
+def open_gaps(reviews):
+    """The gaps still open after a scope's reviews, read oldest first: {id: (kind, since_run, dropped)}.
+
+    A review opens each gap it lists. A gap closes only when a later review gives its expectation a passing
+    verdict; a later review that has no result for it at all (the expectation left the detections file)
+    keeps it open and marks it dropped."""
+    gaps = {}
+    for doc in sorted(reviews, key=lambda d: str((d.get("window") or {}).get("start") or "")):
+        results = {str(r.get("id")): r.get("verdict") for r in doc.get("results") or [] if isinstance(r, dict)}
+        for gid in list(gaps):
+            if results.get(gid) in PASS:
+                del gaps[gid]
+            elif gid not in results:
+                gaps[gid] = (gaps[gid][0], gaps[gid][1], True)
+        for g in doc.get("gaps") or []:
+            if isinstance(g, dict) and g.get("id"):
+                gid = str(g["id"])
+                since = gaps[gid][1] if gid in gaps else str(g.get("since_run") or doc.get("run_id") or "")
+                gaps[gid] = (str(g.get("kind") or ""), since, False)
+    return gaps
+
+
 def check(ctx):
     blue_files = ctx.files(ctx.options["globs"])
     run_files = [f for f in ctx.files(ctx.options.get("runs", DEFAULTS["runs"])) if not f.name.endswith(".validation.json")]
@@ -90,11 +112,11 @@ def check(ctx):
         if not isinstance(rec, dict) or not rec.get("run_id"):
             continue
         scope = (rec.get("scope") or {}).get("name") if isinstance(rec.get("scope"), dict) else None
-        runs[str(rec["run_id"])] = (ctx.rel(f), hashlib.sha256(raw_b).hexdigest())
+        runs[str(rec["run_id"])] = (ctx.rel(f), hashlib.sha256(raw_b).hexdigest(), rec.get("state"))
         started = str(rec.get("started") or "")
         if scope and rec.get("state") == "complete" and (scope not in newest_complete or started > newest_complete[scope][0]):
             newest_complete[scope] = (started, str(rec["run_id"]), ctx.rel(f), ctx.read(f))
-    reviewed, newest_blue = set(), {}
+    reviewed, by_scope = set(), {}
     for f in blue_files:
         rel, raw = ctx.rel(f), ctx.read(f)
         try:
@@ -114,20 +136,24 @@ def check(ctx):
             reviewed.add(run_id)
             if runs[run_id][1] != red.get("sha256"):
                 hit(rel, raw, "red", f"run record of {run_id} changed after the review")
+            if runs[run_id][2] != "complete":
+                hit(rel, raw, "red", f"review of a run that ended {runs[run_id][2]}: not counted in the loop")
+                continue
         elif run_id:
             hit(rel, raw, "run_id", f"no run record for {run_id}")
-        scope, start = str(red.get("scope") or ""), str((doc.get("window") or {}).get("start") or "") if isinstance(doc.get("window"), dict) else ""
-        if scope and (scope not in newest_blue or start > newest_blue[scope][0]):
-            newest_blue[scope] = (start, rel, raw, doc)
+        scope = str(red.get("scope") or "")
+        if scope:
+            by_scope.setdefault(scope, []).append((rel, raw, doc))
     for scope, (_, run_id, rel, raw) in sorted(newest_complete.items()):
         if run_id not in reviewed:
             hit(rel, raw, "run_id", f"newest complete run of scope {scope} has no blue review")
-    open_gaps = 0
-    for scope, (_, rel, raw, doc) in sorted(newest_blue.items()):
-        for g in doc.get("gaps") or []:
-            if isinstance(g, dict):
-                open_gaps += 1
-                hit(rel, raw, "gaps", f"scope {scope}: {g.get('kind')} gap {g.get('id')} open since {g.get('since_run')}")
+    n_open = 0
+    for scope, items in sorted(by_scope.items()):
+        rel, raw, _ = max(items, key=lambda x: str((x[2].get("window") or {}).get("start") or ""))
+        for gid, (kind, since, dropped) in sorted(open_gaps([d for _, _, d in items]).items()):
+            n_open += 1
+            tail = ": its expectation left the detections file, and no review passed it" if dropped else ""
+            hit(rel, raw, "gaps", f"scope {scope}: {kind} gap {gid} open since {since}{tail}")
     return {"result": "fail" if hits else "pass",
-            "detail": f"{len(blue_files)} blue reviews, {len(runs)} run records, {len(newest_blue)} scopes reviewed, {open_gaps} open gaps",
+            "detail": f"{len(blue_files)} blue reviews, {len(runs)} run records, {len(by_scope)} scopes reviewed, {n_open} open gaps",
             "hits": hits}

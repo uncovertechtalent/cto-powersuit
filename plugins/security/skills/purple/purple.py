@@ -20,18 +20,20 @@ same scope passes it, so the gate check security.purple-loop keeps it open until
 
 Commands:
   check EXPECT                          validate a detections file; exit 0 valid, 2 invalid
-  review RECORD --expect FILE [--prometheus URL] [--loki URL] [--incidents FILE] [--auth-file FILE]
-         [--grace MIN] [--out DIR] [--now TIME]
-                                        review one run and write <out>/<run id>.blue.json; exit 0 no gap, 1 gaps
-  gaps [DIR] [--scope NAME] [--json]    the open gaps of the newest review per scope, for the next red run's brief
-  gate [PATH ...]                       the security.purple-loop check; exit 1 on any hit
+  review RECORD --expect FILE [--prometheus URL] [--loki URL] [--loki-tenant ID] [--incidents FILE]
+         [--auth-file FILE] [--allow-plain-http] [--grace MIN] [--out DIR] [--now TIME]
+                                        review one complete run and write <out>/<run id>.blue.json;
+                                        exit 0 no gap, 1 gaps
+  gaps [DIR] [--scope NAME] [--json]    the open gaps per scope, for the next red run's brief
+  gate [ROOT]                           the security.purple-loop check; exit 1 on any hit
 
 Exit codes: 0 done; 1 gaps found, or the gate found a problem; 2 refused (an invalid detections file or run record,
-or a review before the window and its grace have passed).
+a run that did not complete, a credential over plain HTTP, or a review before the window and its grace have passed).
 
 The review only reads: it sends queries to the monitoring and writes files in the out folder. It never touches a target.
-A credential for the monitoring comes from --auth-file (one line, user:password) and is never printed or stored. A
-redirect is refused, so the credential never travels on to another address. Standard library only, Python 3.9+.
+A credential for the monitoring comes from --auth-file (one line, user:password) and is never printed or stored. It
+goes only over HTTPS, or plain HTTP to a loopback address, unless --allow-plain-http says otherwise. A redirect is
+refused, so the credential never travels on to another address. Standard library only, Python 3.9+.
 """
 import argparse, base64, datetime, hashlib, importlib.util, json, re, sys, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
@@ -76,6 +78,12 @@ def iso(t):
 
 def sha256_bytes(b):
     return hashlib.sha256(b).hexdigest()
+
+
+def plain_ok(url):
+    """True when a URL may carry the credential: HTTPS, or plain HTTP to a loopback address."""
+    u = urllib.parse.urlsplit(url)
+    return u.scheme == "https" or (u.scheme == "http" and (u.hostname or "") in ("localhost", "127.0.0.1", "::1"))
 
 
 def refuse(msg, code=2):
@@ -137,6 +145,11 @@ def expect_problems(doc):
                 out.append(f"{where}: {key} must be a list of {what}")
         if not isinstance(e.get("incident", False), bool):
             out.append(f"{where}: incident must be true or false")
+        elif e.get("incident"):
+            svc = e.get("incident_services")
+            if not isinstance(svc, list) or not svc or not all(isinstance(x, str) and x.strip() for x in svc):
+                out.append(f"{where}: an expectation with incident true needs incident_services: the catalogue ids "
+                           "whose incident answers it, so an unrelated incident in the window does not count")
         sig = e.get("signal")
         if not isinstance(sig, dict):
             out.append(f"{where}: signal is missing")
@@ -170,9 +183,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class Source:
     """One monitoring endpoint. get() returns (status, body bytes) or raises OSError; nothing here prints a credential."""
 
-    def __init__(self, base, auth=None, timeout=20):
+    def __init__(self, base, auth=None, timeout=20, headers=None):
         self.base = base.rstrip("/")
         self.auth = auth
+        self.headers = dict(headers or {})
         self.timeout = timeout
         self.opener = urllib.request.build_opener(NoRedirect)
 
@@ -182,7 +196,7 @@ class Source:
 
     def get(self, path, params=None):
         url = self.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
-        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        req = urllib.request.Request(url, headers=dict({"Accept": "application/json"}, **self.headers))
         if self.auth:
             req.add_header("Authorization", "Basic " + base64.b64encode(self.auth.encode()).decode())
         with self.opener.open(req, timeout=self.timeout) as r:
@@ -225,20 +239,21 @@ def loki_retention(src):
 
 
 def run_hosts(rec):
-    """Literal hosts of a run: its asset and finding hosts, and its address and host-name targets (networks left out)."""
-    hosts = set()
+    """Literal hosts of a run: its asset and finding hosts, and its address and host-name targets (networks left out).
+
+    Only strings that parse as an address or a plain host name pass, so text a target put into an asset field
+    (a quote, a backtick, a brace) never reaches a log query."""
+    cands = []
     for a in rec.get("assets") or []:
         if isinstance(a, dict):
-            h = host_of(a.get("address") or a.get("host"))
-            if h:
-                hosts.add(h)
+            cands.append(host_of(a.get("address") or a.get("host")))
     for f in rec.get("findings") or []:
         if isinstance(f, dict):
-            h = host_of(f.get("target"))
-            if h:
-                hosts.add(h)
-    for t in PENTEST_CHECK.scope_targets(rec.get("scope") or {}):
-        p = parse_target(t)
+            cands.append(host_of(f.get("target")))
+    cands += PENTEST_CHECK.scope_targets(rec.get("scope") or {})
+    hosts = set()
+    for c in cands:
+        p = parse_target(c)
         if p and p[0] in ("ip", "host") and not str(p[1]).startswith("*."):
             hosts.add(str(p[1]))
     return sorted(hosts)
@@ -337,7 +352,8 @@ def judge_loki(src, sig, start, end, rec, review):
 
 
 def incidents_in_window(path, start, end, review):
-    """(count, evidence, reason) of incidents whose start lies in the window; count None when the records cannot be read."""
+    """(incidents, evidence, reason): the incidents whose start lies in the window, as (id, services) pairs; None when
+    the records cannot be read."""
     if not path:
         return None, None, "no incident records given (--incidents)"
     p = Path(path)
@@ -346,17 +362,19 @@ def incidents_in_window(path, start, end, review):
         doc = json.loads(raw)
     except (OSError, ValueError):
         return None, None, f"incident records unreadable: {p.name}"
-    n = 0
+    found = []
     for inc in doc.get("incidents") or [] if isinstance(doc, dict) else []:
-        s = str(inc.get("started") or "") if isinstance(inc, dict) else ""
+        if not isinstance(inc, dict):
+            continue
+        s, t = str(inc.get("started") or ""), None
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
-            if start.date().isoformat() <= s <= end.date().isoformat():
-                n += 1
+            inside = start.date().isoformat() <= s <= end.date().isoformat()
         else:
             t = parse_time(s)
-            if t and start <= t <= end:
-                n += 1
-    return n, {"file": p.name, "sha256": sha256_bytes(raw)}, ""
+            inside = bool(t and start <= t <= end)
+        if inside:
+            found.append((str(inc.get("id") or ""), [x for x in inc.get("services") or [] if isinstance(x, str)]))
+    return found, {"file": p.name, "sha256": sha256_bytes(raw)}, ""
 
 
 # ---------------------------------------------------------------- commands
@@ -386,7 +404,7 @@ def previous_blue(out, scope_name, start):
             doc = json.loads(f.read_bytes())
         except (OSError, ValueError):
             continue
-        if not isinstance(doc, dict) or (doc.get("red") or {}).get("scope") != scope_name:
+        if not isinstance(doc, dict) or (doc.get("red") or {}).get("scope") != scope_name or (doc.get("red") or {}).get("state", "complete") != "complete":
             continue
         t = parse_time((doc.get("window") or {}).get("start"))
         if t and t < start and (best is None or t > best[0]):
@@ -412,6 +430,9 @@ def cmd_review(a):
     run_id, scope = str(rec.get("run_id") or ""), rec.get("scope") or {}
     if not (start and finished and run_id and scope.get("name")):
         return refuse("the run record lacks a run id, a scope name, or its start and finish times")
+    if rec.get("state") != "complete":
+        return refuse(f"the run ended {rec.get('state') or 'without a state'}: review only a complete run, so a cut-short "
+                      "run can neither open nor close a gap")
     grace = a.grace if a.grace is not None else exp.get("grace_minutes", 15)
     end = finished + datetime.timedelta(minutes=grace)
     now = parse_time(a.now) if a.now else now_utc()
@@ -425,19 +446,25 @@ def cmd_review(a):
             return refuse("the auth file is unreadable")
         if ":" not in auth:
             return refuse("the auth file must hold one line, user:password")
-    srcs = {"prometheus": Source(a.prometheus, auth) if a.prometheus else None, "loki": Source(a.loki, auth) if a.loki else None}
+        for url in (a.prometheus, a.loki):
+            if url and not (plain_ok(url) or a.allow_plain_http):
+                return refuse(f"the credential would go over plain HTTP to {urllib.parse.urlsplit(url).hostname}: "
+                              "use https, a loopback address, or --allow-plain-http")
+    loki_headers = {"X-Scope-OrgID": a.loki_tenant} if a.loki_tenant else {}
+    srcs = {"prometheus": Source(a.prometheus, auth) if a.prometheus else None,
+            "loki": Source(a.loki, auth, headers=loki_headers) if a.loki else None}
     retention = {"prometheus": prometheus_retention(srcs["prometheus"]) if srcs["prometheus"] else None,
                  "loki": loki_retention(srcs["loki"]) if srcs["loki"] else None}
     out = Path(a.out)
     review = Review(out, run_id)
-    inc_count, inc_ev, inc_reason = incidents_in_window(a.incidents, start, end, review)
+    incs, inc_ev, inc_reason = incidents_in_window(a.incidents, start, end, review)
     results = []
     for e in exp["expectations"]:
         sig = e["signal"]
         src = srcs[sig["source"]]
         res = {"id": e["id"], "title": e["title"], "attack": e.get("attack", []), "d3fend": e.get("d3fend", []),
                "sigma": e.get("sigma", []), "source": sig["source"], "incident_expected": bool(e.get("incident", False)),
-               "count": 0, "hosts": [], "evidence": [], "reason": ""}
+               "count": 0, "hosts": [], "incidents": [], "evidence": [], "reason": ""}
         ret = retention[sig["source"]]
         if src is None:
             state, reason = "blind", f"no {sig['source']} address given (--{sig['source']})"
@@ -453,14 +480,16 @@ def cmd_review(a):
             verdict = "missed"
         elif not res["incident_expected"]:
             verdict = "detected"
-        elif inc_count is None:
+        elif incs is None:
             verdict, reason = "blind", inc_reason
         else:
-            verdict = "answered" if inc_count else "unanswered"
+            want = set(e.get("incident_services") or [])
+            res["incidents"] = [i for i, svc in incs if want & set(svc)]
+            verdict = "answered" if res["incidents"] else "unanswered"
             if inc_ev:
                 res["evidence"].append(inc_ev)
-            if not inc_count:
-                reason = "no incident opened in the window"
+            if not res["incidents"]:
+                reason = f"no incident for {', '.join(sorted(want))} opened in the window"
         res["verdict"], res["reason"] = verdict, reason
         results.append(res)
     prev = previous_blue(out, scope["name"], start)
@@ -475,7 +504,7 @@ def cmd_review(a):
         "detections": {"file": Path(a.expect).name, "sha256": sha256_bytes(exp_raw), "owner": exp.get("owner", "")},
         "sources": [{"name": n, "address": s.where(), "retention_days": (None if retention[n] is None else round(retention[n] / 86400, 1))}
                     for n, s in srcs.items() if s],
-        "incidents": {"file": Path(a.incidents).name if a.incidents else "", "in_window": inc_count},
+        "incidents": {"file": Path(a.incidents).name if a.incidents else "", "in_window": None if incs is None else len(incs)},
         "results": results, "gaps": gaps,
     }
     out.mkdir(parents=True, exist_ok=True)
@@ -491,39 +520,43 @@ def cmd_review(a):
     return 1 if gaps else 0
 
 
-def newest_per_scope(folder):
-    """The newest blue record of each scope in a folder: {scope: (path, doc)}."""
-    best = {}
+def reviews_per_scope(folder):
+    """The blue reviews of complete runs in a folder, per scope: {scope: [doc, ...]}."""
+    out = {}
     for f in sorted(Path(folder).glob("*.blue.json")):
         try:
             doc = json.loads(f.read_bytes())
         except (OSError, ValueError):
             continue
-        if not isinstance(doc, dict):
+        if not isinstance(doc, dict) or doc.get("schema") != BLUE_SCHEMA:
             continue
-        s, t = (doc.get("red") or {}).get("scope"), str((doc.get("window") or {}).get("start") or "")
-        if s and (s not in best or t > best[s][0]):
-            best[s] = (t, f, doc)
-    return {s: (f, d) for s, (_, f, d) in best.items()}
+        red = doc.get("red") or {}
+        if red.get("scope") and red.get("state", "complete") == "complete":
+            out.setdefault(red["scope"], []).append(doc)
+    return out
 
 
 def cmd_gaps(a):
-    newest = newest_per_scope(a.dir)
     rows = []
-    for s, (f, doc) in sorted(newest.items()):
+    for s, docs in sorted(reviews_per_scope(a.dir).items()):
         if a.scope and s != a.scope:
             continue
-        by_id = {r.get("id"): r for r in doc.get("results") or [] if isinstance(r, dict)}
-        for g in doc.get("gaps") or []:
-            r = by_id.get(g.get("id"), {})
-            rows.append({"scope": s, "id": g.get("id"), "kind": g.get("kind"), "since_run": g.get("since_run"),
+        info = {}
+        for d in docs:
+            for r in d.get("results") or []:
+                if isinstance(r, dict):
+                    info[str(r.get("id"))] = r
+        for gid, (kind, since, dropped) in sorted(LOOP.open_gaps(docs).items()):
+            r = info.get(gid, {})
+            rows.append({"scope": s, "id": gid, "kind": kind, "since_run": since, "dropped": dropped,
                          "title": r.get("title", ""), "attack": r.get("attack", []), "d3fend": r.get("d3fend", [])})
     if a.json:
         print(json.dumps(rows, indent=1))
     else:
         for r in rows:
             print(f"{r['scope']}: {r['id']} ({r['kind']}) since {r['since_run']}: {r['title']}"
-                  + (f" [ATT&CK {', '.join(r['attack'])}]" if r["attack"] else "") + (f" [D3FEND {', '.join(r['d3fend'])}]" if r["d3fend"] else ""))
+                  + (f" [ATT&CK {', '.join(r['attack'])}]" if r["attack"] else "") + (f" [D3FEND {', '.join(r['d3fend'])}]" if r["d3fend"] else "")
+                  + (" [dropped from the detections file, not passed]" if r["dropped"] else ""))
         print(f"{len(rows)} open gaps")
     return 0
 
@@ -567,7 +600,9 @@ def main(argv=None):
     r.add_argument("--prometheus")
     r.add_argument("--loki")
     r.add_argument("--incidents")
+    r.add_argument("--loki-tenant")
     r.add_argument("--auth-file")
+    r.add_argument("--allow-plain-http", action="store_true")
     r.add_argument("--grace", type=int)
     r.add_argument("--out", default="security/pentest/blue")
     r.add_argument("--now")
