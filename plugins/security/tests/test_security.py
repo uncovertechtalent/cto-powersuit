@@ -4107,6 +4107,11 @@ def purple_review_verdicts_and_evidence():
                 bad.append(f"the alert query does not cover start to finish plus the grace: {prom[:1]}")
             if not all(r["auth"] and r["auth"].startswith("Basic ") for r in mon.requests):
                 bad.append("a request went without the credential")
+            inc_files = [e["file"] for r in blue["results"] if r["id"] == "exploit-logged" for e in r["evidence"]
+                         if json.loads((out_dir / e["file"]).read_text())["kind"] == "incidents"]
+            kept = json.loads(json.loads((out_dir / inc_files[0]).read_text())["answer"]) if inc_files else {}
+            if kept != {"in_window": [{"id": "2026-12-01-scan-noticed", "services": ["web"]}]}:
+                bad.append(f"the incidents evidence is not the in-window ids and services only: {kept}")
             if [r["incidents"] for r in blue["results"] if r["id"] == "exploit-logged"] != [["2026-12-01-scan-noticed"]]:
                 bad.append("the answered result does not name the matching incident")
             tenants = {r["path"]: r["tenant"] for r in mon.requests}
@@ -4415,6 +4420,8 @@ def purple_loop_fixture_hits():
         "print-tools-20261212T100000Z-bb12.blue.json: expectation scan-seen: detected, but no evidence file shows the signal",
         "print-tools-20261212T100000Z-bb12.blue.json: expectation exploit-answered: detected, but no evidence file shows the signal",
         "vpn-tools-20261213T100000Z-bb13.blue.json: expectation scan-seen: detected, but no evidence file shows the signal",
+        "lan-tools-20261214T100000Z-bb14.blue.json: expectation scan-seen: detected on target, but the result names no host of the run",
+        "logs-tools-20261215T100000Z-bb15.blue.json: expectation exploit-logged: detected with a count below its minimum",
         "web-tools-20261207T100000Z-bb08.blue.json: review of a run that ended timeout: not counted in the loop",
         "lab-tools-20261202T100000Z-bb02.json: newest complete run of scope lab has no blue review",
         "office-tools-20261201T100000Z-bb01.blue.json: scope office: detection gap scan-seen open since office-tools-20261201T100000Z-bb01",
@@ -4436,7 +4443,9 @@ def purple_loop_fixture_hits():
     rx = re.compile(purple.targets_regex(["192.0.2.10", "db.example.com"]))
     host, name = "192.0.2.10", "db.example.com"
     for line, want in ((f"DROP src={host} dst=x", True), (f"{host}:443 refused", True), (f"from {name} ok", True), (name, True),
-                       (f"DROP src={host}0", False), (f"DROP src=1{host}", False), (f"{name}.other.net", False), (f"x{name}", False)):
+                       (f"from {host}.", True), (f"query {name}. A", True),
+                       (f"DROP src={host}0", False), (f"DROP src=1{host}", False), (f"{name}.other.net", False), (f"x{name}", False),
+                       (f"{host}.5", False)):
         if bool(rx.search(line)) != want:
             bad.append(f"targets_regex on {line!r}: {not want}, want {want}")
     hit_list = purple_check.check(purple._Ctx(PURPLE_FIX / "fail", dict(purple_check.DEFAULTS)))  # no crash on odd field types

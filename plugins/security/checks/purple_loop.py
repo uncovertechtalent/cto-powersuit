@@ -120,6 +120,10 @@ def evidence_problems(doc, folder):
                 seen = True
         if r.get("verdict") in PASS and r.get("evidence") and not seen:
             out.append(f"expectation {r.get('id')}: {r.get('verdict')}, but no evidence file shows the signal")
+        elif r.get("verdict") in PASS and r.get("source") == "prometheus" and r.get("match", "target") == "target" and not r.get("hosts"):
+            out.append(f"expectation {r.get('id')}: {r.get('verdict')} on target, but the result names no host of the run")
+        elif r.get("verdict") in PASS and r.get("source") == "loki" and isinstance(r.get("min"), int) and (r.get("count") or 0) < r["min"]:
+            out.append(f"expectation {r.get('id')}: {r.get('verdict')} with a count below its minimum")
     return out
 
 

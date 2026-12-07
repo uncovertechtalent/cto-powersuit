@@ -351,9 +351,10 @@ def alert_rule_note(src, name, review):
 def targets_regex(hosts):
     """A LogQL (RE2) expression that matches any of the hosts as a whole host, never inside a longer address or name:
     the characters around it may not be letters, digits, dots or hyphens. RE2 has no lookaround, so the boundary is
-    a group that takes the neighbouring character or the start or end of the line."""
+    a group that takes the neighbouring character or the start or end of the line. One dot may follow the host (a full
+    stop, or the trailing dot of a fully qualified name)."""
     alt = "|".join(re.escape(h) for h in hosts)
-    return f"(?:^|[^A-Za-z0-9.-])(?:{alt})(?:$|[^A-Za-z0-9.-])"
+    return f"(?:^|[^A-Za-z0-9.-])(?:{alt})\\.?(?:$|[^A-Za-z0-9.-])"
 
 
 def stream_selector(query):
@@ -444,7 +445,8 @@ def incidents_in_window(path, start, end, review):
             inside = bool(t and start <= t <= end)
         if inside:
             found.append((str(inc.get("id") or ""), [x for x in inc.get("services") or [] if isinstance(x, str)]))
-    return found, review.keep("incidents", {"file": p.name, "sha256": sha256_bytes(raw)}, raw), ""
+    kept = json.dumps({"in_window": [{"id": i, "services": svc} for i, svc in found]}).encode()
+    return found, review.keep("incidents", {"file": p.name, "sha256": sha256_bytes(raw), "kept": "in-window ids and services only"}, kept), ""
 
 
 # ---------------------------------------------------------------- commands
@@ -522,13 +524,17 @@ def cmd_review(a):
                  "loki": loki_retention(srcs["loki"]) if srcs["loki"] and not a.loki_tenant else None}
     out = Path(a.out)
     review = Review(out, run_id)
-    incs, inc_ev, inc_reason = incidents_in_window(a.incidents, start, end, review)
+    if any(e.get("incident") for e in exp["expectations"]):
+        incs, inc_ev, inc_reason = incidents_in_window(a.incidents, start, end, review)
+    else:
+        incs, inc_ev, inc_reason = [], None, ""
     results = []
     for e in exp["expectations"]:
         sig = e["signal"]
         src = srcs[sig["source"]]
         res = {"id": e["id"], "title": e["title"], "attack": e.get("attack", []), "d3fend": e.get("d3fend", []),
                "sigma": e.get("sigma", []), "source": sig["source"], "incident_expected": bool(e.get("incident", False)),
+               "match": sig.get("match", "target"), "min": sig.get("min", 1) if sig["source"] == "loki" else 1,
                "count": 0, "hosts": [], "incidents": [], "evidence": [], "reason": ""}
         ret = retention[sig["source"]]
         if src is None:
