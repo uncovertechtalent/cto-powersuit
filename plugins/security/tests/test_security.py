@@ -30,7 +30,7 @@
 - pentest.py and security.pentest-runs: scope validation (the template, private and public targets, proof of control,
   wide networks, dates, window, noise) and matching; refusals before any backend call; the tools backend with fake nmap
   and nuclei on PATH (arguments, exclusions, noise, the nuclei input, a missing tool, a timeout, an answer from outside
-  the scope, open ports whose portid is not a port number); the ARTEX adapter against a local fake server (pre-flight order and refusals, scope entries with
+  the scope, open ports whose portid is not a port number); the ARTEX adapter against a local fake server (pre-flight order and refusals, the proof-setting warnings, scope entries with
   exclusions cut out, task findings, a timeout, a refused redirect, odd ports, no password or token in any output); the Strix adapter against a fake
   strix and docker on PATH (the command line, the empty settings and MCP files, the environment allowlist, the
   refusals, the model routes, a timeout, unclean ends, a finding outside the scope, no key in any output); the PentAGI
@@ -2914,9 +2914,10 @@ class FakeArtex:
     """A local stand-in for an ARTEX server: the routes the adapter calls, with answers set per test."""
 
     def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
-                 task_findings=None, assets=None, redirect=False):
+                 task_findings=None, assets=None, redirect=False, settings="on"):
         import http.server, threading
         self.requests = []
+        self.settings = {"traffic_capture": True, "agent_traffic_binding": True} if settings == "on" else settings
         self.isolation, self.active, self.redirect = isolation, active, redirect
         self.profiles = profiles if profiles is not None else [{"id": 1, "name": "local", "format": "ollama",
                                                                "base_url": "http://127.0.0.1:11434/v1", "model": "example-model"}]
@@ -2962,6 +2963,8 @@ class FakeArtex:
                     return self.reply(200, {"active": fake.active, "tasks": []})
                 if path == "/api/llm/profiles":
                     return self.reply(200, fake.profiles)
+                if path == "/api/settings" and fake.settings is not None:
+                    return self.reply(200, fake.settings)
                 if path == "/api/tasks" and method == "POST":
                     return self.reply(200, {"id": 7})
                 if path == "/api/tasks/7/scope":
@@ -3051,6 +3054,47 @@ def pentest_artex_run_against_a_fake_server():
                 bad.append("the report is not stored beside the record")
     finally:
         fake.close()
+    return bad
+
+
+@test
+def pentest_artex_proof_setting_warnings():
+    """Settings that keep a task from closing goals by proof are warnings: printed before the run, kept in the notes."""
+    bad = []
+    cases = [
+        ("all on", FakeArtex(), [], []),
+        ("capture and binding off", FakeArtex(settings={"traffic_capture": False, "agent_traffic_binding": False}),
+         [], ["traffic capture is off", "Agent Auto Traffic Binding is off"]),
+        ("window unset", FakeArtex(profiles=[{"id": 1, "base_url": "http://127.0.0.1:11434/v1", "model": "m", "context_window_k": 0}]),
+         [], ["no context window set"]),
+        ("window set", FakeArtex(profiles=[{"id": 1, "base_url": "http://127.0.0.1:11434/v1", "model": "m", "context_window_k": 120}]),
+         [], []),
+        ("settings unreadable", FakeArtex(settings=None), [], ["settings could not be read"]),
+        ("remote model, window unset", FakeArtex(profiles=[{"id": 1, "base_url": "https://api.example.com/v1", "model": "m", "context_window_k": 0}]),
+         ["--allow-remote-model"], []),
+    ]
+    for name, fake, extra, wants in cases:
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                code, out, runs = pt_artex(tmp, fake, *extra)
+                recs = pt_records(runs)
+                if code != 0 or len(recs) != 1 or recs[0]["state"] != "complete":
+                    bad.append(f"{name}: a warning must not stop the run: exit {code}: {out[-300:]}")
+                    continue
+                printed = [l for l in out.splitlines() if l.startswith("warning: ")]
+                noted = [n for n in recs[0]["notes"] if n.startswith("pre-flight warning: ")]
+                if len(printed) != len(wants) or len(noted) != len(wants):
+                    bad.append(f"{name}: {len(printed)} printed and {len(noted)} noted warnings, want {len(wants)}: {printed}")
+                for w in wants:
+                    if not any(w in l for l in printed) or not any(w in n for n in noted):
+                        bad.append(f"{name}: no warning with {w!r}")
+                calls = [(m, p) for m, p, _, _ in fake.requests]
+                if ("GET", "/api/settings") not in calls or calls.index(("GET", "/api/settings")) > calls.index(("POST", "/api/tasks")):
+                    bad.append(f"{name}: the settings were not read before the task was created")
+                if "pw-canary-123" in out or "tok-canary-456" in out:
+                    bad.append(f"{name}: a canary reached the output")
+        finally:
+            fake.close()
     return bad
 
 
