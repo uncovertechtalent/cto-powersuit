@@ -3885,6 +3885,420 @@ def pentest_finding_port_does_not_crash():
     return bad
 
 
+# ---------------------------------------------------------------- purple.py and security.purple-loop
+
+PURPLE_DIR = MODULE / "skills/purple"
+purple = load(PURPLE_DIR / "purple.py", "purple_skill")
+purple_check = load(MODULE / "checks/purple_loop.py", "rule_purple_loop")
+PURPLE_FIX = MODULE / "checks/fixtures/security.purple-loop"
+
+
+class FakeMonitoring:
+    """A local Prometheus and Loki: canned alert series per alertname, a log count, retention answers; logs every request."""
+
+    def __init__(self, alerts=None, loki_count=0, prom_retention="90d", loki_retention="744h", redirect=False):
+        import http.server, threading
+        fake = self
+        self.alerts, self.loki_count, self.requests = (alerts if alerts is not None else {}), loki_count, []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                import urllib.parse as up
+                u = up.urlsplit(self.path)
+                q = dict(up.parse_qsl(u.query))
+                fake.requests.append({"path": u.path, "query": q, "auth": self.headers.get("Authorization")})
+                if redirect:
+                    self.send_response(302)
+                    self.send_header("Location", "http://127.0.0.2:9/elsewhere")
+                    self.end_headers()
+                    return
+                if u.path == "/api/v1/status/flags":
+                    body = {"status": "success", "data": {"storage.tsdb.retention.time": prom_retention}}
+                elif u.path == "/api/v1/query_range":
+                    m = re.search(r'alertname="([^"]+)"', q.get("query", ""))
+                    series = fake.alerts.get(m.group(1) if m else "", [])
+                    body = {"status": "success", "data": {"resultType": "matrix", "result": [
+                        {"metric": dict(s, alertname=m.group(1), alertstate="firing"), "values": [[1, "1"]]} for s in series]}}
+                elif u.path == "/api/v1/rules":
+                    body = {"status": "success", "data": {"groups": [{"name": "g", "rules": [{"name": n} for n in fake.alerts]}]}}
+                elif u.path == "/loki/api/v1/series":
+                    sel = q.get("match[]", "")
+                    body = {"status": "success", "data": [] if "absent" in sel else [{"job": "ids"}]}
+                elif u.path == "/config":
+                    raw = f"limits_config:\n  retention_period: {loki_retention}\n".encode()
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+                elif u.path == "/loki/api/v1/query":
+                    res = [{"metric": {}, "value": [1, str(fake.loki_count)]}] if fake.loki_count else []
+                    body = {"status": "success", "data": {"resultType": "vector", "result": res}}
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                raw = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(raw)
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def pp_red(run_id="office-tools-20261201T100000Z-cc01", started="2026-12-01T10:00:00Z", finished="2026-12-01T11:00:00Z", scope="office"):
+    return {"schema": "pentest-run/1", "run_id": run_id, "backend": {"name": "tools"}, "state": "complete",
+            "scope": {"name": scope, "targets": ["192.0.2.0/24"], "exclusions": ["192.0.2.1"]},
+            "started": started, "finished": finished,
+            "assets": [{"address": "192.0.2.10", "ports": [22]}], "findings": [{"id": "f1", "target": "192.0.2.11:443"}]}
+
+
+def pp_expect(*exps, **over):
+    d = {"schema": "purple-detections/1", "owner": "Blue team", "grace_minutes": 15, "expectations": list(exps)}
+    d.update(over)
+    return d
+
+
+def pp_exp(eid, source="prometheus", alertname="ScanSeen", match="target", incident=False, query=None, mn=1):
+    sig = {"source": source, "match": match}
+    if source == "prometheus":
+        sig["alertname"] = alertname
+    else:
+        sig["query"] = query or '{job="ids"} |~ `$TARGETS`'
+        sig["min"] = mn
+    return {"id": eid, "title": f"{eid} title", "attack": ["T1046"], "d3fend": ["D3-NTA"], "sigma": [], "signal": sig, "incident": incident}
+
+
+def pp_main(*argv):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = purple.main([str(a) for a in argv])
+    return code, buf.getvalue()
+
+
+def pp_write(tmp, red=None, expect=None, incidents=None):
+    t = Path(tmp)
+    (t / "runs").mkdir(exist_ok=True)
+    red = red or pp_red()
+    rp = t / "runs" / f"{red['run_id']}.json"
+    rp.write_text(json.dumps(red, indent=1) + "\n")
+    ep = t / "detections.json"
+    ep.write_text(json.dumps(expect or pp_expect(pp_exp("scan-seen")), indent=1))
+    ip = None
+    if incidents is not None:
+        ip = t / "incidents.json"
+        ip.write_text(json.dumps({"incidents": incidents}))
+    return rp, ep, ip
+
+
+@test
+def purple_check_expectations():
+    bad = []
+    code, out = pp_main("check", MODULE / "templates/security/pentest/detections.json")
+    if code != 2 or "placeholders" not in out:
+        bad.append(f"the template is not refused for its placeholders: {code} {out!r}")
+    good = pp_expect(pp_exp("scan-seen"), pp_exp("logs", source="loki"), pp_exp("any-alert", match="any"))
+    if purple.expect_problems(good):
+        bad.append(f"a valid file has problems: {purple.expect_problems(good)}")
+    cases = [
+        (dict(good, schema="x"), "schema is not"),
+        (dict(good, owner=""), "owner is missing"),
+        (dict(good, grace_minutes=500), "grace_minutes"),
+        (dict(good, expectations=[]), "non-empty list"),
+        (pp_expect(pp_exp("a"), pp_exp("a")), "appears twice"),
+        (pp_expect(dict(pp_exp("a"), attack=["1046"])), "ATT&CK"),
+        (pp_expect(dict(pp_exp("a"), d3fend=["NTA"])), "D3FEND"),
+        (pp_expect(dict(pp_exp("a"), sigma=["not-a-uuid"])), "Sigma"),
+        (pp_expect(dict(pp_exp("a"), signal={"source": "splunk"})), "signal source"),
+        (pp_expect(dict(pp_exp("a"), signal={"source": "prometheus", "alertname": "bad name"})), "needs an alertname"),
+        (pp_expect(pp_exp("a", source="loki", query='{job="ids"} |= "x"')), "needs $TARGETS"),
+        (pp_expect(pp_exp("a", source="loki", query="ids")), "stream selector"),
+        (pp_expect(pp_exp("a", source="loki", mn=0)), "min must be"),
+        (pp_expect(dict(pp_exp("a"), incident="yes")), "true or false"),
+        (pp_expect(dict(pp_exp("A b"))), "lowercase"),
+    ]
+    for doc, want in cases:
+        got = purple.expect_problems(doc)
+        if not any(want in g for g in got):
+            bad.append(f"no problem with {want!r}: {got}")
+    return bad
+
+
+@test
+def purple_review_verdicts_and_evidence():
+    bad = []
+    mon = FakeMonitoring(alerts={"ScanSeen": [{"instance": "192.0.2.10:9100"}], "OtherHost": [{"instance": "198.51.100.7:9100"}],
+                                 "Excluded": [{"instance": "192.0.2.1:9100"}], "AnyAlert": [{"instance": "198.51.100.7"}]}, loki_count=3)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            exps = pp_expect(pp_exp("scan-seen"), pp_exp("other-host", alertname="OtherHost"), pp_exp("excluded", alertname="Excluded"),
+                             pp_exp("any-alert", alertname="AnyAlert", match="any"), pp_exp("quiet", alertname="Quiet"),
+                             pp_exp("exploit-logged", source="loki", incident=True))
+            inc = [{"id": "2026-12-01-scan-noticed", "started": "2026-12-01T10:40Z"}, {"id": "2026-11-01-old", "started": "2026-11-01"}]
+            rp, ep, ip = pp_write(tmp, expect=exps, incidents=inc)
+            auth = Path(tmp) / "auth"
+            auth.write_text("reader:s3cret-canary-pw\n")
+            out_dir = Path(tmp) / "blue"
+            code, out = pp_main("review", rp, "--expect", ep, "--prometheus", mon.url, "--loki", mon.url, "--incidents", ip,
+                                "--auth-file", auth, "--out", out_dir, "--now", "2026-12-02T00:00:00Z")
+            if code != 1:
+                bad.append(f"review with gaps exits {code}, want 1")
+            if "s3cret-canary-pw" in out:
+                bad.append("the password appears in the output")
+            blue = json.loads((out_dir / "office-tools-20261201T100000Z-cc01.blue.json").read_text())
+            if "s3cret-canary-pw" in json.dumps(blue):
+                bad.append("the password appears in the blue record")
+            v = {r["id"]: r["verdict"] for r in blue["results"]}
+            want = {"scan-seen": "detected", "other-host": "missed", "excluded": "missed", "any-alert": "detected", "quiet": "missed",
+                    "exploit-logged": "answered"}
+            if v != want:
+                bad.append(f"verdicts {v}, want {want}")
+            hosts = {r["id"]: r["hosts"] for r in blue["results"]}
+            if hosts["scan-seen"] != ["192.0.2.10"]:
+                bad.append(f"matched hosts {hosts['scan-seen']}")
+            gaps = sorted((g["id"], g["kind"], g["since_run"]) for g in blue["gaps"])
+            rid = "office-tools-20261201T100000Z-cc01"
+            if gaps != [("excluded", "detection", rid), ("other-host", "detection", rid), ("quiet", "detection", rid)]:
+                bad.append(f"gaps {gaps}")
+            if blue["red"]["sha256"] != hashlib.sha256(rp.read_bytes()).hexdigest():
+                bad.append("the red sha256 is not the run record's")
+            if blue["incidents"]["in_window"] != 1:
+                bad.append(f"incidents in window {blue['incidents']['in_window']}, want 1")
+            for r in blue["results"]:
+                for e in r["evidence"]:
+                    p = out_dir / e["file"] if e["file"] != "incidents.json" else ip
+                    if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest() != e["sha256"]:
+                        bad.append(f"evidence {e['file']} missing or its sha256 differs")
+            loki = [r for r in mon.requests if r["path"] == "/loki/api/v1/query"]
+            hosts_re = "|".join(re.escape(h) for h in ("192.0.2.10", "192.0.2.11"))
+            if not loki or hosts_re not in loki[0]["query"]["query"] or "[4500s]" not in loki[0]["query"]["query"]:
+                bad.append(f"the loki query lacks the run's hosts or its window: {loki[:1]}")
+            prom = [r for r in mon.requests if r["path"] == "/api/v1/query_range"]
+            if not prom or prom[0]["query"]["end"] != str(int(datetime.datetime(2026, 12, 1, 11, 15, tzinfo=datetime.timezone.utc).timestamp())):
+                bad.append("the alert query does not end at finish plus the grace")
+            if not all(r["auth"] and r["auth"].startswith("Basic ") for r in mon.requests):
+                bad.append("a request went without the credential")
+            res = purple_check.blue_problems(blue)
+            if res:
+                bad.append(f"the review's own record has problems: {res}")
+            # the review passes the gate's structure rules; only its gaps are hits
+            gate_root = Path(tmp) / "repo"
+            (gate_root / "security/pentest/runs").mkdir(parents=True)
+            shutil.copy(rp, gate_root / "security/pentest/runs" / rp.name)
+            shutil.copytree(out_dir, gate_root / "security/pentest/blue")
+            code, out = pp_main("gate", gate_root)
+            hits = [l for l in out.splitlines() if ".blue.json:" in l]
+            if code != 1 or len(hits) != 3 or not all("detection gap" in h for h in hits):
+                bad.append(f"the gate does not report exactly the three gaps: {out}")
+    finally:
+        mon.close()
+    return bad
+
+
+@test
+def purple_review_response_and_blind():
+    bad = []
+    mon = FakeMonitoring(alerts={"ScanSeen": [{"instance": "192.0.2.10:9100"}]}, loki_count=1)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            exps = pp_expect(pp_exp("paged", incident=True), pp_exp("logs", source="loki"))
+            rp, ep, ip = pp_write(tmp, expect=exps, incidents=[{"id": "2026-11-01-old", "started": "2026-11-01"}])
+            code, out = pp_main("review", rp, "--expect", ep, "--prometheus", mon.url, "--incidents", ip, "--out", Path(tmp) / "b",
+                                "--now", "2026-12-02T00:00:00Z")
+            blue = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())
+            v = {r["id"]: (r["verdict"], r["reason"]) for r in blue["results"]}
+            if v["paged"][0] != "unanswered":
+                bad.append(f"a detection with no incident in the window is {v['paged']}")
+            if v["logs"][0] != "blind" or "no loki address" not in v["logs"][1]:
+                bad.append(f"an expectation on a source not given is {v['logs']}")
+            kinds = sorted((g["id"], g["kind"]) for g in blue["gaps"])
+            if kinds != [("logs", "blind"), ("paged", "response")]:
+                bad.append(f"gap kinds {kinds}")
+        with tempfile.TemporaryDirectory() as tmp:
+            rp, ep, _ = pp_write(tmp, expect=pp_expect(pp_exp("paged", incident=True)))
+            code, out = pp_main("review", rp, "--expect", ep, "--prometheus", mon.url, "--out", Path(tmp) / "b", "--now", "2026-12-02T00:00:00Z")
+            blue = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())
+            r = blue["results"][0]
+            if r["verdict"] != "blind" or "incident records" not in r["reason"]:
+                bad.append(f"an incident expectation with no incident records is {r['verdict']}: {r['reason']}")
+        with tempfile.TemporaryDirectory() as tmp:  # the window lies beyond the retention: blind, never missed
+            seen_before = len(mon.requests)
+            rp, ep, _ = pp_write(tmp)
+            code, out = pp_main("review", rp, "--expect", ep, "--prometheus", mon.url, "--out", Path(tmp) / "b", "--now", "2027-04-01T00:00:00Z")
+            blue = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())
+            r = blue["results"][0]
+            if r["verdict"] != "blind" or "retention of 90 days" not in r["reason"]:
+                bad.append(f"a window older than the retention is {r['verdict']}: {r['reason']}")
+            if any(q["path"] == "/api/v1/query_range" for q in mon.requests[seen_before:]):
+                bad.append("a window beyond the retention was still queried")
+        with tempfile.TemporaryDirectory() as tmp:  # an unreachable source is blind
+            import socket
+            s = socket.socket()
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+            s.close()
+            rp, ep, _ = pp_write(tmp)
+            code, out = pp_main("review", rp, "--expect", ep, "--prometheus", f"http://127.0.0.1:{port}", "--out", Path(tmp) / "b",
+                                "--now", "2026-12-02T00:00:00Z")
+            blue = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())
+            r = blue["results"][0]
+            if code != 1 or r["verdict"] != "blind" or "did not answer" not in r["reason"]:
+                bad.append(f"an unreachable source is {r['verdict']}: {r['reason']} (exit {code})")
+        with tempfile.TemporaryDirectory() as tmp:  # a loki expectation on targets, with only networks and no asset
+            red = pp_red()
+            red["assets"], red["findings"] = [], []
+            rp, ep, _ = pp_write(tmp, red=red, expect=pp_expect(pp_exp("logs", source="loki")))
+            code, out = pp_main("review", rp, "--expect", ep, "--loki", mon.url, "--out", Path(tmp) / "b", "--now", "2026-12-02T00:00:00Z")
+            blue = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())
+            if blue["results"][0]["verdict"] != "blind":
+                bad.append("a loki target expectation with no literal host is not blind")
+        with tempfile.TemporaryDirectory() as tmp:  # an absent log stream is blind; an alert with no rule is a missed detection
+            exps = pp_expect(pp_exp("no-stream", source="loki", query='{job="absent"} |~ `$TARGETS`'), pp_exp("no-rule", alertname="NoSuchRule"))
+            rp, ep, _ = pp_write(tmp, expect=exps)
+            code, out = pp_main("review", rp, "--expect", ep, "--loki", mon.url, "--prometheus", mon.url, "--out", Path(tmp) / "b",
+                                "--now", "2026-12-02T00:00:00Z")
+            blue = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())
+            v = {r["id"]: (r["verdict"], r["reason"]) for r in blue["results"]}
+            if v["no-stream"][0] != "blind" or "never reached loki" not in v["no-stream"][1]:
+                bad.append(f"an absent log stream is {v['no-stream']}")
+            if v["no-rule"][0] != "missed" or "no alert rule named NoSuchRule" not in v["no-rule"][1]:
+                bad.append(f"an alert with no rule is {v['no-rule']}")
+    finally:
+        mon.close()
+    return bad
+
+
+@test
+def purple_review_refusals():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        rp, ep, _ = pp_write(tmp)
+        code, out = pp_main("review", rp, "--expect", ep, "--out", Path(tmp) / "b", "--now", "2026-12-01T11:10:00Z")
+        if code != 2 or "wait until 2026-12-01T11:15:00Z" not in out:
+            bad.append(f"a review inside the grace is not refused: {code} {out!r}")
+        code, out = pp_main("review", rp, "--expect", MODULE / "templates/security/pentest/detections.json", "--out", Path(tmp) / "b",
+                            "--now", "2026-12-02T00:00:00Z")
+        if code != 2 or "detections file is invalid" not in out:
+            bad.append(f"the unfilled template is not refused: {code}")
+        notrun = Path(tmp) / "x.json"
+        notrun.write_text(json.dumps({"schema": "pentest-scope/1"}))
+        code, out = pp_main("review", notrun, "--expect", ep, "--now", "2026-12-02T00:00:00Z")
+        if code != 2 or "not a pentest-run/1 record" not in out:
+            bad.append(f"a file that is no run record is not refused: {code}")
+        auth = Path(tmp) / "auth"
+        auth.write_text("no-colon-canary\n")
+        code, out = pp_main("review", rp, "--expect", ep, "--auth-file", auth, "--now", "2026-12-02T00:00:00Z")
+        if code != 2 or "no-colon-canary" in out:
+            bad.append(f"a malformed auth file is not refused, or its content is printed: {code} {out!r}")
+        if (Path(tmp) / "b").exists() and list((Path(tmp) / "b").glob("*.blue.json")):
+            bad.append("a refused review wrote a blue record")
+    return bad
+
+
+@test
+def purple_redirect_refused():
+    bad = []
+    mon = FakeMonitoring(redirect=True)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            rp, ep, _ = pp_write(tmp)
+            auth = Path(tmp) / "auth"
+            auth.write_text("reader:redirect-canary\n")
+            code, out = pp_main("review", rp, "--expect", ep, "--prometheus", mon.url, "--auth-file", auth, "--out", Path(tmp) / "b",
+                                "--now", "2026-12-02T00:00:00Z")
+            blue = json.loads(next((Path(tmp) / "b").glob("*.blue.json")).read_text())
+            if blue["results"][0]["verdict"] != "blind":
+                bad.append(f"a redirecting source gives {blue['results'][0]['verdict']}, want blind")
+            if "redirect-canary" in out:
+                bad.append("the password appears in the output")
+    finally:
+        mon.close()
+    return bad
+
+
+@test
+def purple_gap_stays_open_until_a_later_review_passes():
+    bad = []
+    alerts = {}
+    mon = FakeMonitoring(alerts=alerts)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            runs, blue = repo / "security/pentest/runs", repo / "security/pentest/blue"
+            runs.mkdir(parents=True)
+            ep = repo / "detections.json"
+            ep.write_text(json.dumps(pp_expect(pp_exp("scan-seen"))))
+            ids = []
+            for day, seen in ((1, False), (8, False), (15, True)):
+                rid = f"office-tools-202612{day:02d}T100000Z-dd{day:02d}"
+                ids.append(rid)
+                rp = runs / f"{rid}.json"
+                rp.write_text(json.dumps(pp_red(rid, f"2026-12-{day:02d}T10:00:00Z", f"2026-12-{day:02d}T11:00:00Z"), indent=1) + "\n")
+                alerts.clear()
+                if seen:
+                    alerts["ScanSeen"] = [{"instance": "192.0.2.10:9100"}]
+                code, out = pp_main("review", rp, "--expect", ep, "--prometheus", mon.url, "--out", blue, "--now", f"2026-12-{day:02d}T23:00:00Z")
+                doc = json.loads((blue / f"{rid}.blue.json").read_text())
+                if day == 8:
+                    if [g["since_run"] for g in doc["gaps"]] != [ids[0]]:
+                        bad.append(f"the second review does not carry the gap's first run: {doc['gaps']}")
+                    code, out = pp_main("gaps", blue)
+                    if f"office: scan-seen (detection) since {ids[0]}" not in out or "ATT&CK T1046" not in out:
+                        bad.append(f"gaps does not list the open gap: {out!r}")
+                    code, out = pp_main("gate", repo)
+                    if code != 1 or f"open since {ids[0]}" not in out:
+                        bad.append(f"the gate does not hold the gap open: {out!r}")
+                if day == 15:
+                    if doc["gaps"] or code != 0:
+                        bad.append(f"a passing review still lists gaps (exit {code})")
+            code, out = pp_main("gate", repo)
+            if code != 0:
+                bad.append(f"the gate fails after a passing review: {out!r}")
+            code, out = pp_main("gaps", blue, "--json")
+            if json.loads(out) != []:
+                bad.append(f"gaps still lists something: {out}")
+    finally:
+        mon.close()
+    return bad
+
+
+@test
+def purple_loop_fixture_hits():
+    bad = []
+    res = purple_check.check(purple._Ctx(PURPLE_FIX / "pass", dict(purple_check.DEFAULTS)))
+    if res["result"] != "pass" or res["hits"]:
+        bad.append(f"the pass fixture gives {res['result']}: {res['hits']}")
+    res = purple_check.check(purple._Ctx(PURPLE_FIX / "fail", dict(purple_check.DEFAULTS)))
+    snippets = [h["file"].rsplit("/", 1)[-1] + ": " + h["snippet"] for h in res["hits"]]
+    wants = [
+        "broken.blue.json: not valid JSON",
+        "dmz-tools-20261130T100000Z-bb04.blue.json: no run record for dmz-tools-20261130T100000Z-bb04",
+        "dmz-tools-20261203T100000Z-bb03.blue.json: run record of dmz-tools-20261203T100000Z-bb03 changed after the review",
+        "ops-tools-20261204T100000Z-bb05.blue.json: expectation exploit-answered: unknown verdict maybe",
+        "ops-tools-20261204T100000Z-bb05.blue.json: expectation scan-seen is a detection gap the gap list leaves out",
+        "lab-tools-20261202T100000Z-bb02.json: newest complete run of scope lab has no blue review",
+        "office-tools-20261201T100000Z-bb01.blue.json: scope office: detection gap scan-seen open since office-tools-20261201T100000Z-bb01",
+    ]
+    for w in wants:
+        if w not in snippets:
+            bad.append(f"no hit {w!r}")
+    if any("192.0.2" in s or "prometheus.example" in s for s in snippets):
+        bad.append("a hit names a host")
+    empty = purple_check.check(purple._Ctx(Path(tempfile.gettempdir()) / "no-such-purple-root", dict(purple_check.DEFAULTS)))
+    if empty["result"] != "n/a":
+        bad.append(f"an empty repository gives {empty['result']}, want n/a")
+    return bad
+
+
 def main():
     failures = 0
     for fn in TESTS:
