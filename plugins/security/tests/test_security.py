@@ -4398,6 +4398,9 @@ def purple_loop_fixture_hits():
         "ops-tools-20261204T100000Z-bb05.blue.json: expectation scan-seen is a detection gap the gap list leaves out",
         "print-tools-20261212T100000Z-bb12.blue.json: expectation scan-seen: evidence print-tools-20261212T100000Z-bb12.blue.q1.json changed after the review",
         "print-tools-20261212T100000Z-bb12.blue.json: expectation exploit-answered: evidence print-tools-20261212T100000Z-bb12.blue.q2.json is not next to the review",
+        "print-tools-20261212T100000Z-bb12.blue.json: expectation scan-seen: detected, but no evidence file shows the signal",
+        "print-tools-20261212T100000Z-bb12.blue.json: expectation exploit-answered: detected, but no evidence file shows the signal",
+        "vpn-tools-20261213T100000Z-bb13.blue.json: expectation scan-seen: detected, but no evidence file shows the signal",
         "web-tools-20261207T100000Z-bb08.blue.json: review of a run that ended timeout: not counted in the loop",
         "lab-tools-20261202T100000Z-bb02.json: newest complete run of scope lab has no blue review",
         "office-tools-20261201T100000Z-bb01.blue.json: scope office: detection gap scan-seen open since office-tools-20261201T100000Z-bb01",
@@ -4410,6 +4413,12 @@ def purple_loop_fixture_hits():
             bad.append(f"no hit {w!r}")
     if any("192.0.2" in s or "prometheus.example" in s for s in snippets):
         bad.append("a hit names a host")
+    for q, want in (('{job="ids"} |~ `x`', '{job="ids"}'), ('{host=~"web-\\\\d{2}"} |= "a"', '{host=~"web-\\\\d{2}"}'),
+                    ('{a=`}`, b="c"} |= "}"', '{a=`}`, b="c"}')):
+        if purple.stream_selector(q) != want:
+            bad.append(f"stream_selector({q!r}) is {purple.stream_selector(q)!r}, want {want!r}")
+    if purple_check._time("2026-12-06T11:21:03.512Z") != purple_check._time("2026-12-06T11:21:03Z"):
+        bad.append("a run start with fractional seconds does not match the review's whole-second window start")
     code, out = pp_main("gaps", PURPLE_FIX / "fail/security/pentest/blue", "--scope", "web")
     if "web: scan-seen (detection) since web-tools-20261205T100000Z-bb06" not in out or "dropped from the detections file" not in out:
         bad.append(f"gaps does not list the dropped gap: {out!r}")

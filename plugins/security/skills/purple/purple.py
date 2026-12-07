@@ -349,9 +349,22 @@ def alert_rule_note(src, name, review):
 
 
 def stream_selector(query):
-    """The stream selector of a LogQL query: everything up to the first closing brace."""
-    i = query.find("}")
-    return query[: i + 1] if i > 0 else query
+    """The stream selector of a LogQL query: everything up to its closing brace, skipping braces inside quoted and
+    backtick strings (a regular expression such as \\d{2} in a label matcher)."""
+    quote, i = None, 0
+    while i < len(query):
+        c = query[i]
+        if quote:
+            if c == "\\" and quote == '"':
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in ('"', "`"):
+            quote = c
+        elif c == "}":
+            return query[: i + 1]
+        i += 1
+    return query
 
 
 def judge_loki(src, sig, start, end, rec, review):

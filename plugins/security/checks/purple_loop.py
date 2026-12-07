@@ -77,12 +77,34 @@ def blue_problems(doc):
     return out
 
 
+def signal_in(raw):
+    """True when an evidence file holds a Prometheus or Loki answer with a signal: a non-empty result, a non-zero count."""
+    try:
+        doc = json.loads(raw)
+        if doc.get("kind") not in ("prometheus", "loki"):
+            return False
+        result = (json.loads(doc.get("answer") or "{}").get("data") or {}).get("result") or []
+    except (ValueError, AttributeError, TypeError):
+        return False
+    if doc["kind"] == "prometheus":
+        return bool(result)
+    total = 0.0
+    for r in result:
+        try:
+            total += float(r["value"][1])
+        except (KeyError, IndexError, TypeError, ValueError):
+            pass
+    return total > 0
+
+
 def evidence_problems(doc, folder):
-    """Evidence files a review names that are missing next to it, or whose sha256 differs: messages."""
+    """Evidence files a review names that are missing next to it or changed, and passing verdicts whose evidence shows
+    no signal: messages."""
     out = []
     for r in doc.get("results") or []:
         if not isinstance(r, dict):
             continue
+        seen = False
         for e in r.get("evidence") or []:
             if not isinstance(e, dict) or not HEX64.match(str(e.get("sha256") or "")):
                 continue
@@ -90,8 +112,14 @@ def evidence_problems(doc, folder):
             f = Path(folder) / name
             if "/" in name or "\\" in name or name.startswith(".") or not f.is_file():
                 out.append(f"expectation {r.get('id')}: evidence {name[:80]} is not next to the review")
-            elif hashlib.sha256(f.read_bytes()).hexdigest() != e["sha256"]:
+                continue
+            raw = f.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != e["sha256"]:
                 out.append(f"expectation {r.get('id')}: evidence {name[:80]} changed after the review")
+            elif signal_in(raw):
+                seen = True
+        if r.get("verdict") in PASS and r.get("evidence") and not seen:
+            out.append(f"expectation {r.get('id')}: {r.get('verdict')}, but no evidence file shows the signal")
     return out
 
 
@@ -100,7 +128,7 @@ def _time(text):
         t = datetime.datetime.fromisoformat(str(text or "").strip().replace("Z", "+00:00"))
     except ValueError:
         return None
-    return t if t.tzinfo else None
+    return t.replace(microsecond=0) if t.tzinfo else None
 
 
 def open_gaps(reviews):
