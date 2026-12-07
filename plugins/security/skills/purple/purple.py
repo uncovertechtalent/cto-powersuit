@@ -484,6 +484,12 @@ def cmd_review(a):
     grace = a.grace if a.grace is not None else exp.get("grace_minutes", 15)
     end = finished + datetime.timedelta(minutes=grace)
     now = parse_time(a.now) if a.now else now_utc()
+    if now is None:
+        return refuse("--now is not an ISO 8601 time with a zone")
+    target = Path(a.out) / f"{run_id}.blue.json"
+    if target.exists():
+        return refuse(f"{target} exists: a run is reviewed once, so a second review cannot close a gap without a later run. "
+                      "To redo a mistaken review, remove it and its evidence files in a commit that says why")
     if now < end:
         return refuse(f"wait until {iso(end)}: an alert with a for: duration, or a log still in the pipeline, may arrive until then")
     auth = None
@@ -557,9 +563,10 @@ def cmd_review(a):
         "results": results, "gaps": gaps,
     }
     out.mkdir(parents=True, exist_ok=True)
+    for stale in out.glob(f"{run_id}.blue.q*.json"):  # evidence of a removed review belongs to no record
+        stale.unlink()
     for name, raw in review.files:
         (out / name).write_bytes(raw)
-    target = out / f"{run_id}.blue.json"
     target.write_text(json.dumps(blue, indent=1) + "\n", encoding="utf-8")
     counts = {v: sum(1 for r in results if r["verdict"] == v) for v in ("detected", "answered", "missed", "unanswered", "blind")}
     print(f"blue review of {run_id}: " + ", ".join(f"{n} {v}" for v, n in counts.items()))

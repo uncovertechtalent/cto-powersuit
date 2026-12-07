@@ -60,7 +60,9 @@ Script next to this file, Python 3.9+, standard library only: `purple.py`. The g
    | `unanswered` | Detected, an incident was expected, and none for its services opened | response |
    | `blind` | The source could not answer for the window: unreachable, an error, a redirect, a window older than its retention, or no incident records | blind |
 
-   Exit 0 when every expectation passed, 1 when there are gaps, 2 when the review was refused (an invalid file, or a review before the window and its grace have passed).
+   A run is reviewed once: `review` refuses when the run's blue record exists, so a second review of the same run cannot close a gap. To redo a mistaken review, remove the record and its evidence files in a commit that says why.
+
+   Exit 0 when every expectation passed, 1 when there are gaps, 2 when the review was refused (an invalid file, a record that exists, or a review before the window and its grace have passed).
 
 3. **Gaps into the next run.** List the open gaps per scope:
 

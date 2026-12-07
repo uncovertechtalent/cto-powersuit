@@ -4291,6 +4291,9 @@ def purple_review_refusals():
                             "--out", Path(tmp) / "b", "--now", "2026-12-02T00:00:00Z")
         if code != 2 or "plain HTTP" not in out or "plain-canary" in out:
             bad.append(f"a credential over plain HTTP to another host is not refused: {code} {out!r}")
+        code, out = pp_main("review", rp, "--expect", ep, "--now", "not-a-time")
+        if code != 2 or "--now" not in out:
+            bad.append(f"a bad --now is not refused: {code} {out!r}")
         if (Path(tmp) / "b").exists() and list((Path(tmp) / "b").glob("*.blue.json")):
             bad.append("a refused review wrote a blue record")
     return bad
@@ -4349,6 +4352,14 @@ def purple_gap_stays_open_until_a_later_review_passes():
                     code, out = pp_main("gate", repo)
                     if code != 1 or f"open since {ids[0]}" not in out:
                         bad.append(f"the gate does not hold the gap open: {out!r}")
+                if day == 8:  # a second review of the same run is refused, even when the alert fires now
+                    alerts["ScanSeen"] = [{"instance": "192.0.2.10:9100"}]
+                    code2, out2 = pp_main("review", rp, "--expect", ep, "--prometheus", mon.url, "--out", blue, "--now", "2026-12-08T23:30:00Z")
+                    if code2 != 2 or "reviewed once" not in out2:
+                        bad.append(f"a second review of one run is not refused: {code2} {out2!r}")
+                    if json.loads((blue / f"{rid}.blue.json").read_text())["gaps"] != doc["gaps"]:
+                        bad.append("a refused second review changed the first one")
+                    alerts.clear()
                 if day == 15:
                     if doc["gaps"] or code != 0:
                         bad.append(f"a passing review still lists gaps (exit {code})")

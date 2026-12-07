@@ -128,7 +128,7 @@ def _time(text):
         t = datetime.datetime.fromisoformat(str(text or "").strip().replace("Z", "+00:00"))
     except ValueError:
         return None
-    return t.replace(microsecond=0) if t.tzinfo else None
+    return t.replace(microsecond=0).astimezone(datetime.timezone.utc) if t.tzinfo else None
 
 
 def open_gaps(reviews):
@@ -175,8 +175,9 @@ def check(ctx):
         scope = (rec.get("scope") or {}).get("name") if isinstance(rec.get("scope"), dict) else None
         runs[str(rec["run_id"])] = (ctx.rel(f), hashlib.sha256(raw_b).hexdigest(), rec.get("state"), scope, str(rec.get("started") or ""))
         started = str(rec.get("started") or "")
-        if scope and rec.get("state") == "complete" and (scope not in newest_complete or started > newest_complete[scope][0]):
-            newest_complete[scope] = (started, str(rec["run_id"]), ctx.rel(f), ctx.read(f))
+        key = _time(started).isoformat() if _time(started) else started
+        if scope and rec.get("state") == "complete" and (scope not in newest_complete or key > newest_complete[scope][0]):
+            newest_complete[scope] = (key, str(rec["run_id"]), ctx.rel(f), ctx.read(f))
     reviewed, by_scope = set(), {}
     for f in blue_files:
         rel, raw = ctx.rel(f), ctx.read(f)
