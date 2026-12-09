@@ -4461,6 +4461,544 @@ def purple_loop_fixture_hits():
     return bad
 
 
+# ---------------------------------------------------------------- device_check.py and security.device-checks
+
+DC_DIR = MODULE / "skills/device-check"
+dc = load(DC_DIR / "device_check.py", "device_check_skill")
+dc_check = load(MODULE / "checks/device_checks.py", "rule_device_checks")
+DC_CASES = CASES / "device-check"
+DC_FIX = MODULE / "checks/fixtures/security.device-checks"
+
+# A stand-in for ZBT's entry script: it logs its argv, environment and flags beside the clone, and writes the recorded
+# ZBT report the flags ask for. The reports are ZBT's own, written about synthetic inputs (see skills/device-check/NOTICE).
+DC_FAKE_ZBT = r'''
+import json, os, shutil, sys
+args = sys.argv[1:]
+root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+with open(os.path.join(root, "calls.jsonl"), "a") as fh:
+    fh.write(json.dumps({"argv": sys.argv, "env": dict(os.environ), "ignore_environment": sys.flags.ignore_environment,
+                         "no_user_site": sys.flags.no_user_site, "dont_write_bytecode": sys.flags.dont_write_bytecode}) + "\n")
+def val(flag):
+    return args[args.index(flag) + 1] if flag in args else None
+cases = CASES
+if "--update" in args:
+    cache = val("--indicator-cache")
+    spec = json.load(open(os.path.join(root, "update-spec.json")))
+    for name, text in spec["files"].items():
+        open(os.path.join(cache, name), "w").write(text)
+    json.dump({"cache": cache, "sources": spec["sources"], "failed": 0, "ok": len(spec["sources"])}, open(val("--json"), "w"))
+    sys.exit(0)
+pick = {"--check-link": "zbt-link.json", "--check-email": "zbt-email.json", "--check-file": "zbt-file.json",
+        "--check-message": "zbt-message.json", "--check-qr": "zbt-qr.json", "--scan-type": "zbt-browser.json"}
+name = next((v for k, v in pick.items() if k in args), None)
+if "--training" in args:
+    name = "zbt-training-clean.json" if val("--training") == "clean" else "zbt-training-spyware.json"
+if "--phone" in args:
+    name = open(os.path.join(val("--phone"), "pick")).read().strip()
+if name == "no-report":
+    sys.stderr.write("fake zbt: no report\n")
+    sys.exit(1)
+src = name if os.path.isabs(name) else os.path.join(cases, name)
+shutil.copy(src, val("--json"))
+sys.exit(json.load(open(src)).get("exit_code", 0) if src.endswith(".json") else 0)
+'''
+DC_FAKE_SANDBOX = '#!/bin/sh\nprintf "%s" "$2" > "$(dirname "$0")/sandbox-profile"\nshift 2\nexec "$@"\n'
+# The shims call ZBT functions the stand-in clone does not have: in the tests each shim copies a chosen report.
+DC_COPY_SHIM = "import shutil, sys\nshutil.copy(open(sys.argv[1] + '/../../pick-shim').read().strip(), sys.argv[2])\n"
+
+
+def dc_env(tmp):
+    """A stand-in ZBT clone at a commit, a venv whose python is this interpreter, and a fake sandbox-exec.
+    Returns a dict of paths; the module's pin, sandbox and shims point at them until dc_restore()."""
+    tmp = Path(tmp)
+    zbt = tmp / "zbt"
+    (zbt / "scan/zbtriage").mkdir(parents=True)
+    (zbt / "scan/zero-breach-toolkit.py").write_text(DC_FAKE_ZBT.replace("CASES", repr(str(DC_CASES))))
+    (zbt / "scan/zbtriage/__init__.py").write_text('__version__ = "3.0.4"\n')
+    g = ["git", "-C", str(zbt), "-c", "user.email=t@example.invalid", "-c", "user.name=t"]
+    for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "fixture"]):
+        subprocess.run(g + cmd, check=True, capture_output=True)
+    head = subprocess.run(["git", "-C", str(zbt), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    (tmp / "venv/bin").mkdir(parents=True)
+    os.symlink(sys.executable, tmp / "venv/bin/python")
+    sb = tmp / "sandbox-exec"
+    sb.write_text(DC_FAKE_SANDBOX)
+    sb.chmod(0o755)
+    saved = (dict(dc.ZBT), dc.SANDBOX, dc.isolation_ready, dc.UPNP_SHIM, dc.EXTENSIONS_SHIM, dc.ACCOUNTS_SHIM)
+    dc.ZBT.update(commit=head)
+    dc.SANDBOX, dc.isolation_ready = str(sb), (lambda: True)
+    dc.UPNP_SHIM = dc.EXTENSIONS_SHIM = dc.ACCOUNTS_SHIM = DC_COPY_SHIM
+    return {"tmp": tmp, "zbt": zbt, "venv": tmp / "venv", "sandbox": sb, "saved": saved, "head": head,
+            "runs": tmp / "repo/security/device-check/runs", "repo": tmp / "repo"}
+
+
+def dc_restore(env):
+    zbt, dc.SANDBOX, dc.isolation_ready, dc.UPNP_SHIM, dc.EXTENSIONS_SHIM, dc.ACCOUNTS_SHIM = env["saved"]
+    dc.ZBT.clear()
+    dc.ZBT.update(zbt)
+
+
+def dc_scope(env, **over):
+    consent = {"name": "Owner One", "date": "2026-12-01", "reference": "signed note in the household binder"}
+    scope = {"schema": "device-check-scope/1", "name": "household", "owner": "admin of the house",
+             "window": {"start": "2026-12-09T00:00:00+01:00", "end": "2026-12-12T00:00:00+01:00"},
+             "subjects": [
+                 {"id": "phone-a", "kind": "android-backup", "owner": "Owner One", "consent": consent, "checks": ["phone"]},
+                 {"id": "router", "kind": "router", "owner": "Owner One", "consent": consent, "checks": ["upnp"]},
+                 {"id": "browser-a", "kind": "browser-profile", "owner": "Owner One", "consent": consent,
+                  "checks": ["browser", "extensions"]},
+                 {"id": "accounts-a", "kind": "accounts", "owner": "Owner One", "consent": consent, "checks": ["accounts"]},
+                 {"id": "items-a", "kind": "items", "owner": "Owner One", "consent": consent,
+                  "checks": ["link", "message", "email", "file", "qr"]}]}
+    scope.update(over)
+    p = env["tmp"] / "scope.json"
+    p.write_text(json.dumps(scope))
+    return p
+
+
+def dc_main(*argv):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = dc.main([str(a) for a in argv])
+    return code, buf.getvalue()
+
+
+def dc_run(env, subject, check, *extra, confirm="household", now="2026-12-10T12:00:00Z"):
+    return dc_main("run", env["tmp"] / "scope.json", "--subject", subject, "--check", check, "--confirm", confirm,
+                   "--zbt", env["zbt"], "--venv", env["venv"], "--runs", env["runs"], "--now", now, *extra)
+
+
+def dc_phone_input(env, report):
+    """A phone input folder whose 'pick' file tells the stand-in which report to write."""
+    d = env["tmp"] / f"phone-{len(list(env['tmp'].glob('phone-*')))}"
+    d.mkdir()
+    (d / "pick").write_text(str(report))
+    return d
+
+
+def dc_hits_report(env):
+    """ZBT's spyware training report with its training markers removed: a report with actionable matches that a real
+    run may read. Synthetic values only (the .invalid domain and example.org app ids of ZBT's training mode)."""
+    doc = json.loads((DC_CASES / "zbt-training-spyware.json").read_text())
+    doc.pop("training")
+    doc["must_relay"] = [m for m in doc["must_relay"] if m.get("id") != "training"]
+    p = env["tmp"] / "zbt-phone-hits.json"
+    p.write_text(json.dumps(doc))
+    return p
+
+
+def dc_records(env):
+    """The records of the runs folder, oldest first by their start."""
+    recs = [json.loads(p.read_text()) for p in env["runs"].glob("*.json") if not p.name.endswith(".zbt.json")]
+    return sorted(recs, key=lambda r: dc_check.parse_time(r["started"]))
+
+
+def dc_calls(env):
+    p = env["tmp"] / "calls.jsonl"
+    return [json.loads(line) for line in p.read_text().splitlines()] if p.is_file() else []
+
+
+def dc_pick_shim(env, name):
+    (env["tmp"] / "pick-shim").write_text(str(DC_CASES / name) if not os.path.isabs(name) else name)
+
+
+@test
+def device_check_scope_rules():
+    bad = []
+    errors, _ = dc.validate_scope(json.loads((MODULE / "templates/security/device-check/scope.json").read_text()))
+    if not any("placeholders" in e for e in errors):
+        bad.append("the template passes check-scope with its placeholders")
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {"tmp": Path(tmp)}
+        scope = json.loads(dc_scope(env).read_text())
+        today = datetime.date(2026, 12, 10)
+        if dc.validate_scope(scope, today)[0]:
+            bad.append(f"a valid scope is refused: {dc.validate_scope(scope, today)[0]}")
+        cases = {
+            "consent needs": lambda s: s["subjects"][0].pop("consent"),
+            "consent is dated in the future": lambda s: s["subjects"][0]["consent"].update(date="2026-12-31"),
+            "does not run on a android-backup": lambda s: s["subjects"][0]["checks"].append("upnp"),
+            "unknown check": lambda s: s["subjects"][4]["checks"].append("sweep"),
+            "longer than 31 days": lambda s: s["window"].update(end="2027-02-01T00:00:00+01:00"),
+            "appears twice": lambda s: s["subjects"].append(dict(s["subjects"][0])),
+            "owner is missing": lambda s: s["subjects"][1].update(owner=" "),
+            "ends before it starts": lambda s: s["window"].update(end="2026-12-01T00:00:00+01:00"),
+        }
+        for want, change in cases.items():
+            s = json.loads(json.dumps(scope))
+            change(s)
+            errors, _ = dc.validate_scope(s, today)
+            if not any(want in e for e in errors):
+                bad.append(f"{want!r} not reported: {errors}")
+    return bad
+
+
+@test
+def device_check_refusals_before_zbt():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dc_env(tmp)
+        try:
+            dc_scope(env)
+            phone = dc_phone_input(env, "zbt-phone-synthetic-folder.json")
+            for args, kw, want, code in (
+                (("phone-a", "phone", "--input", phone, "--builtin-only"), {"confirm": "wrong"}, "--confirm must name the scope", 2),
+                (("nobody", "phone", "--input", phone, "--builtin-only"), {}, "not in the scope", 2),
+                (("phone-a", "link", "--text", "x", "--builtin-only"), {}, "does not allow link on phone-a", 2),
+                (("phone-a", "phone", "--input", phone, "--builtin-only"), {"now": "2026-12-20T00:00:00Z"}, "outside the scope window", 2),
+                (("phone-a", "phone", "--input", env["tmp"] / "missing", "--builtin-only"), {}, "does not exist", 2),
+                (("phone-a", "phone", "--input", phone, "--cache", env["tmp"] / "cache"), {}, "no indicator lock", 2),
+                (("items-a", "link", "--builtin-only"), {}, "--text holds the link", 2),
+            ):
+                c, out = dc_run(env, *args, **kw)
+                if c != code or want not in out:
+                    bad.append(f"{want}: exit {c}, output {out!r}")
+            dc.isolation_ready = lambda: False
+            c, out = dc_run(env, "phone-a", "phone", "--input", phone, "--builtin-only")
+            if c != 2 or "sandbox-exec is not available" not in out:
+                bad.append(f"no sandbox: exit {c}, {out!r}")
+            dc.isolation_ready = lambda: True
+            (env["zbt"] / "scan/zbtriage/extra.py").write_text("x = 1\n")
+            c, out = dc_run(env, "phone-a", "phone", "--input", phone, "--builtin-only")
+            if c != 3 or "untracked files" not in out:
+                bad.append(f"a changed clone runs: exit {c}, {out!r}")
+            (env["zbt"] / "scan/zbtriage/extra.py").unlink()
+            dc.ZBT["commit"] = "0" * 40
+            c, out = dc_run(env, "phone-a", "phone", "--input", phone, "--builtin-only")
+            if c != 3 or "the pin is 000000000000" not in out:
+                bad.append(f"a clone off its pin runs: exit {c}, {out!r}")
+            if dc_calls(env):
+                bad.append("ZBT ran during a refused check")
+            if env["runs"].exists() and list(env["runs"].iterdir()):
+                bad.append("a refused check left a record")
+        finally:
+            dc_restore(env)
+    return bad
+
+
+@test
+def device_check_phone_run_isolation_and_record():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dc_env(tmp)
+        try:
+            dc_scope(env)
+            c, out = dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, dc_hits_report(env)), "--builtin-only")
+            if c != 1 or "complete" not in out:
+                bad.append(f"a phone run with matches: exit {c}, {out!r}")
+            call = dc_calls(env)[-1]
+            argv = call["argv"]
+            if not (call["ignore_environment"] and call["no_user_site"] and call["dont_write_bytecode"]):
+                bad.append(f"ZBT ran without -E -s -B: {call}")
+            if "--no-feeds" not in argv or any(f in argv for f in ("--latest", "--update", "--indicator-cache")):
+                bad.append(f"built-in-only argv: {argv}")
+            if (env["sandbox"].parent / "sandbox-profile").read_text() != dc.NO_NETWORK or "deny network" not in dc.NO_NETWORK:
+                bad.append("the scan did not run under the network-denying sandbox profile")
+            # PWD and SHLVL come from the stand-in sandbox, a shell script; macOS adds __CF_USER_TEXT_ENCODING.
+            if set(call["env"]) - {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "PWD", "SHLVL", "__CF_USER_TEXT_ENCODING"}:
+                bad.append(f"ZBT saw the caller's environment: {sorted(call['env'])}")
+            if subprocess.run(["git", "-C", str(env["zbt"]), "status", "--porcelain", "--untracked-files=all"],
+                              capture_output=True, text=True).stdout:
+                bad.append("a run left files in the clone")
+            rec = dc_records(env)[0]
+            gaps = {g["id"]: g["kind"] for g in rec["gaps"]}
+            if gaps.get("phone:indicators") != "indicator":
+                bad.append(f"no indicator gap: {gaps}")
+            if not any(g == "blind" for g in gaps.values()):
+                bad.append("ZBT's not_checked entries opened no blind gap")
+            sev = sorted({f["severity"] for f in rec["findings"]})
+            if "high" not in sev or "medium" not in sev or any(f["confirmed"] for f in rec["findings"] if f["severity"] == "high"):
+                bad.append(f"severities or confirmed flags: {[(f['severity'], f['confirmed']) for f in rec['findings']]}")
+            if dc_check.record_problems(rec, env["runs"]):
+                bad.append(f"the record fails its own check: {dc_check.record_problems(rec, env['runs'])}")
+            if rec["backend"]["commit"] != env["head"] or rec["indicators"].get("builtin_only") is not True:
+                bad.append("the record does not name the pin and the indicator set")
+            md = (env["runs"] / f"{rec['run_id']}.md").read_text()
+            if "## Relay verbatim" not in md or "TRAINING" in md or "phone:indicators" not in md:
+                bad.append("the Markdown report lacks the relay lines or the gaps")
+            files = {a["file"] for a in rec["artifacts"]}
+            if files != {f"{rec['run_id']}.zbt.json", f"{rec['run_id']}.md"}:
+                bad.append(f"stored files: {files}")
+            # A training report in a real run is refused and leaves no record.
+            n = len(dc_records(env))
+            c, out = dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, "zbt-training-spyware.json"), "--builtin-only")
+            if c != 1 or "training report for a real check" not in out or len(dc_records(env)) != n:
+                bad.append(f"a training report in a real run: exit {c}, {out!r}")
+            # No report: an aborted run, never a clean one.
+            c, out = dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, "no-report"), "--builtin-only")
+            last = dc_records(env)[-1]
+            if c != 1 or last["state"] != "aborted" or last["gaps"] or "fake zbt: no report" not in last["state_detail"]:
+                bad.append(f"a run without a report: exit {c}, state {last['state']}, {last['state_detail']!r}")
+            res = dc_check.check(dc._Ctx(env["repo"]))
+            if not any("ended aborted" in h["snippet"] for h in res["hits"]):
+                bad.append(f"the gate misses the aborted newest run: {res['hits']}")
+        finally:
+            dc_restore(env)
+    return bad
+
+
+@test
+def device_check_items_are_one_off():
+    bad = []
+    qr = {"level": "dangerous", "text": "https://parcel.example.invalid/pay", "code": {"version": 2},
+          "links": {"level": "dangerous", "links": [{"link": "https://parcel.example.invalid/pay", "host": "parcel.example.invalid",
+                    "level": "dangerous", "reasons": [{"level": "dangerous", "text": "asks for a payment on a look-alike site"}],
+                    "indicators": []}], "phrases": [], "link_count": 1}, "notes": [], "tool": "zero-breach-toolkit qr code check"}
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dc_env(tmp)
+        try:
+            dc_scope(env)
+            qr_path = env["tmp"] / "qr.json"
+            qr_path.write_text(json.dumps(qr))
+            item = env["tmp"] / "item.txt"
+            item.write_text("synthetic item\n")
+            want = {"link": ("lead", "low"), "email": ("lead", "low"), "file": ("lead", "low"), "message": ("clean", None)}
+            for kind, (verdict, sev) in want.items():
+                extra = ("--text", "https://paypa1-login.example.invalid/verify") if kind == "link" else ("--input", item)
+                c, out = dc_run(env, "items-a", kind, *extra, "--builtin-only")
+                rec = dc_records(env)[-1]
+                if rec["check"] != kind or rec["results"][0]["verdict"] != verdict or rec["gaps"]:
+                    bad.append(f"{kind}: {rec['results']}, gaps {rec['gaps']}")
+                if sev and not any(f["severity"] == sev for f in rec["findings"]):
+                    bad.append(f"{kind}: no {sev} finding: {rec['findings']}")
+                if c != 0:
+                    bad.append(f"{kind}: a lead alone gives exit {c}")
+            results, findings, _ = dc.from_item("qr", qr, "items-a")
+            if results[0]["verdict"] != "exposure" or not findings or findings[0]["severity"] != "medium":
+                bad.append(f"QR dangerous: {results}, {findings}")
+            if dc_check.check(dc._Ctx(env["repo"]))["result"] != "pass":
+                bad.append(f"one-off items fail the gate: {dc_check.check(dc._Ctx(env['repo']))['hits']}")
+        finally:
+            dc_restore(env)
+    return bad
+
+
+@test
+def device_check_loop_gaps_close_only_on_a_later_clean_run():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dc_env(tmp)
+        try:
+            dc_scope(env)
+            dc_pick_shim(env, "zbt-upnp-two.json")
+            c, out = dc_run(env, "router", "upnp")
+            gaps = sorted(g["id"] for g in dc_records(env)[-1]["gaps"])
+            if c != 1 or gaps != ["upnp:mapping:tcp/32400", "upnp:mapping:udp/3074"]:
+                bad.append(f"two mappings: exit {c}, gaps {gaps}")
+            if "sandbox-profile" in [p.name for p in env["tmp"].iterdir()]:
+                bad.append("the UPnP read ran under the no-network sandbox, so it could not reach the router")
+            dc_pick_shim(env, "zbt-upnp-down.json")
+            dc_run(env, "router", "upnp", now="2026-12-10T13:00:00Z")
+            open_now = dc_check.gaps_by_subject(dc_records(env))[("household", "router", "upnp")]
+            if sorted(open_now) != ["upnp:mapping:tcp/32400", "upnp:mapping:udp/3074", "upnp:read"]:
+                bad.append(f"a failed read closed a mapping or opened no blind gap: {sorted(open_now)}")
+            res = dc_check.check(dc._Ctx(env["repo"]))
+            if res["result"] != "fail" or sum("household/router" in h["snippet"] for h in res["hits"]) != 3:
+                bad.append(f"the gate does not hold the open gaps: {res['hits']}")
+            if any("192.0.2" in h["snippet"] or "Plex" in h["snippet"] for h in res["hits"]):
+                bad.append("a gate hit shows an address or a description from the router")
+            code, out = dc_main("gaps", env["runs"])
+            if "household/router: upnp:mapping:tcp/32400 (exposure) since household-router-upnp-" not in out:
+                bad.append(f"gaps output: {out!r}")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                purple.main(["gaps", str(env["tmp"] / "no-blue"), "--device-checks", str(env["runs"])])
+            if "household/router: upnp:read (blind, device check)" not in buf.getvalue() or "3 open device-check gaps" not in buf.getvalue():
+                bad.append(f"purple gaps does not list the device-check gaps: {buf.getvalue()!r}")
+            dc_pick_shim(env, "zbt-upnp-none.json")
+            c, out = dc_run(env, "router", "upnp", now="2026-12-10T14:00:00Z")
+            rec = dc_records(env)[-1]
+            passed = sorted(r["id"] for r in rec["results"] if r["verdict"] == "clean")
+            if c != 0 or passed != ["upnp:mapping:tcp/32400", "upnp:mapping:udp/3074", "upnp:read"]:
+                bad.append(f"a clean read with no mappings does not pass the old ones: exit {c}, {passed}")
+            if dc_check.check(dc._Ctx(env["repo"]))["result"] != "pass":
+                bad.append(f"the gate still fails after the clean run: {dc_check.check(dc._Ctx(env['repo']))['hits']}")
+            # A phone gap closes only when a later run passes that id by name.
+            dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, dc_hits_report(env)), "--builtin-only")
+            dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, "zbt-phone-synthetic-folder.json"), "--builtin-only",
+                   now="2026-12-10T15:00:00Z")
+            phone_open = dc_check.gaps_by_subject(dc_records(env))[("household", "phone-a", "phone")]
+            if "phone:indicators" in phone_open:
+                bad.append("a later clean run did not close the indicator gap")
+            if not any(k == "blind" for k, _ in phone_open.values()):
+                bad.append("blind gaps that the later run still could not check were closed")
+        finally:
+            dc_restore(env)
+    return bad
+
+
+@test
+def device_check_update_writes_a_lock_that_runs_check():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dc_env(tmp)
+        try:
+            dc_scope(env)
+            cache = env["tmp"] / "indicators"
+            rev = "b22ddf05e1a31e7732b8895676987c5c3482ef65"
+            spec = {"files": {"manifest.json": "{}", "mvt-predator.stix2": "synthetic"},
+                    "sources": [{"id": "mvt-predator", "status": "updated", "revision": rev, "indicators": 3}]}
+            (env["tmp"] / "update-spec.json").write_text(json.dumps(spec))
+            c, out = dc_main("update", "--zbt", env["zbt"], "--venv", env["venv"], "--cache", cache)
+            call = dc_calls(env)[-1]["argv"]
+            if c != 0 or "--no-version-check" not in call or "--latest" in call:
+                bad.append(f"update: exit {c}, argv {call}, {out!r}")
+            if (env["tmp"] / "sandbox-profile").exists():
+                bad.append("the update ran under the no-network sandbox")
+            lock = json.loads(dc.lock_path(cache).read_text())
+            if set(lock["files"]) != {"manifest.json", "mvt-predator.stix2"} or lock["zbt_commit"] != env["head"]:
+                bad.append(f"lock: {lock}")
+            c, out = dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, "zbt-phone-synthetic-folder.json"), "--cache", cache)
+            argv = dc_calls(env)[-1]["argv"]
+            rec = dc_records(env)[-1]
+            if "--indicator-cache" not in argv or "--no-feeds" in argv or rec["indicators"]["lock_sha256"] != dc.sha256_bytes(dc.lock_path(cache).read_bytes()):
+                bad.append(f"a run with the cache: argv {argv}, indicators {rec['indicators']}")
+            (cache / "mvt-predator.stix2").write_text("changed after the update")
+            c, out = dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, "zbt-phone-synthetic-folder.json"), "--cache", cache)
+            if c != 2 or "changed since the last update" not in out:
+                bad.append(f"a changed cache runs: exit {c}, {out!r}")
+            spec["sources"][0]["revision"] = "branch head"
+            (env["tmp"] / "update-spec.json").write_text(json.dumps(spec))
+            c, out = dc_main("update", "--zbt", env["zbt"], "--venv", env["venv"], "--cache", cache)
+            c2, out2 = dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, "zbt-phone-synthetic-folder.json"), "--cache", cache)
+            if c != 1 or c2 != 2 or "off ZBT's pinned revisions" not in out2:
+                bad.append(f"an update off the pin: exit {c} then {c2}, {out2!r}")
+        finally:
+            dc_restore(env)
+    return bad
+
+
+@test
+def device_check_extensions_accounts_and_training():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dc_env(tmp)
+        try:
+            dc_scope(env)
+            profile = env["tmp"] / "User Data"
+            profile.mkdir()
+            dc_pick_shim(env, "zbt-extensions.json")
+            c, out = dc_run(env, "browser-a", "extensions", "--input", profile)
+            rec = dc_records(env)[-1]
+            verdicts = {r["id"]: r["verdict"] for r in rec["results"]}
+            if c != 0 or verdicts != {"extensions:read": "clean", "extensions:malicious": "clean"} or rec["gaps"]:
+                bad.append(f"extensions on the synthetic profile: exit {c}, {verdicts}")
+            if (env["tmp"] / "sandbox-profile").read_text() != dc.NO_NETWORK:
+                bad.append("the extension check ran with the network")
+            if not any("s***@example.org" in f["evidence"][0]["detail"] for f in rec["findings"]):
+                bad.append("the synced account is not reported masked")
+            doc = json.loads((DC_CASES / "zbt-extensions.json").read_text())
+            doc["doors"].append({"door": "browser:malicious-extension", "state": "open", "title": "A browser extension known to be malicious is installed",
+                                 "why": "", "fix": "Remove it now.", "setting": "", "severity": "high",
+                                 "observed": "Synthetic bad extension [aaaabbbbccccddddeeeeffffgggghhhh] in selected Default"})
+            results, findings, _ = dc.from_extensions(doc, "browser-a")
+            if {r["id"]: r["verdict"] for r in results}.get("extensions:malicious") != "hit" or not any(f["severity"] == "high" for f in findings):
+                bad.append(f"a malicious extension is no indicator hit: {results}")
+            results, _, _ = dc.from_extensions({"checks": [], "doors": []}, "browser-a")
+            if results != [dc.result("extensions:read", "blind", "the extension check did not run on the copied profile")]:
+                bad.append(f"an extension check that did not run: {results}")
+            answers = {"kind": "account-checklist", "made": "2026-12-10T12:00:00", "level": "worth-a-look",
+                       "counts": {"checked": 1, "found": 1, "skipped": 1},
+                       "steps": [{"id": "apple-devices", "account": "Apple Account: devices", "state": "checked", "fix": "x"},
+                                 {"id": "email-forwarding", "account": "Email: forwarding", "state": "found", "fix": "Remove the rule."},
+                                 {"id": "google-devices", "account": "Google: devices", "state": "skipped", "fix": "x"}]}
+            ap = env["tmp"] / "accounts.json"
+            ap.write_text(json.dumps(answers))
+            dc_pick_shim(env, str(ap))
+            dc_run(env, "accounts-a", "accounts")
+            rec = dc_records(env)[-1]
+            if {g["id"]: g["kind"] for g in rec["gaps"]} != {"accounts:email-forwarding": "exposure", "accounts:google-devices": "blind"}:
+                bad.append(f"account checklist gaps: {rec['gaps']}")
+            truns = env["repo"] / "security/device-check/training"
+            c, out = dc_main("training", "spyware", "--zbt", env["zbt"], "--venv", env["venv"], "--runs", truns)
+            trec = [json.loads(p.read_text()) for p in truns.glob("*.json") if not p.name.endswith(".zbt.json")][0]
+            if not trec["synthetic"] or dc_check.record_problems(trec, truns) or "TRAINING EXAMPLE" not in (truns / f"{trec['run_id']}.md").read_text():
+                bad.append(f"training record: {dc_check.record_problems(trec, truns)}")
+            if "--training" not in dc_calls(env)[-1]["argv"]:
+                bad.append("training did not run ZBT's training mode")
+            for p in truns.iterdir():
+                shutil.copy(p, env["runs"] / p.name)
+            res = dc_check.check(dc._Ctx(env["repo"]))
+            if not any("training record among real runs" in h["snippet"] for h in res["hits"]):
+                bad.append("a training record among real runs passes the gate")
+        finally:
+            dc_restore(env)
+    return bad
+
+
+@test
+def device_check_gate_catches_edits():
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dc_env(tmp)
+        try:
+            dc_scope(env)
+            dc_run(env, "items-a", "link", "--text", "https://paypa1-login.example.invalid/verify", "--builtin-only")
+            path = next(p for p in env["runs"].glob("*.json") if not p.name.endswith(".zbt.json"))
+            base = json.loads(path.read_text())
+            if dc_check.check(dc._Ctx(env["repo"]))["result"] != "pass":
+                bad.append("a clean link record fails the gate")
+            edits = {
+                "changed after the run": lambda r: (env["runs"] / f"{r['run_id']}.md").write_text("edited"),
+                "not in the recorded scope": lambda r: r.update(subject="someone-else"),
+                "no owner or no recorded consent": lambda r: r["scope"]["subjects"][4].update(consent={}),
+                "does not allow this check": lambda r: r["scope"]["subjects"][4].update(checks=["file"]),
+                "outside the scope's window": lambda r: r.update(started="2026-12-20T00:00:00Z", finished="2026-12-20T00:01:00Z"),
+                "pinned Zero-Breach-Toolkit commit": lambda r: r["backend"].update(pinned=False),
+                "no indicator lock": lambda r: r["indicators"].update(builtin_only=False),
+                "lacks evidence": lambda r: r["findings"][0].update(evidence=[]),
+                "disagrees with the verdicts": lambda r: r.update(gaps=[{"id": "link:item", "kind": "exposure", "since_run": "x"}]),
+                "scope file changed during the run": lambda r: r["scope"].update(sha256_end="0" * 64),
+            }
+            md_raw = (env["runs"] / f"{base['run_id']}.md").read_text()
+            for want, edit in edits.items():
+                rec = json.loads(json.dumps(base))
+                edit(rec)
+                path.write_text(json.dumps(rec))
+                res = dc_check.check(dc._Ctx(env["repo"]))
+                if not any(want in h["snippet"] for h in res["hits"]):
+                    bad.append(f"{want!r} not caught: {res['hits']}")
+                path.write_text(json.dumps(base))
+                (env["runs"] / f"{base['run_id']}.md").write_text(md_raw)
+            for h in dc_check.check(dc._Ctx(env["repo"]))["hits"]:
+                bad.append(f"left over after restoring: {h}")
+            if dc.clean_text("a" + chr(0x202E) + "b|c`d<e\x00f\n g") != "ab\\|c'd&lt;ef g":
+                bad.append(f"clean_text: {dc.clean_text(chr(0x202E) + 'b|c')!r}")
+            for hit, want in (({"evidence": "on-disk"}, "high"), ({"evidence": "dns-record"}, "medium"),
+                              ({"evidence": "referenced"}, "info"), ({"evidence": "device-log", "tier": "forensic"}, "high"),
+                              ({"evidence": "on-device", "withdrawn_only": True}, "info"), ({"evidence": "new-grade"}, "medium")):
+                if dc.severity_of(hit) != want:
+                    bad.append(f"severity of {hit}: {dc.severity_of(hit)}, want {want}")
+            for fixture, rule_result in (("pass", "pass"), ("fail", "fail")):
+                res = check_rule(dc_check, DC_FIX / fixture)
+                if res["result"] != rule_result:
+                    bad.append(f"fixture {fixture}: {res['result']} {res.get('hits')}")
+        finally:
+            dc_restore(env)
+    return bad
+
+
+@test
+def device_check_skill_text():
+    bad = []
+    skill = (DC_DIR / "SKILL.md").read_text()
+    for want in ("consent", "--confirm", "--latest", "sandbox-exec", "security.device-checks", "Relay verbatim", "prebuilt release binaries"):
+        if want not in skill:
+            bad.append(f"SKILL.md does not name {want}")
+    notice = (DC_DIR / "NOTICE").read_text()
+    if "Apache License, Version 2.0" not in notice or "archivegenocide.com" not in notice:
+        bad.append("NOTICE lacks ZBT's copyright line or licence")
+    readme = (MODULE / "README.md").read_text()
+    if "security.device-checks" not in readme or "/security:device-check" not in readme:
+        bad.append("the module README does not name the skill and its check")
+    if set(dc.CHECKS) != set(json.loads((MODULE / "templates/security/device-check/record.schema.json").read_text())["properties"]["check"]["enum"]):
+        bad.append("the record schema and the checks disagree")
+    for text in (skill,):
+        if "—" in text:
+            bad.append("SKILL.md holds an em dash")
+    return bad
+
+
 def main():
     failures = 0
     for fn in TESTS:
