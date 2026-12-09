@@ -682,6 +682,9 @@ def execute(a, kind, subject_id, scope, scope_raw, runs, synthetic=False):
             args = ["--training", a.scenario, "--json", str(out_json), "--no-menu", "--no-banner"]
         elif kind == "upnp":
             args = None
+            if getattr(a, "upnp_fixture_location", None) and not (a.upnp_fixture_location.startswith("http://127.0.0.1:")
+                                                                   and a.upnp_fixture_subnet == "127.0.0.0/24"):
+                return refuse("the UPnP test seam takes only a loopback router")
             shim = Path(work) / "upnp_shim.py"
             shim.write_text(UPNP_SHIM, encoding="utf-8")
             extra = [a.upnp_fixture_gateway, a.upnp_fixture_subnet, a.upnp_fixture_location] if a.upnp_fixture_location else []
@@ -781,6 +784,9 @@ def execute(a, kind, subject_id, scope, scope_raw, runs, synthetic=False):
         "results": results, "gaps": gaps, "findings": findings, "artifacts": artifacts,
         "notes": ["ZBT findings are leads for a person to read, never an infection verdict: relay the relay lines verbatim."],
     }
+    unknown = set(extra) - {"zbt_verdict", "relay", "next_steps"}
+    if unknown:  # a converter never overwrites a field of the envelope
+        raise ValueError(f"converter returned unexpected record fields: {sorted(unknown)}")
     record.update(extra)
     md = render_markdown(record)
     (runs / f"{run_id}.md").write_text(md, encoding="utf-8")

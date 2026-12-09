@@ -4766,8 +4766,17 @@ def device_check_items_are_one_off():
             results, findings, _ = dc.from_item("qr", qr, "items-a")
             if results[0]["verdict"] != "exposure" or not findings or findings[0]["severity"] != "medium":
                 bad.append(f"QR dangerous: {results}, {findings}")
+            c, out = dc_run(env, "items-a", "qr", "--input", item, "--builtin-only")
+            rec = dc_records(env)[-1]
+            if c != 1 or rec["check"] != "qr" or rec["results"][0]["verdict"] != "exposure" or rec["gaps"] \
+                    or "--check-qr" not in dc_calls(env)[-1]["argv"]:
+                bad.append(f"a QR run: exit {c}, {rec['results']}, gaps {rec['gaps']}")
             if dc_check.check(dc._Ctx(env["repo"]))["result"] != "pass":
                 bad.append(f"one-off items fail the gate: {dc_check.check(dc._Ctx(env['repo']))['hits']}")
+            c, out = dc_run(env, "router", "upnp", "--upnp-fixture-gateway", "192.0.2.1", "--upnp-fixture-subnet", "192.0.2.0/24",
+                            "--upnp-fixture-location", "http://192.0.2.1:1900/desc.xml")
+            if c != 2 or "loopback router" not in out:
+                bad.append(f"the UPnP test seam took a router off the loopback: exit {c}, {out!r}")
         finally:
             dc_restore(env)
     return bad
