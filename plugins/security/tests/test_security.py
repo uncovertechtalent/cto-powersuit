@@ -4822,6 +4822,15 @@ def device_check_loop_gaps_close_only_on_a_later_clean_run():
                 bad.append("a later clean run did not close the indicator gap")
             if not any(k == "blind" for k, _ in phone_open.values()):
                 bad.append("blind gaps that the later run still could not check were closed")
+            doc = json.loads((DC_CASES / "zbt-phone-synthetic-folder.json").read_text())
+            doc["modules"]["android"]["status"] = "ERROR"
+            results, _, _ = dc.from_scan("phone", doc, "phone-a")
+            v = {r["id"]: r["verdict"] for r in results}
+            if v.get("phone:module:android") != "blind" or v.get("phone:indicator-pins") != "clean":
+                bad.append(f"a failed module or the indicator pins: {v.get('phone:module:android')}, {v.get('phone:indicator-pins')}")
+            results, _, _ = dc.from_scan("phone", json.loads((DC_CASES / "zbt-phone-synthetic-folder.json").read_text()), "phone-a")
+            if {r["id"]: r["verdict"] for r in results}.get("phone:module:android") != "clean":
+                bad.append("a module that read its input gives no clean result, so its old blind gap never closes")
         finally:
             dc_restore(env)
     return bad
@@ -4949,6 +4958,7 @@ def device_check_gate_catches_edits():
                 "lacks evidence": lambda r: r["findings"][0].update(evidence=[]),
                 "disagrees with the verdicts": lambda r: r.update(gaps=[{"id": "link:item", "kind": "exposure", "since_run": "x"}]),
                 "scope file changed during the run": lambda r: r["scope"].update(sha256_end="0" * 64),
+                "lists no Markdown report": lambda r: r.update(artifacts=[a for a in r["artifacts"] if not a["file"].endswith(".md")]),
             }
             md_raw = (env["runs"] / f"{base['run_id']}.md").read_text()
             for want, edit in edits.items():

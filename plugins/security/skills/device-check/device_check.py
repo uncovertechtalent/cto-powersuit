@@ -289,8 +289,10 @@ def from_scan(kind, doc, subject):
     for mname, mod in sorted((doc.get("modules") or {}).items()):
         if not isinstance(mod, dict):
             continue
-        if mod.get("status") in ("ERROR", "UNKNOWN"):
-            results[f"{kind}:module:{mname}"] = result(f"{kind}:module:{mname}", "blind", f"module {mname} {mod.get('status')}")
+        # Every module gets a result each run, so a module that failed once is passed by the next run that reads it.
+        failed = mod.get("status") in ("ERROR", "UNKNOWN")
+        results[f"{kind}:module:{mname}"] = result(f"{kind}:module:{mname}", "blind" if failed else "clean",
+                                                    f"module {clean_text(mname, 40)} {clean_text(mod.get('status'), 20)}")
         for h in mod.get("hits") or []:
             if not isinstance(h, dict):
                 continue
@@ -333,9 +335,10 @@ def from_scan(kind, doc, subject):
              "fingerprint": clean_text((doc.get("indicator_fingerprints") or {}).get("combined"), 64),
              "feeds": compact_feeds(doc)}
     refused = [x for x in (extra["feeds"] or {}).get("refused", []) if not x.get("known_good")]
-    if refused or any(not x.get("pinned") for x in (extra["feeds"] or {}).get("loaded", [])):
-        results[f"{kind}:indicator-pins"] = result(f"{kind}:indicator-pins", "blind",
-                                                   "indicator sources refused or off the pinned revision")
+    off_pin = refused or any(not x.get("pinned") for x in (extra["feeds"] or {}).get("loaded", []))
+    results[f"{kind}:indicator-pins"] = result(f"{kind}:indicator-pins", "blind" if off_pin else "clean",
+                                               "indicator sources refused or off the pinned revision" if off_pin
+                                               else "every loaded indicator source at its pinned revision")
     return list(results.values()), findings, extra
 
 
@@ -608,7 +611,7 @@ def cmd_setup(a):
     if problems:
         return 3
     py = subprocess.run([str(venv_python(venv)), "-c", "import platform; print(platform.python_version())"],
-                        capture_output=True, text=True).stdout.strip()
+                        capture_output=True, text=True, timeout=30).stdout.strip()
     print(f"ZBT {ZBT['version']} at {ZBT['commit'][:12]}, clean; venv Python {py}"
           + ("; backup requirements installed" if a.with_backups else ""))
     if not isolation_ready():

@@ -137,6 +137,11 @@ def record_problems(rec, folder=None):
         have = {str(g.get("id")): g.get("kind") for g in gaps if isinstance(g, dict)}
         if want != have:
             out.append(("gaps", "the gap list disagrees with the verdicts"))
+    if rec.get("state") == "complete":
+        listed = {a.get("file") for a in rec.get("artifacts") or [] if isinstance(a, dict)}
+        run_id = str(rec.get("run_id") or "")
+        if not {f"{run_id}.md", f"{run_id}.zbt.json"} <= listed:
+            out.append(("artifacts", "a complete run lists no Markdown report or no ZBT report"))
     if folder is not None:
         for art in rec.get("artifacts") or []:
             name = art.get("file") if isinstance(art, dict) else None
