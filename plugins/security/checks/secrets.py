@@ -126,6 +126,13 @@ def mask(text, kinds):
     return text
 
 
+def redact(text, kinds):
+    """(text with every secret match replaced by its shown mask, number of matches replaced). Used to scrub captured
+    pentest evidence with the same patterns as the hook before the evidence lands in the repository."""
+    count = sum(len(rx.findall(text)) for _, rx, _ in kinds)
+    return mask(text, kinds), count
+
+
 def load_allow(text):
     """(entries, problems). An entry is "<path glob> <kind or *> <sha256 prefix or *> <reason>"; # starts a comment line.
     problems are (line number, code) for entries that count for nothing: no reason, a bad hash, or one that allows everything."""
