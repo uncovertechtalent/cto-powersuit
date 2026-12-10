@@ -1,0 +1,150 @@
+{
+ "schema": "device-check/1",
+ "run_id": "household-router-upnp-20261209T223451Z-e7bb",
+ "synthetic": false,
+ "check": "upnp",
+ "subject": "router",
+ "backend": {
+  "name": "zbt",
+  "version": "3.0.4",
+  "commit": "b0a524a2dacc659e5fc57a7b0d01d8e48a76ebf4",
+  "contract": "1.6",
+  "pinned": true,
+  "experimental": true,
+  "trusted": false,
+  "repo": "https://github.com/interplains/Zero-Breach-Toolkit"
+ },
+ "model": {
+  "route": "none",
+  "name": ""
+ },
+ "isolation": "local network only: the router, by ZBT's address check",
+ "scope": {
+  "name": "household",
+  "path": "security/device-check/scope.json",
+  "sha256_start": "7cf15a1d91a766dd4557197f6e308bbeaf6bc590e4b971a9926a4cfc43eae2ef",
+  "sha256_end": "7cf15a1d91a766dd4557197f6e308bbeaf6bc590e4b971a9926a4cfc43eae2ef",
+  "owner": "admin of the house",
+  "window": {
+   "start": "2026-12-09T00:00:00+01:00",
+   "end": "2026-12-12T00:00:00+01:00"
+  },
+  "subjects": [
+   {
+    "id": "phone-a",
+    "kind": "android-backup",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "phone"
+    ]
+   },
+   {
+    "id": "router",
+    "kind": "router",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "upnp"
+    ]
+   },
+   {
+    "id": "browser-a",
+    "kind": "browser-profile",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "browser",
+     "extensions"
+    ]
+   },
+   {
+    "id": "accounts-a",
+    "kind": "accounts",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "accounts"
+    ]
+   },
+   {
+    "id": "items-a",
+    "kind": "items",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "link",
+     "message",
+     "email",
+     "file",
+     "qr"
+    ]
+   }
+  ]
+ },
+ "indicators": {
+  "builtin_only": false,
+  "fingerprint": "",
+  "feeds": null
+ },
+ "started": "2026-12-09T22:34:51.907307Z",
+ "finished": "2026-12-09T22:34:51.960952Z",
+ "state": "complete",
+ "state_detail": "",
+ "results": [
+  {
+   "id": "upnp:read",
+   "verdict": "clean",
+   "title": "the router answered its port-mapping list"
+  },
+  {
+   "id": "upnp:mapping:tcp/32400",
+   "verdict": "clean",
+   "title": "not present in this run"
+  },
+  {
+   "id": "upnp:mapping:udp/3074",
+   "verdict": "clean",
+   "title": "not present in this run"
+  }
+ ],
+ "gaps": [],
+ "findings": [],
+ "artifacts": [
+  {
+   "file": "household-router-upnp-20261209T223451Z-e7bb.zbt.json",
+   "sha256": "2bda70ad9571bea878825caa6858550422046d6f0d5b83730d0750ed74787e9f"
+  },
+  {
+   "file": "household-router-upnp-20261209T223451Z-e7bb.md",
+   "sha256": "703e90558888a905c904340371c4fdec5b82a396d965b5e273290c12955daf4c"
+  }
+ ],
+ "notes": [
+  "ZBT findings are leads for a person to read, never an infection verdict: relay the relay lines verbatim."
+ ],
+ "zbt_verdict": {
+  "status": "0 port mappings",
+  "router_model": "Fixture Loopback IGD"
+ }
+}

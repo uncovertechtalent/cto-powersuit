@@ -1,0 +1,30 @@
+{
+  "level": "dangerous",
+  "text": "https://parcel.example.invalid/pay",
+  "code": {
+    "version": 2,
+    "level": "M"
+  },
+  "links": {
+    "level": "dangerous",
+    "links": [
+      {
+        "link": "https://parcel.example.invalid/pay",
+        "host": "parcel.example.invalid",
+        "shown_host": "parcel.example.invalid",
+        "level": "dangerous",
+        "reasons": [
+          {
+            "level": "dangerous",
+            "text": "asks for a payment on a look-alike site"
+          }
+        ],
+        "indicators": []
+      }
+    ],
+    "phrases": [],
+    "link_count": 1
+  },
+  "notes": [],
+  "tool": "zero-breach-toolkit qr code check"
+}
