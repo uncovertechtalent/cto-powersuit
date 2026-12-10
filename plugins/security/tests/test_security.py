@@ -3530,29 +3530,41 @@ def pentest_operator_and_approver():
         runs = Path(tmp) / "runs"
         code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp))
         r = pt_records(runs)[0]
-        if r.get("operator") != {"name": "Tess Tester", "email": "tess@example.com"}:
+        if r.get("operator") != {"name": "Tess Tester", "email": "tess@example.com", "source": "scope"}:
             bad.append(f"the operator was not copied from the scope: {r.get('operator')}")
-        if r.get("approver") != {"name": "Avery Approver", "email": "avery@example.com"}:
+        if r.get("approver") != {"name": "Avery Approver", "email": "avery@example.com", "source": "scope"}:
             bad.append(f"the approver was not copied from the scope: {r.get('approver')}")
         if "commit" not in r["scope"]:
             bad.append("the record carries no scope commit field")
         if pentest_check.record_problems(r):
             bad.append(f"a clean run with a distinct operator and approver has gate problems: {pentest_check.record_problems(r)}")
-    with tempfile.TemporaryDirectory() as tmp:  # --operator overrides, and no operator is noted
+    with tempfile.TemporaryDirectory() as tmp:  # --operator overrides, recorded source flag, and no operator is noted
         scope = pt_write_scope(tmp, pt_scope())
         runs = Path(tmp) / "runs"
         pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--operator", "Flag Person <flag@example.com>",
                 "--runs", runs, env=pt_tools(tmp))
-        if pt_records(runs)[0].get("operator") != {"name": "Flag Person", "email": "flag@example.com"}:
-            bad.append("--operator did not set the operator")
+        if pt_records(runs)[0].get("operator") != {"name": "Flag Person", "email": "flag@example.com", "source": "flag"}:
+            bad.append("--operator did not set the operator with source flag")
     with tempfile.TemporaryDirectory() as tmp:
         scope = pt_write_scope(tmp, pt_scope())
         runs = Path(tmp) / "runs"
         code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp))
         if "no operator is named" not in out:
             bad.append("a run with no operator is not noted")
-        if pt_records(runs)[0].get("operator") != {"name": "", "email": ""}:
+        if pt_records(runs)[0].get("operator") != {"name": "", "email": "", "source": "none"}:
             bad.append("an unnamed operator is not recorded as an empty object")
+    with tempfile.TemporaryDirectory() as tmp:  # a bad --approver is refused before any backend runs, no record written
+        scope = pt_write_scope(tmp, pt_scope(operator="Tess Tester <tess@example.com>"))
+        runs = Path(tmp) / "runs"
+        env = pt_tools(tmp)
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--approver", "Tess Tester <tess@example.com>",
+                            "--runs", runs, env=env)
+        if code != 2 or "different person" not in out:
+            bad.append(f"a flag approver equal to the operator must be refused: exit {code}: {out.strip()[:200]}")
+        if pt_log(tmp):
+            bad.append("a backend tool ran despite the refused approver")
+        if runs.exists():
+            bad.append("a refused run wrote a record")
     return bad
 
 
@@ -3599,7 +3611,7 @@ def pentest_scope_commit_reads_git():
         f = Path(tmp) / "scope.json"
         f.write_text("{}\n")
         subprocess.run(["git", "-C", tmp, "add", "scope.json"], check=True, capture_output=True)
-        subprocess.run(["git", "-C", tmp, "commit", "-q", "-m", "s"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", tmp, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "s"], check=True, capture_output=True)
         head = subprocess.run(["git", "-C", tmp, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         c = pentest.scope_commit(str(f))
         if c["commit"] != head or not c["tracked"] or c["modified"]:
