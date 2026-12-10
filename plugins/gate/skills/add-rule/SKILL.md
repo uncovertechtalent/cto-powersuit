@@ -6,7 +6,7 @@ description: >
   or wants to enable a check that another module ships. Every rule starts in the
   warn tier, gets a pass fixture and a fail fixture, and moves to the block tier
   only after a recorded false-positive test. Also moves the gate's test job from
-  warn to block. Activates on "/add-rule", "add a gate rule", "gate this", "make
+  warn to block, and records the second person who approves lowering a tier. Activates on "/add-rule", "add a gate rule", "gate this", "make
   the gate check", "install the docs check", "block the deploy on failing tests".
 user-invocable: true
 ---
@@ -101,9 +101,32 @@ The test job (`tests` in `gate/gate.json`, run by `.github/actions/gate/run_test
    Exit 0: the tests pass on this commit. Exit 1: they fail now, so the next push to main does not deploy; fix main first. Exit 2: the record is missing or has `legitimate` above zero.
 7. **Report** the tier, the record, the exit code, and what the tier now does: a failing test run, or an empty command, stops the deploy. Commit when the user says so.
 
+## Path D: lower a rule's tier
+
+Moving a rule from `block` to `warn` or `off`, removing a rule that was on `block`, or moving the test job off `block` lets a deploy through that the rule would stop. It needs a second person.
+
+1. **Ask why**, and for the date the rule goes back up, if there is one.
+2. **Ask for the approver.** A second person, not the one asking for the change, who approves it. Never fill this field yourself, and never with the name of the person who asked.
+3. **Record it** in `gate/gate.json` under `tier_changes`, in the same commit as the tier change:
+
+   ```json
+   "tier_changes": [
+     {"rule": "<rule id, or tests>", "from": "block", "to": "warn", "date": "YYYY-MM-DD", "by": "<who lowered it>", "approved_by": "<the second person>", "reason": "<why, and when it goes back>"}
+   ]
+   ```
+
+   `to` is `warn`, `off`, or `removed` for a rule taken out of the config. Keep the old entries: the list is the history.
+4. **Ask the approver to approve the pull request** that carries the change. The entry names the approver; the pull request approval is what shows the approver saw it. With `gate/gate.json` in `CODEOWNERS` and code owner review required, the repository enforces that step.
+5. **Check it.**
+
+   ```bash
+   python3 .github/actions/gate/run.py --only gate.tier-changes --dry-run --exit-code
+   ```
+
 ## Rules
 
 - Never overwrite an existing rule file or fixture. Never push.
+- Never lower a tier without a `tier_changes` entry that names a second person as the approver.
 - A new rule never starts on `block`.
 - The test job moves to `block` only with a recorded false-positive test that has `legitimate` at zero. Never record a test that was not run, and never edit the record to make the check pass.
 - A rule reads only files under `ctx.root`. No network, no clock-dependent hits except dates the files themselves carry.

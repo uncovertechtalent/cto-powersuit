@@ -288,19 +288,20 @@ def unknown_phase_is_a_config_error(tmp):
 
 @case
 def starter_install_passes_and_blocks_an_unpinned_action(tmp):
-    # the copy steps of /gate:gate-init: templates, the two checks, the actions-pinned fixtures
+    # the copy steps of /gate:gate-init: templates, the three checks, their fixtures
     root = Path(tmp)
     shutil.copytree(GATE / "templates", root, dirs_exist_ok=True)
-    for name in ("rule_fixtures.py", "actions_pinned.py"):
+    for name in ("rule_fixtures.py", "actions_pinned.py", "tier_changes.py"):
         shutil.copy(GATE / "checks" / name, root / ".github/actions/gate/rules")
-    shutil.copytree(GATE / "checks/fixtures/gate.actions-pinned", root / "gate/fixtures/gate.actions-pinned")
+    for rid in ("gate.actions-pinned", "gate.tier-changes"):
+        shutil.copytree(GATE / "checks/fixtures" / rid, root / "gate/fixtures" / rid)
 
     def run():
         return subprocess.run([sys.executable, str(root / ".github/actions/gate/run.py"), "--root", str(root), "--config", "gate/gate.json",
                                "--sha", "c1", "--dry-run", "--exit-code"], capture_output=True, text=True)
     p = run()
     assert p.returncode == 0, p.stdout + p.stderr
-    assert "gate.actions-pinned:pass" in p.stdout and "gate.rule-fixtures:pass" in p.stdout, p.stdout
+    assert all(f"{rid}:pass" in p.stdout for rid in ("gate.actions-pinned", "gate.rule-fixtures", "gate.tier-changes")), p.stdout
     (root / ".github/workflows/deploy.yml").write_text("jobs:\n  deploy:\n    steps:\n      - uses: actions/deploy-pages@v4\n")
     p = run()
     assert p.returncode == 1 and "gate.actions-pinned:fail" in p.stdout, p.stdout
@@ -322,6 +323,33 @@ def actions_pinned_reports_each_kind_once(tmp):
     hits = json.loads(runs[-1].read_text())["checks"]["gate.actions-pinned"]["hits"]
     got = {Path(h["file"]).name: h["rule"] for h in hits}
     assert len(hits) == len(want) and got == want, hits
+
+
+@case
+def latest_keeps_the_tiers(tmp):
+    r = Repo(tmp, {"f.py": FLAG}, {"rules": {"t.flag": {"tier": "block"}, "t.gone": {"tier": "off"}},
+                                   "tests": {"tier": "warn", "command": ""}})
+    r.run()
+    assert r.latest()["tiers"] == {"t.flag": "block", "t.gone": "off", "tests": "warn"}, r.latest().get("tiers")
+
+
+@case
+def tier_changes_sees_a_lowering_since_the_last_run(tmp):
+    r = Repo(tmp, {"f.py": FLAG}, {"rules": {"t.flag": {"tier": "block"}, "gate.tier-changes": {"tier": "block"}}})
+    shutil.copy(GATE / "checks/tier_changes.py", r.root / "rules")
+    assert r.run("--exit-code").returncode == 0
+    cfg = json.loads((r.out / "gate.json").read_text())
+    cfg["rules"]["t.flag"]["tier"] = "warn"
+    (r.out / "gate.json").write_text(json.dumps(cfg))
+    p = r.run("--exit-code", sha="c2")
+    hits = r.record()["checks"]["gate.tier-changes"]["hits"]
+    assert p.returncode == 1 and [h["snippet"] for h in hits] == [
+        "t.flag: lowered to warn with no tier_changes entry approved by a second person"], hits
+    cfg["tier_changes"] = [{"rule": "t.flag", "from": "block", "to": "warn", "date": "2026-12-10", "by": "Dana",
+                            "approved_by": "Lee", "reason": "flaky on generated files"}]
+    (r.out / "gate.json").write_text(json.dumps(cfg))
+    (r.out / "latest.json").write_text(json.dumps(dict(r.latest(), tiers={"t.flag": "block", "gate.tier-changes": "block"})))
+    assert r.run("--exit-code", sha="c3").returncode == 0, r.record()["checks"]["gate.tier-changes"]
 
 
 def main():
