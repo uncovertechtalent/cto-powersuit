@@ -3430,6 +3430,80 @@ def pentest_stop_gate_rule():
     return bad
 
 
+class _Boom(BaseException):
+    pass
+
+
+@test
+def pentest_artex_interrupt_before_a_task_id_and_a_poll_bug():
+    """A Ctrl-C before the server returns a task id writes an aborted record with no server task and no control call
+    (so the gate does not reject the adapter's own abort); a non-interrupt bug in the poll is recorded reason 'server'."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    # Ctrl-C during the create call, before any task id exists
+    fake = FakeArtex()
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01)
+        if b.preflight(ARTEX_PLAN):
+            return ["pre-flight refused"]
+        real = b.call
+
+        def no_task(method, path, body=None, raw=False):
+            if method == "POST" and path == "/api/tasks":
+                raise KeyboardInterrupt
+            return real(method, path, body, raw)
+
+        b.call = no_task
+        res = b.run(ARTEX_PLAN)
+        if res["state"] != "aborted":
+            bad.append(f"an interrupt during create must end aborted: {res['state']}")
+        if "server" in res or "stop" in res:
+            bad.append(f"no task id existed, so server and stop must be absent: {res.get('server')} {res.get('stop')}")
+        if any(p.startswith("/api/tasks/None") for _, p, _, _ in fake.requests):
+            bad.append("the adapter posted a control call for task None")
+    finally:
+        fake.close()
+    # A non-interrupt bug in the poll: aborted, reason 'server', not 'ctrl-c'
+    fake = FakeArtex(statuses=("running", "running"))
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=lambda _: None)
+        if b.preflight(ARTEX_PLAN):
+            return bad + ["pre-flight refused"]
+        real = b.call
+
+        def boom_on_poll(method, path, body=None, raw=False):
+            if method == "GET" and path == "/api/tasks/7":
+                raise _Boom
+            return real(method, path, body, raw)
+
+        b.call = boom_on_poll
+        res = b.run(ARTEX_PLAN)
+        if res["state"] != "aborted":
+            bad.append(f"a poll bug must end aborted: {res['state']}")
+        if (res.get("stop") or {}).get("reason") != "server":
+            bad.append(f"a non-interrupt bug must record reason 'server', not 'ctrl-c': {res.get('stop')}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
+    return bad
+
+
+@test
+def pentest_strix_stop_child_stops_a_real_process():
+    """_stop_child interrupts a running child and waits for it, so a Ctrl-C leaves no Strix process behind."""
+    bad = []
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    strix_mod._stop_child(p)
+    if p.poll() is None:
+        p.kill()
+        bad.append("_stop_child left the child running")
+    return bad
+
+
 @test
 def pentest_handover_and_validation():
     bad = []
