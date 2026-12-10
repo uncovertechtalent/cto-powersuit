@@ -1,0 +1,9 @@
+limits_config:
+  allow_structured_metadata: true
+  retention_period: ${LOKI_RETENTION:-30d}
+  retention_stream:
+    - selector: '{service_name=~"claude-code.*"}'
+      priority: 1
+      period: 2160h
+compactor:
+  retention_enabled: true

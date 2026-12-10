@@ -3,8 +3,8 @@ name: stack-init
 description: >
   Set up an observability stack in the current repository: Alloy, Prometheus,
   Loki, Grafana and Alertmanager in docker compose, with config files,
-  provisioned data sources and dashboards, retention settings and an
-  .env.example, then start it and check that each component answers. Use when a
+  provisioned data sources and dashboards, retention settings, retention and
+  a locked copy for audit logs, and an .env.example, then start it and check that each component answers. Use when a
   team has no metrics, logs or alerting yet, or runs them by hand outside git.
   Never overwrites a file. Activates on "/stack-init", "set up observability",
   "add monitoring", "set up prometheus and grafana", "observability stack",
@@ -22,6 +22,7 @@ Copies a five-component observability stack into `observability/` in the reposit
 - The services to observe: for each, its name, and whether it serves `/metrics` (host and port) or sends OTLP.
 - The teams that receive alerts, as short names (`platform`, `app`). The `alert-routes` skill uses them.
 - Retention for metrics, logs and silences. Defaults: 30 days, 30 days, 120 hours.
+- The audit streams, if any (section "Audit logs"): for each, who requires it, for how long, and where its locked copy goes.
 - Where the stack runs: this machine only (default), or a host on the network.
 
 ## Steps
@@ -88,6 +89,21 @@ Copies a five-component observability stack into `observability/` in the reposit
 | Grafana | Dashboards live in git; the volume holds users and preferences only | |
 
 Disk use grows with the number of series and log lines. Check it after a week with `docker system df -v` and adjust the retention.
+
+## Audit logs
+
+An audit log answers, after the fact, who did what and who allowed it: the coding agents' tool calls (`/ai-ops:tool-audit`), logins and changes on admin consoles, deploys, access reviews. Two properties matter more for it than for other logs: it lasts as long as someone requires, and nobody can delete it before then, the people it records included.
+
+Loki is a search store, not an archive. Its compactor deletes chunks once they pass the retention, by design, and anyone with access to the Loki host or its volume can delete them earlier. So an audit stream gets two homes:
+
+1. **Loki, for search.** Keep audit streams longer than the rest with a `retention_stream` entry under `limits_config` in `observability/loki/loki.yml`, with the stream's selector and its period (`period: 2160h` for 90 days, a multiple of 24h). Keep the log deletion API off for the audit streams: in Loki 3 it is the `deletion_mode` limit. Check before use: the setting names and defaults against the Loki version in `docker-compose.yml`.
+2. **A copy nobody can delete, for the record.** A bucket or store with a write-once lock that holds each object for the required period: S3 Object Lock or an S3-compatible store with object lock, in compliance mode, or a WORM share. A governance-mode lock can be lifted by an account with the bypass permission, so it does not count. Something writes the copy on a schedule: a second exporter in Alloy for the audit streams, or a daily `logcli query --output=jsonl` export uploaded with its sha256. Check before use: the lock modes and what each lets an administrator do, against the store's documentation.
+
+The period comes from whoever requires it: a regulation, a customer contract, or an internal policy. Ask the user for it and for the source with its clause; never pick a period yourself. Write both into the inventory.
+
+The inventory, `observability/audit/audit-logs.json` (template `${CLAUDE_PLUGIN_ROOT}/templates/observability/audit/audit-logs.json`), lists each audit stream: name, Loki selector, owner, who requires it (`required_by`) and for how many days (`required_days`), how long Loki keeps it (`loki_days`), who may read it, and the copy (`store`, `lock`, `retain_days`, `writer`). The gate check `observability.audit-logs` reads it (README, Gate checks).
+
+Access: who may read an audit stream goes into `readers`. Keep audit dashboards off any public list. Nobody gets the right to delete from the copy; with a compliance lock nobody has it.
 
 ## Output
 
