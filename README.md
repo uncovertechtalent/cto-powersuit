@@ -32,7 +32,7 @@ For the second and third way: [machinebehavior.io/your-next-cto/](https://machin
 |---|---|---|
 | `ai-ops` | Operations for a team's coding agents: a shared harness with narrow permissions, agent spend metered per API request with a budget alert, an audit trail of every tool call with who allowed or denied it and an alert on a spike of denied calls, and a coordinator pattern with state in files. `vestige`, `stance` and `vault` are its optional parts. Telemetry for the audit trail is kept on in managed settings, and the monthly review names every expected account that sent no events. Gate checks that shared agent settings carry no secrets and no wildcard permissions, and that the managed settings keep the audit telemetry on. | Python 3.9+; `observability` for metering and the audit trail |
 | `aieo` | Visibility in AI search: `llms.txt`, structured data, a fixed query set probed against AI search engines, and dated predictions hashed before a page goes live. A gate check that every prediction file matches its hash. | Python 3.9+ |
-| `compliance` | A control map to ISO 27001, TISAX, NIS2 and GDPR by clause and article number, an AI Act triage, and a legal baseline for a website (Impressum, privacy page, security.txt, no third-party requests on page load). Gate checks for security.txt and third-party requests. | Python 3.9+ |
+| `compliance` | A control map to ISO 27001, TISAX, NIS2 and GDPR by clause and article number, an AI Act triage, and a legal baseline for a website (Impressum, privacy page, security.txt, no third-party requests on page load). Gate checks for security.txt, third-party requests and personal data in text files. | Python 3.9+ |
 | `decisions` | RFCs, architecture decision records (ADRs) and a review of the decision log. Templates for both records and a gate check that every ADR has a status, an owner and a date. | Python 3.9+ for the gate check |
 | `direction` | The direction area: a weekly review that reads the tracker across all areas and writes a memo (what moved per area, what is blocked, the proposed allocation of the week, the decisions needed), and records each confirmed decision as a tracker item. A gate check that every review memo names its date and period, carries the four sections, and gives every decision a status. | Python 3.9+ for the gate check; `bd` (beads) |
 | `docs` | A docs tree where every page has an owner and review dates, runbooks, and a sweep for stale pages. A static docs build and a gate check on the review fields. | Python 3.9+ |
@@ -105,8 +105,8 @@ Each release is a git tag `v<version>` on `main` with an entry in [CHANGELOG.md]
 The install commands above follow `main`. To pin a release, add its tag to the source:
 
 ```bash
-claude plugin marketplace add uncovertechtalent/cto-powersuit#v0.6.1
-npx skills add uncovertechtalent/cto-powersuit#v0.6.1
+claude plugin marketplace add uncovertechtalent/cto-powersuit#v0.7.0
+npx skills add uncovertechtalent/cto-powersuit#v0.7.0
 ```
 
 Both installers pass the ref to `git clone --branch`, so a tag or a branch name works and a commit SHA does not. `claude plugin marketplace update` stays on the pinned tag. The skills CLI writes the ref to `skills-lock.json`, and `npx skills update` keeps it.
