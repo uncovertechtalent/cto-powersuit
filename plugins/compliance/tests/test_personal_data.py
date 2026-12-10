@@ -16,7 +16,7 @@ import importlib.util
 import sys
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -29,8 +29,8 @@ spec.loader.exec_module(pd)
 KINDS = list(pd.SNIPPETS)
 
 
-def scan(text, allowed=(), skip_roles=True):
-    return pd.scan_line(text, KINDS, pd.Allowed(list(allowed)), skip_roles)
+def scan(text, allowed=(), skip_roles=True, country_code="49"):
+    return pd.scan_line(text, KINDS, pd.Allowed(list(allowed), country_code), skip_roles)
 
 
 class Ctx:
@@ -45,7 +45,7 @@ class Ctx:
         out = set()
         for g in globs:
             out.update(p for p in self.root.glob(g) if p.is_file())
-        return sorted(out)
+        return sorted(p for p in out if not any(PurePosixPath(self.rel(p)).match(x) for x in exclude))
 
     def rel(self, path):
         return path.relative_to(self.root).as_posix()
@@ -61,6 +61,7 @@ FAIL_KINDS = {
     "iban-at.md": {"iban"},
     "iban.md": {"iban"},
     "ip.md": {"ip-address"},
+    "phone-json.json": {"phone"},
     "phone-label.txt": {"phone"},
     "phone.md": {"phone"},
 }
@@ -101,6 +102,10 @@ class EdgeCases(unittest.TestCase):
         self.assertEqual(scan("During 2024 we served 12345 customers"), [])
         self.assertEqual(scan("the string 12 in line 54321 Foo"), [])
 
+    def test_german_prose_is_no_address(self):
+        self.assertEqual(scan("Der Weg 2 führte 12345 Menschen ans Ziel"), [])
+        self.assertEqual(scan("Am Ring 3 standen 10000 Besucher"), [])
+
     def test_german_addresses(self):
         self.assertEqual(scan("Musterstraße 12, 12345 Musterstadt"), ["postal-address"])
         self.assertEqual(scan("Berliner Straße 5a, 10115 Berlin"), ["postal-address"])
@@ -112,6 +117,10 @@ class EdgeCases(unittest.TestCase):
         self.assertEqual(scan("SK31 1200 0000 1987 4263 7541"), ["iban"])
         self.assertEqual(scan("SI56 2633 0001 2039 086"), ["iban"])
 
+    def test_iban_after_token(self):
+        self.assertEqual(scan("Ref AB12 DE89 3704 0044 0532 0130 00"), ["iban"])
+        self.assertEqual(scan("DE89 3704 0044 0532 0130 00 and AT61 1904 3002 3457 3201"), ["iban", "iban"])
+
     def test_iban_bad_checksum(self):
         self.assertEqual(scan("DE00 1234 5678 9012 3456 78"), [])
 
@@ -119,6 +128,16 @@ class EdgeCases(unittest.TestCase):
         self.assertEqual(scan("Tel: 030 98765432", ["+49 30 98765432"]), [])
         self.assertEqual(scan("Call +49 30 98765432", ["030 98765432"]), [])
         self.assertEqual(scan("Call 0049 30 98765432", ["+49 30 98765432"]), [])
+
+    def test_allowed_national_is_not_any_country(self):
+        self.assertEqual(scan("Call +1 309 876 5432", ["030 98765432"]), ["phone"])
+        self.assertEqual(scan("Call +44 30 98765432", ["030 98765432"]), ["phone"])
+        self.assertEqual(scan("Call +44 20 7946 0123", ["020 7946 0123"], country_code="44"), [])
+
+    def test_phone_label_in_json_and_yaml(self):
+        self.assertEqual(scan('{"phone": "030 23125 123"}'), ["phone"])
+        self.assertEqual(scan('telefon: "030 23125 123"'), ["phone"])
+        self.assertEqual(scan("Tel.: 030 23125 123"), ["phone"])
 
     def test_allowed_phone_is_no_suffix_match(self):
         self.assertEqual(scan("Call +49 30 98765433", ["+49 30 98765432"]), ["phone"])
@@ -144,6 +163,13 @@ class EdgeCases(unittest.TestCase):
     def test_role_addresses(self):
         self.assertEqual(scan("privacy@acme-widgets.de"), [])
         self.assertEqual(scan("privacy@acme-widgets.de", skip_roles=False), ["email"])
+
+    def test_exclude_option(self):
+        r = pd.check(Ctx(FIXTURES / "fail", {"exclude": ["email.md", "phone*"]}))
+        files = {h["file"] for h in r["hits"]}
+        self.assertNotIn("email.md", files)
+        self.assertFalse(any(f.startswith("phone") for f in files))
+        self.assertIn("iban.md", files)
 
     def test_unknown_kind_is_a_hit(self):
         r = pd.check(Ctx(FIXTURES / "pass", {"kinds": ["email", "names"]}))
