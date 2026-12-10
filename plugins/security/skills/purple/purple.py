@@ -24,7 +24,9 @@ Commands:
          [--auth-file FILE] [--allow-plain-http] [--grace MIN] [--out DIR] [--now TIME]
                                         review one complete run and write <out>/<run id>.blue.json;
                                         exit 0 no gap, 1 gaps
-  gaps [DIR] [--scope NAME] [--json]    the open gaps per scope, for the next red run's brief
+  gaps [DIR] [--scope NAME] [--device-checks DIR] [--json]
+                                        the open gaps per scope, for the next red run's brief, and the open gaps of
+                                        the device checks (/security:device-check) beside them
   gate [ROOT]                           the security.purple-loop check; exit 1 on any hit
 
 Exit codes: 0 done; 1 gaps found, or the gate found a problem; 2 refused (an invalid detections file or run record,
@@ -52,6 +54,7 @@ def _load(path, name):
 
 PENTEST_CHECK = _load(MODULE / "checks/pentest_runs.py", "purple_pentest_runs_check")
 LOOP = _load(MODULE / "checks/purple_loop.py", "purple_loop_check")
+DEVICE = _load(MODULE / "checks/device_checks.py", "purple_device_checks")
 parse_time, in_scope, host_of, parse_target = PENTEST_CHECK.parse_time, PENTEST_CHECK.in_scope, PENTEST_CHECK.host_of, PENTEST_CHECK.parse_target
 
 EXPECT_SCHEMA, BLUE_SCHEMA, RUN_SCHEMA = "purple-detections/1", LOOP.SCHEMA, "pentest-run/1"
@@ -625,14 +628,25 @@ def cmd_gaps(a):
             r = info.get(gid, {})
             rows.append({"scope": s, "id": gid, "kind": kind, "since_run": since, "dropped": dropped,
                          "title": r.get("title", ""), "attack": r.get("attack", []), "d3fend": r.get("d3fend", [])})
+    device = []
+    folder = Path(a.device_checks)
+    if folder.is_dir():  # the blue side on the devices: what a device check found and has not yet seen cleared
+        recs = [rec for _, _, rec in DEVICE.read_records(sorted(folder.glob("*.json")))]
+        for (s, subject, check), gaps in DEVICE.gaps_by_subject(recs).items():
+            if a.scope and s != a.scope:
+                continue
+            for gid, (kind, since) in sorted(gaps.items()):
+                device.append({"scope": s, "subject": subject, "check": check, "id": gid, "kind": kind, "since_run": since})
     if a.json:
-        print(json.dumps(rows, indent=1))
+        print(json.dumps(rows + [dict(r, source="device-check") for r in device], indent=1))
     else:
         for r in rows:
             print(f"{r['scope']}: {r['id']} ({r['kind']}) since {r['since_run']}: {r['title']}"
                   + (f" [ATT&CK {', '.join(r['attack'])}]" if r["attack"] else "") + (f" [D3FEND {', '.join(r['d3fend'])}]" if r["d3fend"] else "")
                   + (" [dropped from the detections file, not passed]" if r["dropped"] else ""))
-        print(f"{len(rows)} open gaps")
+        for r in device:
+            print(f"{r['scope']}/{r['subject']}: {r['id']} ({r['kind']}, device check) since {r['since_run']}")
+        print(f"{len(rows)} open gaps" + (f", {len(device)} open device-check gaps" if device else ""))
     return 0
 
 
@@ -684,6 +698,8 @@ def main(argv=None):
     g = sub.add_parser("gaps")
     g.add_argument("dir", nargs="?", default="security/pentest/blue")
     g.add_argument("--scope")
+    g.add_argument("--device-checks", default="security/device-check/runs",
+                   help="the device-check records, whose open gaps are listed beside the detection gaps")
     g.add_argument("--json", action="store_true")
     t = sub.add_parser("gate")
     t.add_argument("root", nargs="?", default=".")
