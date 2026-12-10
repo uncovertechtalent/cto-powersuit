@@ -3032,6 +3032,8 @@ class FakeArtex:
                     zf.writestr(f"evidence/{fid}/{b}/response.txt", "HTTP/1.1 200 OK\n")
             for fid in spec.get("loose", []):  # a file directly under the finding folder, with no binding folder
                 zf.writestr(f"evidence/{fid}/summary.md", "a note, not a bound exchange\n")
+            if spec.get("secret"):  # a captured response that leaked a secret the host left in it (built at run time)
+                zf.writestr("evidence/31/b1/leak.txt", f"Authorization: Bearer {spec['secret']}\n")
             if spec.get("manifest", True):
                 zf.writestr("manifest.json", json.dumps({"findings": list(bindings)}))
         return buf.getvalue()
@@ -3234,6 +3236,118 @@ def pentest_evidence_gate_and_handover():
             bad.append(f"a validated backend must hand the web finding over, not refuse it: {out[:400]}")
         if not any(" f1 " in d["title"] for d in data["drafts"]):
             bad.append(f"the web finding must be drafted when the backend is validated: {out[:400]}")
+    return bad
+
+
+@test
+def pentest_scope_retention_days():
+    """check-scope validates retention_days: a positive whole number, or absent for no limit."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for value, ok in ((30, True), (1, True), (0, False), (-5, False), ("x", False), (1.5, False), (True, False)):
+            code, out = pt_main("check-scope", pt_write_scope(tmp, pt_scope(retention_days=value)))
+            if (code == 0) != ok:
+                bad.append(f"retention_days {value!r}: exit {code}, want {'valid' if ok else 'invalid'}: {out.strip()[-120:]}")
+        code, _ = pt_main("check-scope", pt_write_scope(tmp, pt_scope()))  # absent is fine
+        if code != 0:
+            bad.append("retention_days absent must be valid")
+    return bad
+
+
+@test
+def pentest_secret_scrub_of_evidence():
+    """A secret a target leaks into a captured response is scrubbed from the stored evidence zip, with a note; the
+    scrub uses the secrets hook's patterns."""
+    bad = []
+    sk = "sk-ant-" + "A" * 30  # a made-up key, built at run time so this file carries no secret pattern itself
+    fake = FakeArtex(findings=[ARTEX_FINDING], evidence={"bindings": {"31": ["b1"]}, "secret": sk})
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            recs = pt_records(runs)
+            if code != 0 or len(recs) != 1:
+                return [f"exit {code}: {out[-300:]}"]
+            r = recs[0]
+            zip_path = Path(runs) / f"{r['run_id']}.evidence.zip"
+            import zipfile as _zf
+            with _zf.ZipFile(zip_path) as zf:
+                body = zf.read("evidence/31/b1/leak.txt").decode("utf-8")
+            if sk in body:
+                bad.append("the secret was not scrubbed from the stored evidence zip")
+            if "sk-ant-****" not in body:
+                bad.append(f"the secret was not replaced by its mask: {body!r}")
+            if not any(n.startswith("secret-scrub:") and "evidence.zip" in n for n in r["notes"]):
+                bad.append(f"no secret-scrub note for the evidence zip: {r['notes']}")
+            if sk in out or sk in zip_path.read_bytes().decode("utf-8", "replace"):
+                bad.append("the secret reached the output or the stored bytes")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_purge_and_retention_gate():
+    """purge removes the captured data of a run past its retention, marks it purged, writes a deletion record, and is
+    idempotent; the gate warns on a run past retention not purged and checks the purge marker and deletion record."""
+    bad = []
+    rec = {"schema": "pentest-run/1", "run_id": "retain-tools-20261201T090000Z-aa01",
+           "backend": {"name": "tools", "version": "nmap+nuclei", "experimental": False, "trusted": False},
+           "model": {"route": "none", "name": ""},
+           "scope": {"name": "retain", "sha256_start": "a" * 64, "sha256_end": "a" * 64, "targets": ["app.example.internal"],
+                     "exclusions": [], "retention_days": 1,
+                     "window": {"start": "2026-12-01T08:00:00+01:00", "end": "2026-12-01T18:00:00+01:00"}},
+           "started": "2026-12-01T09:00:00Z", "finished": "2026-12-01T10:00:00Z", "budget": {"seconds": 60},
+           "state": "complete", "assets": [], "findings": [],
+           "artifacts": [{"file": "retain-tools-20261201T090000Z-aa01.report.md", "sha256": "b" * 64},
+                         {"file": "retain-tools-20261201T090000Z-aa01.evidence.zip", "sha256": "c" * 64}]}
+    with tempfile.TemporaryDirectory() as tmp:
+        runs = Path(tmp)
+        (runs / f"{rec['run_id']}.json").write_text(json.dumps(rec))
+        for a in rec["artifacts"]:
+            (runs / a["file"]).write_text("captured data")
+        # the gate warns about a run past its retention that is not purged
+        code, out = pt_main("gate", str(runs))
+        if code != 0 or "past its 1-day retention" not in out:
+            bad.append(f"gate should warn on a run past retention (exit 0): exit {code}: {out}")
+        # dry run removes nothing
+        code, out = pt_main("purge", str(runs), "--now", "2026-12-10")
+        if code != 0 or "would purge" not in out or not all((runs / a["file"]).is_file() for a in rec["artifacts"]):
+            bad.append(f"dry-run purge must remove nothing: exit {code}: {out}")
+        # apply removes the artifacts, marks the record purged, writes a deletion record
+        code, out = pt_main("purge", str(runs), "--apply", "--now", "2026-12-10")
+        after = json.loads((runs / f"{rec['run_id']}.json").read_text())
+        delrecs = [p for p in runs.glob("purge-*.json")]
+        if code != 0 or any((runs / a["file"]).is_file() for a in rec["artifacts"]):
+            bad.append(f"apply purge must delete the artifact files: exit {code}: {out}")
+        if not (isinstance(after.get("purged"), dict) and after["purged"].get("record") and len(after["purged"]["files"]) == 2):
+            bad.append(f"the record must be marked purged: {after.get('purged')}")
+        if len(delrecs) != 1:
+            bad.append(f"one deletion record expected: {[p.name for p in delrecs]}")
+        else:
+            d = json.loads(delrecs[0].read_text())
+            if d.get("schema") != "pentest-purge/1" or d["removed"][0]["run_id"] != rec["run_id"] or "captured data" in delrecs[0].read_text():
+                bad.append(f"deletion record wrong or holds data: {d}")
+        # the purged record no longer warns, and the deletion record passes the gate
+        code, out = pt_main("gate", str(runs))
+        if code != 0 or "past its" in out:
+            bad.append(f"a purged run must not warn, and the deletion record must pass: exit {code}: {out}")
+        # a rerun does nothing (idempotent)
+        code, out = pt_main("purge", str(runs), "--apply", "--now", "2026-12-10")
+        if code != 0 or "nothing past retention" not in out or len(list(runs.glob("purge-*.json"))) != 1:
+            bad.append(f"a second purge must do nothing: exit {code}: {out}")
+
+    # gate unit checks on the purge marker and deletion record
+    bad_marker = dict(rec, purged={"files": "x"})
+    if not any(f == "purged" for f, _ in pentest_check.record_problems(bad_marker)):
+        bad.append("a malformed purged marker must be a problem")
+    good_marker = dict(rec, purged={"at": "2026-12-03T02:00:00Z", "record": "purge-x.json", "files": []})
+    if any(f == "purged" for f, _ in pentest_check.record_problems(good_marker)):
+        bad.append("a well-formed purged marker must pass")
+    if pentest_check.purge_record_problems({"schema": "pentest-purge/1", "purged_at": "2026-12-03T02:00:00Z",
+                                            "removed": [{"run_id": "r", "files": []}]}):
+        bad.append("a well-formed deletion record must pass")
+    if not pentest_check.purge_record_problems({"schema": "pentest-purge/1", "purged_at": "x", "removed": "y"}):
+        bad.append("a malformed deletion record must fail")
     return bad
 
 
