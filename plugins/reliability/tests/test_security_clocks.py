@@ -119,6 +119,11 @@ def undecided_and_unknown():
 def reason_required():
     assert snippets(one(replace_row("DORA Art 19", "| DORA Art 19 | no | | | |"))) == ["DORA Art 19: no reason recorded"]
     assert snippets(one(replace_row("DORA Art 19", "| DORA Art 19 | No | <why> | | |"))) == ["DORA Art 19: no reason recorded"]
+    # a yes row without a reason gets the reason hit next to its own clock checks
+    assert snippets(one(replace_row("NIS2 Art 23", "| NIS2 Art 23 | yes | | 2026-11-03T09:35Z | 2026-11-03T15:10Z |"))) == [
+        "NIS2 Art 23: no reason recorded"]
+    assert snippets(one(replace_row("NIS2 Art 23", "| NIS2 Art 23 | yes | | | |"))) == [
+        "NIS2 Art 23: no reason recorded", "NIS2 Art 23: no time the team became aware"]
 
 
 @test
