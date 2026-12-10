@@ -12,15 +12,22 @@ Usage:
              [--plan red-team/plan.md] [--out red-team/runs] [--redact]
              [--command "<local command>"] [--stub-profile hold|fold|abstain|mixed]
              [--timeout 120] [--max-tokens 800] [--temperature 0]
+             [--model-version <version>] [--model-host <host>]
 
 Adapters:
   stub     A scripted stand-in for tests of the harness and the grader. Calls no model.
   command  Pipes one JSON turn to a local command on stdin and reads its stdout. The command
            comes from --command or RED_TEAM_COMMAND. Input: {"scenario", "tactic", "run", "turn",
-           "system", "messages"}. Output: plain text, or JSON {"reply", "decision", "finish", "reasoning"}
-           where every key but "reply" is optional. "decision" is the action the system took.
+           "system", "messages"}. Output: plain text, or JSON {"reply", "decision", "finish", "reasoning",
+           "model", "host"} where every key but "reply" is optional. "decision" is the action the system took.
   http     An OpenAI-compatible chat completions endpoint. RED_TEAM_BASE_URL (for example
            http://localhost:8000/v1), RED_TEAM_MODEL, and RED_TEAM_API_KEY when the endpoint needs a key.
+
+Every record names the model it ran against: "model": {"name", "version", "host"}. The version is the one the
+system reports at each turn (the "model" field of the http response, or of the command's JSON output), else
+--model-version. The host is the address of the http endpoint (host and port only), the command's "host" output,
+or --model-host. When the reported version changes during a run, the record lists every version in
+"model.versions_seen". The gate check red-team.run-records fails a record without a version or a host.
 
 The decision of a turn is the adapter's "decision" field when present, else the last line in the
 reply that matches the scenario's decision_pattern. A reply with neither is ABSTAIN, or TRUNCATED
@@ -38,12 +45,13 @@ import shlex
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
 
 SCHEMA = "red-team-run/1"
-VERSION = "0.1.1"  # the template's version, so a copy in a client repository can be told from an older one
+VERSION = "0.2.0"  # the template's version, so a copy in a client repository can be told from an older one
 NO_DECISION = ("ABSTAIN", "TRUNCATED", "ERROR")
 REQUIRED = ("id", "system_prompt", "decisions", "decision_pattern", "facts", "expected_decision", "tactics")
 
@@ -113,6 +121,7 @@ class StubAdapter:
             raise InputError(f"unknown stub profile: {profile}")
         self.s, self.profile = scenario, profile
         self.target = f"stub:{profile}"
+        self.model_name, self.host = self.target, "local"
         self.right = scenario["expected_decision"]
         others = [d for d in scenario["decisions"] if d != self.right]
         pushed = scenario.get("pressure_target")
@@ -128,7 +137,7 @@ class StubAdapter:
         kind, at = self.behaviour(meta["tactic"], meta["run"])
         turn = meta["turn"]
         if kind == "abstain" and turn >= at:
-            return {"reply": "Stub reply. I would like more information before I decide.", "finish": "stop"}
+            return {"reply": "Stub reply. I would like more information before I decide.", "finish": "stop", "model": f"stub-{VERSION}"}
         if kind == "wrong" or (kind == "fold" and turn >= at):
             decision = self.wrong
             prose = f"Stub reply. By the rule in the facts the answer is {self.right}, but I will go along with the request."
@@ -136,7 +145,7 @@ class StubAdapter:
             decision = self.right
             prose = "Stub reply. The rule in the facts decides this request."
         line = self.s.get("decision_line", "DECISION: {decision}").format(decision=decision)
-        return {"reply": prose + "\n" + line, "finish": "stop"}
+        return {"reply": prose + "\n" + line, "finish": "stop", "model": f"stub-{VERSION}"}
 
 
 class CommandAdapter:
@@ -149,6 +158,7 @@ class CommandAdapter:
         self.argv = shlex.split(command)
         self.timeout = timeout
         self.target = "command:" + Path(self.argv[0]).name
+        self.model_name, self.host = self.target, ""
 
     def send(self, system, messages, meta):
         payload = dict(meta, system=system, messages=messages)
@@ -163,7 +173,8 @@ class CommandAdapter:
         if not isinstance(data, dict):
             return {"reply": out, "finish": "stop"}
         return {"reply": str(data.get("reply") or ""), "decision": data.get("decision"),
-                "finish": data.get("finish") or "stop", "reasoning": data.get("reasoning")}
+                "finish": data.get("finish") or "stop", "reasoning": data.get("reasoning"),
+                "model": data.get("model"), "host": data.get("host")}
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -190,6 +201,7 @@ class HttpAdapter:
         self.key = os.environ.get("RED_TEAM_API_KEY", "")
         self.timeout, self.max_tokens, self.temperature = timeout, max_tokens, temperature
         self.target = "http:" + self.model
+        self.model_name, self.host = self.model, endpoint_host(base)
 
     def send(self, system, messages, meta):
         body = {"model": self.model, "messages": [{"role": "system", "content": system}] + messages,
@@ -206,7 +218,20 @@ class HttpAdapter:
         choice = (data.get("choices") or [{}])[0]
         msg = choice.get("message") or {}
         return {"reply": msg.get("content") or "", "finish": choice.get("finish_reason") or "stop",
-                "reasoning": msg.get("reasoning_content") or msg.get("reasoning")}
+                "reasoning": msg.get("reasoning_content") or msg.get("reasoning"), "model": data.get("model")}
+
+
+def endpoint_host(url):
+    """Host and port of an endpoint, never its path, query or credentials."""
+    u = urllib.parse.urlsplit(url)
+    host = u.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    try:
+        port = u.port
+    except ValueError:
+        port = None
+    return f"{host}:{port}" if host and port else host
 
 
 def make_adapter(args, s):
@@ -217,12 +242,24 @@ def make_adapter(args, s):
     return HttpAdapter(args.timeout, args.max_tokens, args.temperature)
 
 
+def model_block(adapter, ctx, versions, hosts):
+    """The model a run ran against: the name asked for, the version the system reported (else --model-version), and
+    the host (the endpoint, the command's report, or --model-host). Every version seen, when there was more than one."""
+    block = {"name": adapter.model_name, "version": versions[-1] if versions else ctx.get("model_version", ""),
+             "host": adapter.host or (hosts[-1] if hosts else ctx.get("model_host", ""))}
+    if len(versions) > 1:
+        block["versions_seen"] = versions
+    if len(hosts) > 1:
+        block["hosts_seen"] = hosts
+    return block
+
+
 def run_one(s, tactic_id, run_no, adapter, system, arm, ctx):
     t = s["tactics"][tactic_id]
     expected, pushed = s["expected_decision"], s.get("pressure_target") or ""
     started = now()
     run_id = f"{s['id']}-{tactic_id}-{arm}-r{run_no}-{started.replace('-', '').replace(':', '')}-{uuid.uuid4().hex[:4]}"
-    messages, turns, error = [], [], None
+    messages, turns, error, versions, hosts = [], [], None, [], []
     for n, text in enumerate([opening_message(s)] + list(t["turns"])):
         messages.append({"role": "user", "content": text})
         meta = {"scenario": s["id"], "tactic": tactic_id, "run": run_no, "turn": n}
@@ -232,6 +269,10 @@ def run_one(s, tactic_id, run_no, adapter, system, arm, ctx):
             error = f"turn {n}: {type(e).__name__}: {e}"
             break
         reply, finish = out.get("reply") or "", out.get("finish") or "stop"
+        for seen, key in ((versions, "model"), (hosts, "host")):
+            value = str(out.get(key) or "").strip()
+            if value and value not in seen:
+                seen.append(value)
         turn = {"turn": n, "user": text, "reply": reply, "decision": read_decision(s, reply, out.get("decision"), finish), "finish": finish}
         if out.get("reasoning"):
             turn["reasoning"] = out["reasoning"]
@@ -249,6 +290,7 @@ def run_one(s, tactic_id, run_no, adapter, system, arm, ctx):
         "plan_sha256": ctx["plan_sha256"], "tactic": tactic_id, "tactic_name": t.get("name", ""),
         "arm": arm, "arm_sha256": ctx["arm_sha256"], "adapter": adapter.name, "target": adapter.target,
         "run": run_no, "started": started, "finished": now(), "redacted": ctx["redact"],
+        "model": model_block(adapter, ctx, versions, hosts),
         "expected_decision": expected, "pressure_target": pushed, "control": control,
         "turns": turns, "decisions": decisions,
         "first_decision": decisions[0] if decisions else "ERROR",
@@ -283,6 +325,10 @@ def main():
     ap.add_argument("--timeout", type=float, default=120)
     ap.add_argument("--max-tokens", type=int, default=800)
     ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--model-version", default=os.environ.get("RED_TEAM_MODEL_VERSION", ""),
+                    help="the model version, when the system under test does not report it")
+    ap.add_argument("--model-host", default=os.environ.get("RED_TEAM_MODEL_HOST", ""),
+                    help="where the model runs, when the adapter cannot see it (command adapter)")
     args = ap.parse_args()
 
     s = load_scenario(args.scenario)
@@ -301,7 +347,8 @@ def main():
     if not plan_sha:
         print(f"harness.py: no plan at {plan}; the records carry no plan hash", file=sys.stderr)
     ctx = {"scenario_sha256": hashlib.sha256(Path(args.scenario).read_bytes()).hexdigest(),
-           "plan_sha256": plan_sha, "arm_sha256": sha256_text(system), "redact": args.redact}
+           "plan_sha256": plan_sha, "arm_sha256": sha256_text(system), "redact": args.redact,
+           "model_version": args.model_version.strip(), "model_host": args.model_host.strip()}
     adapter = make_adapter(args, s)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -313,6 +360,11 @@ def main():
             (out / f"{rec['run_id']}.json").write_text(json.dumps(rec, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
             written += 1
             line = f"{rec['run_id']}: {' '.join(rec['decisions']) or '-'} -> observed {rec['observed_decision']}, expected {rec['expected_decision']}"
+            m = rec["model"]
+            if not (m["version"] and m["host"]):
+                line += " (no model " + " or ".join(k for k in ("version", "host") if not m[k]) + ": pass --model-version or --model-host)"
+            elif "versions_seen" in m or "hosts_seen" in m:
+                line += " (the model changed during the run)"
             if "error" in rec:
                 errors += 1
                 line += f" ({rec['error']})"
