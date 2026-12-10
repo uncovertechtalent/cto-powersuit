@@ -36,7 +36,7 @@ Für den zweiten und dritten Weg: [machinebehavior.io/your-next-cto/](https://ma
 |---|---|---|
 | `ai-ops` | Betrieb der Coding-Agenten eines Teams: ein gemeinsames Harness mit engen Berechtigungen, Agenten-Kosten pro API-Anfrage gemessen, mit einem Budget-Alert, ein Audit-Trail jedes Tool-Aufrufs mit der Angabe, wer ihn erlaubt oder abgelehnt hat, und einem Alert bei einer Häufung abgelehnter Aufrufe, und ein Koordinator-Muster mit dem Zustand in Dateien. `vestige`, `stance` und `vault` sind seine optionalen Teile. Ein Gate-Check, der prüft, dass gemeinsame Agenten-Einstellungen keine Secrets und keine Wildcard-Berechtigungen enthalten. | Python 3.9+; `observability` für das Metering und den Audit-Trail |
 | `aieo` | Sichtbarkeit in KI-Suchen: `llms.txt`, strukturierte Daten, ein fester Satz von Anfragen an KI-Suchmaschinen und datierte Vorhersagen, die vor dem Livegang einer Seite gehasht werden. Ein Gate-Check, der prüft, dass jede Vorhersage-Datei zu ihrem Hash passt. | Python 3.9+ |
-| `compliance` | Eine Control-Map zu ISO 27001, TISAX, NIS2, DSGVO, DORA und dem AI Act nach Klausel- und Artikelnummer, mit Zeilen für agentengestützte Tests, eine Triage nach dem AI Act mit einer Zeilenvorlage für einen Pentest-Agenten und eine rechtliche Grundausstattung für eine Website (Impressum, Datenschutzseite, security.txt, keine Anfragen an Dritte beim Laden der Seite). Gate-Checks für security.txt und Anfragen an Dritte. | Python 3.9+ |
+| `compliance` | Eine Control-Map zu ISO 27001, TISAX, NIS2, DSGVO, DORA und dem AI Act nach Klausel- und Artikelnummer, mit Zeilen für agentengestützte Tests, eine Triage nach dem AI Act mit einer Zeilenvorlage für einen Pentest-Agenten und eine rechtliche Grundausstattung für eine Website (Impressum, Datenschutzseite, security.txt, keine Anfragen an Dritte beim Laden der Seite). Gate-Checks für security.txt, Anfragen an Dritte und personenbezogene Daten in Textdateien. | Python 3.9+ |
 | `decisions` | RFCs, Architecture Decision Records (ADRs) und ein Review des Entscheidungslogs. Vorlagen für beide Dokumente und ein Gate-Check, der prüft, dass jeder ADR einen Status, einen Owner und ein Datum hat. | Python 3.9+ für den Gate-Check |
 | `direction` | Der Bereich Direction: ein wöchentliches Review, das den Tracker über alle Bereiche liest und ein Memo schreibt (was sich pro Bereich bewegt hat, was blockiert ist, die vorgeschlagene Verteilung der Woche, die nötigen Entscheidungen), und jede bestätigte Entscheidung als Tracker-Eintrag festhält. Ein Gate-Check, der prüft, dass jedes Review-Memo Datum und Zeitraum nennt, die vier Abschnitte enthält und jeder Entscheidung einen Status gibt. | Python 3.9+ für den Gate-Check; `bd` (beads) |
 | `docs` | Ein Docs-Baum, in dem jede Seite einen Owner und Review-Daten hat, Runbooks und eine Suche nach veralteten Seiten. Ein statischer Docs-Build und ein Gate-Check auf die Review-Felder. | Python 3.9+ |
@@ -109,8 +109,8 @@ Jedes Release ist ein Git-Tag `v<version>` auf `main` mit einem Eintrag in [CHAN
 Die Installationsbefehle oben folgen `main`. Um ein Release festzuhalten, hänge seinen Tag an die Quelle:
 
 ```bash
-claude plugin marketplace add uncovertechtalent/cto-powersuit#v0.6.1
-npx skills add uncovertechtalent/cto-powersuit#v0.6.1
+claude plugin marketplace add uncovertechtalent/cto-powersuit#v0.7.0
+npx skills add uncovertechtalent/cto-powersuit#v0.7.0
 ```
 
 Beide Installer geben die Ref an `git clone --branch` weiter. Ein Tag oder ein Branch-Name funktioniert, ein Commit-SHA nicht. `claude plugin marketplace update` bleibt auf dem festgehaltenen Tag. Die skills-CLI schreibt die Ref in `skills-lock.json`, und `npx skills update` behält sie bei.

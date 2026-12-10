@@ -1,6 +1,6 @@
 # compliance
 
-Compliance groundwork kept in the repository. A control map links the team's own controls and evidence to ISO/IEC 27001 Annex A, TISAX (VDA ISA), NIS2, GDPR, DORA and the EU AI Act by number, with rows for teams that let an agent test their own systems. An AI register triages every AI use under the EU AI Act and prepares the questions for legal review. A legal baseline gives a public website an Impressum, a privacy page, a security.txt and pages that load nothing from third parties. Two gate checks report an expired or incomplete security.txt and third-party loads in HTML.
+Compliance groundwork kept in the repository. A control map links the team's own controls and evidence to ISO/IEC 27001 Annex A, TISAX (VDA ISA), NIS2, GDPR, DORA and the EU AI Act by number, with rows for teams that let an agent test their own systems. An AI register triages every AI use under the EU AI Act and prepares the questions for legal review. A legal baseline gives a public website an Impressum, a privacy page, a security.txt and pages that load nothing from third parties. Three gate checks report an expired or incomplete security.txt, third-party loads in HTML, and personal data in text files.
 
 The module holds no text of any standard. Standards are licensed: under the terms of the standards publishers (for example DIN Media AGB 5.4), processing their text with AI tools needs a separate licence. The templates and skills use clause, control and question numbers only, and the client fills the titles from their own licensed copy. EU legal acts are cited by article number with a link to EUR-Lex.
 
@@ -38,7 +38,7 @@ Check before use: the dates in the AI register against the consolidated text of 
 
 ## Gate checks
 
-Two rules for the deploy gate of the `gate` module.
+Three rules for the deploy gate of the `gate` module.
 
 ### compliance.security-txt
 
@@ -71,22 +71,53 @@ Field names are case-insensitive, comments are skipped and an OpenPGP cleartext 
 
 Relative and root-relative URLs pass, and so do `data:` and `blob:` URLs. `<a href>` links, `<link rel=canonical>` and other links that load nothing do not count. Content inside `<pre>` and `<code>` is skipped, and so is any path below a root with a segment that starts with `_`. An entry `*.example.com` in `allowed_hosts` allows every subdomain of `example.com`. The result is `fail` on any hit, `pass` when no page loads from a third-party host and `n/a` when no HTML file matches. Scripts that fetch from other hosts at run time are outside what the rule can see; check those in the browser's network panel.
 
+### compliance.personal-data
+
+`checks/personal_data.py`. For each text file under the option `roots` (default `["."]`) that matches `globs` (Markdown, text, HTML, JSON, CSV and YAML by default) and not `exclude`, it reports every line that holds personal data of a kind it knows. It is meant for data that leaves its first home: a site, a knowledge graph or a vault copied into an internal store, an export, a fixture set. GDPR: personal data as defined in [Art 4(1)](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_4), data minimisation in [Art 5(1)(c)](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_5).
+
+| Kind (`rule` of the hit) | Snippet | What matches |
+|---|---|---|
+| `email` | `email address` | An address outside the reserved example domains (RFC 2606, RFC 6761). Role addresses (`info@`, `privacy@`, `security@`, `noreply@` and the like) pass while `skip_role_addresses` is `true`, the default |
+| `phone` | `phone number` | International form with `+` and 7 to 15 digits, `tel:` links, and national numbers right after a label such as `Tel`, `Telefon`, `Phone`, `Mobil` or `Fax`, also as a quoted JSON or YAML key |
+| `iban` | `IBAN` | An IBAN of an EU or EEA state, Switzerland, the United Kingdom, Andorra, Gibraltar, Monaco, San Marino or the Vatican, with the length the SWIFT IBAN registry gives for its country and a valid mod-97 check digit. A word right after the IBAN does not hide it |
+| `postal-address` | `postal address` | A German street name with a house number, then, after only a separator (comma, `·`, `|`, `;`, `<br>`, whitespace, `D-`), a five-digit postcode and a place. Case-sensitive: street and place start with a capital letter. Prose such as "Der Weg 2 führte 12345 Menschen" does not match |
+| `ip-address` | `public IP address` | An IPv4 address that is globally routable. Private, shared, loopback and documentation ranges pass, and so does a dotted quad after `v`, `version`, `release`, `build` or `rev` |
+
+A snippet names the kind and never the value, nor a hash of it: the snippet goes into the run record, the findings and the summary page, and a hash of a phone number is reversed by trying every number. The detail line counts every occurrence by kind; the hits list one per kind and line. Find the value at the file and line the hit names. The gate keys a finding on check, file, kind (the hit's `rule`) and snippet, not on the line, so all email addresses in one file are one finding, and it stays open while any of them remains. One finding is not one occurrence; the detail line has the count.
+
+The option `allowed` lists values the controller publishes on purpose, such as its own contact details: an address, `@domain` for every address at a domain, `@*.domain` for its subdomains too, a phone number, an IBAN, an address line or an IP address. Phone numbers must be equal. Both sides are compared in international form, and a national number (`030 ...`) is read with the option `country_code` (default `"49"`), so `+49 30 ...`, `0049 30 ...` and `030 ...` are one number, `+44 30 ...` is another, and nothing matches by suffix. An address line matches on street, house number and postcode, so separators and line breaks between them do not matter. Only entries shaped like a phone number count as phone numbers. The option `kinds` limits the scan to some kinds; an unknown kind is a hit, and so is a file the rule cannot read (`file not readable`). The result is `fail` on any hit, `pass` when no file holds a known kind and `n/a` when no file matches. `tests/test_personal_data.py` checks each fail fixture for exactly its kinds, and the edge cases above.
+
+What the rule does not see: names of people, obfuscated email addresses (`name [at] domain`, `name&#64;domain`), dates of birth, health and other data of [Art 9](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_9), identifiers in images and PDFs, postal addresses outside Germany, IBANs of countries outside the list above, IPv6 addresses, and personal data split across lines. Names need entity recognition, which a standard-library check cannot do; review those by hand or with a local model. A pass says the known patterns are absent, not that the files hold no personal data.
+
+### What the module does not check yet
+
+The module has no record or rule for the flows around personal data. For a flow such as a public site graph copied into an internal wiki, these stay with the team and its data protection officer:
+
+| Gap | GDPR | What would close it |
+|---|---|---|
+| Names and other identifiers of third parties in published text | [Art 4(1)](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_4), [Art 6(1)](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_6) | A name pass with a local entity model, and a lawful basis recorded for each third party who stays named |
+| Minimisation of the copy: only the fields the purpose needs | [Art 5(1)(c)](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_5) | A field allowlist for each projection, checked by the gate |
+| A record of processing for the copy: purpose, categories, recipients, retention | [Art 30](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_30) | A record template in `templates/compliance/` and a check that each data flow in the control map has one |
+| Retention and deletion of the copy, and erasure that reaches it | [Art 5(1)(e)](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_5), [Art 17](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_17) | A retention rule in the record, and a one-way sync that deletes in the copy what was deleted in the source |
+| Security of the store that holds the copy | [Art 32](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_32) | Evidence rows in the control map: access control, backup, encryption at rest |
+
 ### Enable
 
 Enable each rule with `/gate:add-rule` (path A: install a module's check). By hand, from a clone of this repository:
 
-1. Copy the rules into the gate's rules folder: `cp -n plugins/compliance/checks/security_txt.py plugins/compliance/checks/no_third_party.py <repo>/.github/actions/gate/rules/`.
-2. Copy the fixtures: `mkdir -p <repo>/gate/fixtures && cp -Rn plugins/compliance/checks/fixtures/compliance.security-txt plugins/compliance/checks/fixtures/compliance.no-third-party <repo>/gate/fixtures/`.
+1. Copy the rules into the gate's rules folder: `cp -n plugins/compliance/checks/security_txt.py plugins/compliance/checks/no_third_party.py plugins/compliance/checks/personal_data.py <repo>/.github/actions/gate/rules/`.
+2. Copy the fixtures: `mkdir -p <repo>/gate/fixtures && cp -Rn plugins/compliance/checks/fixtures/compliance.security-txt plugins/compliance/checks/fixtures/compliance.no-third-party plugins/compliance/checks/fixtures/compliance.personal-data <repo>/gate/fixtures/`.
 3. Add the rules to `gate/gate.json` in the `warn` tier first, with the folder the site is served from:
 
    ```json
    "compliance.security-txt": {"tier": "warn", "options": {"roots": ["<site root>"]}},
-   "compliance.no-third-party": {"tier": "warn", "options": {"roots": ["<site root>"], "allowed_hosts": []}}
+   "compliance.no-third-party": {"tier": "warn", "options": {"roots": ["<site root>"], "allowed_hosts": []}},
+   "compliance.personal-data": {"tier": "warn", "options": {"roots": ["<content root>"], "allowed": ["@<your domain>"]}}
    ```
 
    The fixtures use the default root `.`. With another root, move the fixture files under the same folder in `gate/fixtures/<rule id>/pass/` and `fail/`, so `gate.rule-fixtures` runs them with your options.
 4. Move a rule to `"tier": "block"` once the fixtures are in place and a false-positive test over your own site is recorded under the rule as `"false_positive_test": {"date": ..., "corpus": ..., "hits": ..., "legitimate": ..., "decision": ...}`. The rule `gate.rule-fixtures`, which `/gate:gate-init` installs, checks both.
 
-Run them on their own with `python3 .github/actions/gate/run.py --only compliance.security-txt,compliance.no-third-party --dry-run`.
+Run them on their own with `python3 .github/actions/gate/run.py --only compliance.security-txt,compliance.no-third-party,compliance.personal-data --dry-run`.
 
 Demo: [machinebehavior.io/inside/docs/std/](https://machinebehavior.io/inside/docs/std/), the standards and compliance space of the platform behind machinebehavior.io.
