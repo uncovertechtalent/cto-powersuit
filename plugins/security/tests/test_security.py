@@ -3114,7 +3114,7 @@ def pentest_artex_proof_setting_warnings():
                 calls = [(m, p) for m, p, _, _ in fake.requests]
                 if ("GET", "/api/settings") not in calls or calls.index(("GET", "/api/settings")) > calls.index(("POST", "/api/tasks")):
                     bad.append(f"{name}: the settings were not read before the task was created")
-                # vault-sf8b: the canary check covers the record and the runs files, not only the output
+                # the canary check covers the record and the runs files, not only the output
                 text = out + "".join(p.read_text() for p in runs.iterdir())
                 if "pw-canary-123" in text or "tok-canary-456" in text:
                     bad.append(f"{name}: a canary reached the output, the record or a runs file")
@@ -3637,7 +3637,7 @@ def pentest_scope_commit_reads_git():
 @test
 def pentest_assembly_recorded_and_settings_reread():
     """The record keeps the assembly: the goal hash, the live server version and the proof settings as read (even when
-    fine); a setting that changed between the pre-flight read and the reread is noted and both readings are kept (vault-sf8b)."""
+    fine); a setting that changed between the pre-flight read and the reread is noted and both readings are kept."""
     bad = []
     old = os.environ.get("ARTEX_PASSWORD")
     os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
@@ -3686,15 +3686,20 @@ def pentest_trust_expires_on_assembly_change():
     bad = []
     backend = {"name": "artex", "version": "0.7.0"}
     model = {"route": "local", "name": "m"}
-    asm = {"image_digest": "sha256:aa", "server_version": "0.7.0", "settings": {"traffic_capture": True, "agent_traffic_binding": True}}
+    asm = {"image_digest": "sha256:aa", "server_version": "0.7.0",
+           "settings": {"traffic_capture": True, "agent_traffic_binding": True, "context_window_k": 120}}
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "x.validation.json").write_text(json.dumps({"result": "trusted", "backend": backend, "model": model, "assembly": asm}))
         if pentest.trust_of(tmp, backend, model, asm) != "x.validation.json":
             bad.append("a matching assembly is not trusted")
         for changed in ({"server_version": "0.8.0"}, {"image_digest": "sha256:bb"},
-                        {"settings": {"traffic_capture": False, "agent_traffic_binding": True}}):
+                        {"settings": {"traffic_capture": False, "agent_traffic_binding": True, "context_window_k": 120}},
+                        {"settings": {"traffic_capture": True, "agent_traffic_binding": True, "context_window_k": 64}}):
             if pentest.trust_of(tmp, backend, model, dict(asm, **changed)) is not None:
                 bad.append(f"a changed assembly is still trusted: {changed}")
+        # a proof setting that changed during the run (settings_after present) is never trusted, even on a stale match
+        if pentest.trust_of(tmp, backend, model, dict(asm, settings_after={"traffic_capture": False, "agent_traffic_binding": True})) is not None:
+            bad.append("a run whose settings changed during it is still trusted")
     if pentest.assembly_key(dict(asm, goal_sha256="a" * 64)) != pentest.assembly_key(dict(asm, goal_sha256="b" * 64)):
         bad.append("the goal hash must not be part of the trust key")
     return bad
@@ -3731,21 +3736,29 @@ def pentest_assembly_gate_rule():
 
 @test
 def pentest_strix_assembly_and_image_pin():
-    """A strix record carries the instruction hash and the sandbox image digest; a pinned digest the running image does
-    not match is noted and fails the gate."""
+    """A strix record carries the instruction hash and the sandbox image's registry digest; a pin matched against that
+    digest passes, and a pin the registry digests do not include is noted and fails the gate."""
     bad = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp:  # no pin: the image digest is recorded, no hit
         code, out, runs = pt_strix(tmp)
         r = pt_records(runs)[0]
         a = r.get("assembly") or {}
         if not re.fullmatch(r"[0-9a-f]{64}", a.get("goal_sha256", "")):
             bad.append(f"strix goal hash is not a sha256: {a.get('goal_sha256')}")
-        if not a.get("image_digest", "").startswith("sha256:"):
-            bad.append(f"strix image digest not recorded: {a.get('image_digest')}")
-    with tempfile.TemporaryDirectory() as tmp:
-        code, out, runs = pt_strix(tmp, image="ghcr.io/usestrix/strix-sandbox@sha256:deadbeef")
+        if not a.get("image_digest", "").startswith("sha256:") or any(f == "assembly" for f, _ in pentest_check.record_problems(r)):
+            bad.append(f"strix image digest not recorded, or an unexpected hit: {a}")
+    pinned = "ghcr.io/usestrix/strix-sandbox@sha256:" + "ef" * 32
+    with tempfile.TemporaryDirectory() as tmp:  # a pin the registry digest matches: no note, no hit
+        code, out, runs = pt_strix(tmp, image=pinned)
         r = pt_records(runs)[0]
-        if not any("does not match the pinned" in n for n in r["notes"]):
+        if (r.get("assembly") or {}).get("image_digest") != "sha256:" + "ef" * 32:
+            bad.append(f"a matched pin should be the recorded image digest: {r.get('assembly')}")
+        if any("do not include the pinned" in n for n in r["notes"]) or any(f == "assembly" for f, _ in pentest_check.record_problems(r)):
+            bad.append(f"a correctly pinned image must not be flagged: {r['notes']}")
+    with tempfile.TemporaryDirectory() as tmp:  # a pin the registry digests do not include: noted and a gate hit
+        code, out, runs = pt_strix(tmp, image=pinned, docker_repo_digest="ghcr.io/usestrix/strix-sandbox@sha256:" + "ab" * 32)
+        r = pt_records(runs)[0]
+        if not any("do not include the pinned" in n for n in r["notes"]):
             bad.append(f"a pin mismatch is not noted: {r['notes']}")
         if not any(f == "assembly" for f, _ in pentest_check.record_problems(r)):
             bad.append("a pin mismatch is not a gate hit")
@@ -3885,7 +3898,17 @@ args = sys.argv[1:]
 time.sleep(cfg.get("docker_sleep", 0) if args[0] == "info" else 0)
 with open(cfg["log"], "a") as f:
     f.write(json.dumps(["docker", args]) + "\\n")
-print({"info": "27.3.1", "image": "sha256:" + "ab" * 32, "network": "pentest-net", "ps": cfg.get("docker_ps", "")}.get(args[0], ""))
+if args[0] == "image":
+    ref = args[-1]
+    if cfg.get("docker_repo_digest"):
+        repo = [cfg["docker_repo_digest"]]
+    elif "@sha256:" in ref:
+        repo = [ref]
+    else:
+        repo = ["ghcr.io/usestrix/strix-sandbox@sha256:" + "cd" * 32]
+    print("sha256:" + "ab" * 32 + "\\t" + json.dumps(repo))
+else:
+    print({"info": "27.3.1", "network": "pentest-net", "ps": cfg.get("docker_ps", "")}.get(args[0], ""))
 sys.exit({"info": cfg.get("docker_info_rc", 0), "image": cfg.get("docker_image_rc", 0),
           "network": cfg.get("docker_net_rc", 0)}.get(args[0], 0))
 """
@@ -3998,7 +4021,8 @@ def pentest_strix_run_against_a_fake_cli():
         if not env.get("key_ok"):
             bad.append("the model server key did not reach strix")
         docker = pt_strix_calls(tmp, "docker")
-        if ["info", "--format", "{{.ServerVersion}}"] not in docker or ["image", "inspect", "--format", "{{.Id}}", STRIX_IMAGE] not in docker:
+        if ["info", "--format", "{{.ServerVersion}}"] not in docker or \
+                ["image", "inspect", "--format", "{{.Id}}\t{{json .RepoDigests}}", STRIX_IMAGE] not in docker:
             bad.append(f"docker pre-flight: {docker}")
         text = out + json.dumps(r) + "".join(p.read_text() for p in runs.iterdir())
         for canary in STRIX_CANARIES:
