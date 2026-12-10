@@ -341,6 +341,7 @@ def tier_changes_sees_a_lowering_since_the_last_run(tmp):
     cfg = json.loads((r.out / "gate.json").read_text())
     cfg["rules"]["t.flag"]["tier"] = "warn"
     (r.out / "gate.json").write_text(json.dumps(cfg))
+    shutil.rmtree(r.out / "runs")  # run records named in the same second sort by a random id: keep only the next one
     p = r.run("--exit-code", sha="c2")
     hits = r.record()["checks"]["gate.tier-changes"]["hits"]
     assert p.returncode == 1 and [h["snippet"] for h in hits] == [
@@ -349,6 +350,7 @@ def tier_changes_sees_a_lowering_since_the_last_run(tmp):
                             "approved_by": "Lee", "reason": "flaky on generated files"}]
     (r.out / "gate.json").write_text(json.dumps(cfg))
     (r.out / "latest.json").write_text(json.dumps(dict(r.latest(), tiers={"t.flag": "block", "gate.tier-changes": "block"})))
+    shutil.rmtree(r.out / "runs")
     assert r.run("--exit-code", sha="c3").returncode == 0, r.record()["checks"]["gate.tier-changes"]
 
 
