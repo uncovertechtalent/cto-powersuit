@@ -3400,6 +3400,28 @@ def pentest_purge_path_guard_and_team_patterns():
 
 
 @test
+def pentest_out_of_scope_points_to_incident():
+    """A run that went past its scope points to /reliability:incident, by skill name only."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        sc = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", sc, "--backend", "tools", "--confirm", "office", "--runs", runs,
+                            env=pt_tools(tmp, nmap_xml="nmap-outside.xml"))
+        if "/reliability:incident" not in out or "out-of-scope event" not in out:
+            bad.append(f"an out-of-scope run must point to the incident skill: exit {code}: {out[-300:]}")
+    # a clean in-scope run says nothing about an incident
+    with tempfile.TemporaryDirectory() as tmp:
+        sc = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", sc, "--backend", "tools", "--confirm", "office", "--runs", runs,
+                            env=pt_tools(tmp, nmap_xml="nmap.xml"))
+        if "/reliability:incident" in out:
+            bad.append(f"a clean run must not raise the incident path: {out[-300:]}")
+    return bad
+
+
+@test
 def pentest_artex_proof_setting_warnings():
     """Settings that keep a task from closing goals by proof are warnings: printed before the run, kept in the notes."""
     bad = []
