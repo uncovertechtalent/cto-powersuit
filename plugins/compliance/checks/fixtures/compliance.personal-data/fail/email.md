@@ -1,1 +1,1 @@
-Ask erika.mustermann@mustermann-beispiel.de for the draft.
+Ask erika.mustermann@beispiel.zz for the draft.
