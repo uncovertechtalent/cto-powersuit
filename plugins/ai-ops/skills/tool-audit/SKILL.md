@@ -19,7 +19,7 @@ The policy for agent tool calls lives in `/ai-ops:agent-harness`: allow, ask, an
 
 ## Steps
 
-1. **Check the telemetry.** The events need the variables from `/ai-ops:metering` step 1. Claude Code reads the telemetry variables from the shell, the user settings, or managed settings, and ignores them in a repository's `.claude/settings.json`. For an audit trail that a developer cannot switch off, put them in the `env` block of managed settings (`/Library/Application Support/ClaudeCode/managed-settings.json` on macOS, `/etc/claude-code/managed-settings.json` on Linux). Check before use: the paths and the variable names against the Claude Code settings documentation for the version in use.
+1. **Check the telemetry.** The events need the variables from `/ai-ops:metering` step 1. Claude Code reads the telemetry variables from the shell, the user settings, or managed settings, and ignores them in a repository's `.claude/settings.json`. A developer can switch the shell and user copies off on their own machine, and the trail then misses their sessions while its totals still look healthy. For an audit trail that a developer cannot switch off, put them in the `env` block of managed settings (`/Library/Application Support/ClaudeCode/managed-settings.json` on macOS, `/etc/claude-code/managed-settings.json` on Linux). Keep the copy that IT deploys in the repository: copy `${CLAUDE_PLUGIN_ROOT}/templates/ai-ops/tool-audit/managed-settings.json` to `ai-ops/tool-audit/managed-settings.json` and set `<stack-host>`. The gate check `ai-ops.audit-telemetry` reads that copy. Who deploys it to each machine, and how, goes into the page in step 6. Check before use: the paths, the variable names, and which source wins when the shell and managed settings disagree, against the Claude Code settings documentation for the version in use.
 2. **Decide on the parameters.** `OTEL_LOG_TOOL_DETAILS=1` adds each call's parameters: the shell command, the file path, the skill name, and the MCP server and tool names. Without it the trail has tool names only, and every call to a user-configured MCP server reads `mcp_tool`. With it, a command that carries a secret is stored in Loki. Write the choice, the retention, and who may read Loki into the page in step 6. The user decides.
 3. **Check the events arrive.** After a short agent session, run in Grafana Explore:
 
@@ -37,11 +37,19 @@ The policy for agent tool calls lives in `/ai-ops:agent-harness`: allow, ask, an
 
    Show the user both numbers and let the user set the threshold. Copy `templates/observability/loki/rules/fake/agent-tool-calls.yml` and replace `<denials per 15 minutes>`. The Loki ruler must run with the block from `templates/ai-ops/metering/loki-ruler.yml`, and `observability/loki/rules/**/*.yml` must be in the `globs` of `observability.alert-routes` in `gate/gate.json` (metering step 4 sets up both).
 6. **Write the page.** Copy `templates/docs/agent-tool-calls.md` to `docs/`, fill the owner, the threshold, the retention, who may read the trail, and where review records go. Link it from `docs/agents.md`.
-7. **File the first review record.** Save the script's output for the last 30 days where the page says. The script exits 1 when the period has no `tool_decision` events: that means the trail is broken, not that the agents were idle.
+7. **List the accounts that must report.** Copy `templates/ai-ops/tool-audit/agent-accounts.txt` to `ai-ops/tool-audit/agent-accounts.txt`. Ask the user who runs agents, and for each person read the account id from one of their `tool_decision` events in Explore (`user_account_uuid`, or the attribute the team set). Give each a label. The ids are pseudonymous; keep the file out of public repositories when the labels name people.
+8. **File the first review record.** Save the script's output for the last 30 days where the page says, with the coverage check:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/tool-audit/tool_audit.py" --loki http://<stack-host>:3100 --days 30 --expect ai-ops/tool-audit/agent-accounts.txt
+   ```
+
+   The script exits 1 when the period has no `tool_decision` events: that means the trail is broken, not that the agents were idle. It also exits 1 when an expected account sent no events: telemetry is off or broken on that person's machine. Ask the person; a person who ran no agent in the period is the only clean answer.
+9. **Enable the gate check.** Install `ai-ops.audit-telemetry` with `/gate:add-rule` (path A), on `warn`. It fails while `docs/agent-tool-calls.md` exists and the managed settings in the repository do not switch the telemetry on.
 
 ## Output
 
-The dashboard, the alert with the user's threshold, `docs/agent-tool-calls.md`, and the first review record: allowed, denied, and asked counts per tool, the busiest 15 minutes of denials, and what the trail does not record.
+The dashboard, the alert with the user's threshold, `docs/agent-tool-calls.md`, the managed settings and the account list in `ai-ops/tool-audit/`, and the first review record: allowed, denied, and asked counts per tool, the busiest 15 minutes of denials, the accounts that sent no events, and what the trail does not record.
 
 ## Reading the counts
 
@@ -59,13 +67,14 @@ A PreToolUse hook that blocks a call writes a `tool_decision` with `decision="re
 ## Rules
 
 - Never set the alert threshold yourself; the user sets it.
-- Never copy tool parameters into a review record, a ticket, or a public page. The review script prints counts only.
+- Never copy tool parameters into a review record, a ticket, or a public page. The review script prints counts only, and names a silent account by its label, never by its id.
+- Never edit a developer's shell or user settings to switch telemetry back on; ask the person.
 - Prompt and response text stay off in telemetry.
-- Check before use: event and attribute names (`tool_decision`, `decision`, `source`, `tool_result`, `success`) against the Claude Code version in use.
+- Check before use: event and attribute names (`tool_decision`, `decision`, `source`, `tool_result`, `success`, `user.account_uuid`, which Loki stores as `user_account_uuid`) against the Claude Code version in use.
 
 ## Check the script
 
-`python3 "${CLAUDE_PLUGIN_ROOT}/skills/tool-audit/test_tool_audit.py"` runs the column mapping, the totals, the threshold, the Markdown, the exit codes, and the queries against a fake Loki server. Every line must read `ok`.
+`python3 "${CLAUDE_PLUGIN_ROOT}/skills/tool-audit/test_tool_audit.py"` runs the column mapping, the totals, the threshold, the Markdown, the coverage check, the exit codes, and the queries against a fake Loki server. Every line must read `ok`.
 
 ## Overlay
 

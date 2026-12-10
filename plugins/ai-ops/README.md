@@ -21,7 +21,7 @@ claude plugin install ai-ops@cto-powersuit
 |---|---|
 | `/ai-ops:agent-harness` | Shared settings with narrow permissions, the instruction file, plugin list, MCP servers with secrets from the environment, and `docs/agents.md` with the owner |
 | `/ai-ops:metering` | Claude Code telemetry to the observability stack, spend summed from per-request events, a dashboard and an hourly budget alert |
-| `/ai-ops:tool-audit` | Every tool call with who decided it (a rule, a hook, or a person), allowed, denied, and asked counts per tool on a dashboard, an alert on a spike of denied calls, and a monthly review record from `tool_audit.py` |
+| `/ai-ops:tool-audit` | Every tool call with who decided it (a rule, a hook, or a person), allowed, denied, and asked counts per tool on a dashboard, an alert on a spike of denied calls, telemetry kept on in managed settings, and a monthly review record from `tool_audit.py` that names every expected account that sent no events |
 | `/ai-ops:coordinator` | One session routes and verifies, workers do the work, all state in `work/ledger.md`, caps on parallel workers, resume after a stop |
 
 ## Templates
@@ -38,11 +38,17 @@ claude plugin install ai-ops@cto-powersuit
 | `observability/grafana/specs/agent-tool-calls.json` | Dashboard spec: allowed, denied, asked, and hook-blocked calls, per tool and per source, and the trail of denied calls |
 | `observability/loki/rules/fake/agent-tool-calls.yml` | `AgentToolDenialsSpike`: denied calls per decision source in 15 minutes above the threshold, with route and runbook |
 | `docs/agent-tool-calls.md` | The audit page: what the trail records and what it misses, retention and access, the alert runbook, the monthly review |
+| `ai-ops/tool-audit/managed-settings.json` | The telemetry block for managed settings, the copy IT deploys to each machine so a developer cannot switch the trail off |
+| `ai-ops/tool-audit/agent-accounts.txt` | The accounts that must send events, each with a label, for the review's coverage check |
 | `work/ledger.md` | The coordinator's task ledger |
 
 Metering and the tool audit build on the `observability` module. The spend page follows the `finops` module's provenance fields (`cost_period`, `cost_source`).
 
-## Gate check
+## Gate checks
+
+Two checks, each with pass and fail fixtures in `checks/fixtures/`.
+
+### `ai-ops.agent-settings`
 
 `checks/agent_settings.py` defines `ai-ops.agent-settings`. In the shared agent settings (`.claude/settings.json`, `.mcp.json`) it reports:
 
@@ -55,6 +61,20 @@ Metering and the tool audit build on the `observability` module. The spend page 
 
 The result is `n/a` when neither file exists. Personal settings in `.claude/settings.local.json` stay out of scope; keep that file out of git.
 
-Enable it with `/gate:add-rule` (path A). It starts on `warn` and moves to `block` after the false-positive test is recorded under `"false_positive_test"` in `gate/gate.json`; `gate.rule-fixtures` checks this.
+### `ai-ops.audit-telemetry`
+
+`checks/audit_telemetry.py` defines `ai-ops.audit-telemetry`. A developer can switch telemetry off in their own shell or user settings, and the tool-call trail then misses their sessions. The check reads the managed settings kept in the repository (`ai-ops/tool-audit/managed-settings.json`) and reports:
+
+| Snippet | Problem |
+|---|---|
+| `audit trail documented, no managed settings that keep the telemetry on` | `docs/agent-tool-calls.md` exists and the managed settings file does not |
+| `env.CLAUDE_CODE_ENABLE_TELEMETRY is not 1` | Telemetry is not switched on |
+| `env.OTEL_LOGS_EXPORTER does not name otlp` | The tool events, which are log events, go nowhere |
+| `no OTLP endpoint: ...`, `the OTLP endpoint still holds a placeholder` | No address to send the events to |
+| `no env block`, `not valid JSON: ...` | The file cannot be read as settings |
+
+The result is `n/a` when neither file exists. Options: `managed_settings`, `audit_page`, `required`, `exporter_keys`, `endpoint_keys`. The check reads the repository's copy only; whether every machine runs it is what the review's coverage check (`tool_audit.py --expect`) shows.
+
+Enable each with `/gate:add-rule` (path A). Each starts on `warn` and moves to `block` after the false-positive test is recorded under `"false_positive_test"` in `gate/gate.json`; `gate.rule-fixtures` checks this.
 
 Demo: [machinebehavior.io/inside/services/agent-sessions/](https://machinebehavior.io/inside/services/agent-sessions/), the agent sessions service of the platform behind machinebehavior.io, metered per request.
