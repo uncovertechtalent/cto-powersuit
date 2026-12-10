@@ -2914,10 +2914,14 @@ class FakeArtex:
     """A local stand-in for an ARTEX server: the routes the adapter calls, with answers set per test."""
 
     def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
-                 task_findings=None, assets=None, redirect=False, settings="on", control_fails=False):
+                 task_findings=None, assets=None, redirect=False, settings="on", control_fails=False, settings_after=None,
+                 health_version="0.7.0"):
         import http.server, threading
         self.requests = []
         self.control_fails = control_fails
+        self.settings_after = settings_after
+        self.settings_reads = 0
+        self.health_version = health_version
         self.settings = {"traffic_capture": True, "agent_traffic_binding": True} if settings == "on" else settings
         self.isolation, self.active, self.redirect = isolation, active, redirect
         self.profiles = profiles if profiles is not None else [{"id": 1, "name": "local", "format": "ollama",
@@ -2960,13 +2964,15 @@ class FakeArtex:
                     self.end_headers()
                     return None
                 if path == "/api/health":
-                    return self.reply(200, {"ok": True, "isolation": {"mode": fake.isolation}})
+                    return self.reply(200, {"ok": True, "isolation": {"mode": fake.isolation}, "version": fake.health_version})
                 if path == "/api/tasks" and method == "GET":
                     return self.reply(200, {"active": fake.active, "tasks": []})
                 if path == "/api/llm/profiles":
                     return self.reply(200, fake.profiles)
                 if path == "/api/settings" and fake.settings is not None:
-                    return self.reply(200, fake.settings)
+                    fake.settings_reads += 1
+                    body = fake.settings_after if (fake.settings_after is not None and fake.settings_reads > 1) else fake.settings
+                    return self.reply(200, body)
                 if path == "/api/tasks" and method == "POST":
                     return self.reply(200, {"id": 7})
                 if path == "/api/tasks/7/scope":
@@ -3075,6 +3081,7 @@ def pentest_artex_proof_setting_warnings():
          [], []),
         ("settings unreadable", FakeArtex(settings=None), [], ["settings could not be read"]),
         ("settings without the keys", FakeArtex(settings={}), [], ["do not state traffic_capture", "do not state agent_traffic_binding"]),
+        ("settings is a list", FakeArtex(settings=[{"traffic_capture": True}]), [], ["answer is not an object"]),
         ("a string is not a boolean", FakeArtex(settings={"traffic_capture": "false", "agent_traffic_binding": True}), [],
          ["do not state traffic_capture"]),
         ("wrapped answer", FakeArtex(settings={"settings": {"traffic_capture": False, "agent_traffic_binding": True}}), [],
@@ -3107,8 +3114,10 @@ def pentest_artex_proof_setting_warnings():
                 calls = [(m, p) for m, p, _, _ in fake.requests]
                 if ("GET", "/api/settings") not in calls or calls.index(("GET", "/api/settings")) > calls.index(("POST", "/api/tasks")):
                     bad.append(f"{name}: the settings were not read before the task was created")
-                if "pw-canary-123" in out or "tok-canary-456" in out:
-                    bad.append(f"{name}: a canary reached the output")
+                # vault-sf8b: the canary check covers the record and the runs files, not only the output
+                text = out + "".join(p.read_text() for p in runs.iterdir())
+                if "pw-canary-123" in text or "tok-canary-456" in text:
+                    bad.append(f"{name}: a canary reached the output, the record or a runs file")
         finally:
             fake.close()
     return bad
@@ -3622,6 +3631,124 @@ def pentest_scope_commit_reads_git():
     c = pentest.scope_commit(str(Path(tempfile.gettempdir()) / "no-such-scope-not-in-git.json"))
     if c["commit"] or c["tracked"]:
         bad.append(f"a path outside a git work tree must give an empty commit: {c}")
+    return bad
+
+
+@test
+def pentest_assembly_recorded_and_settings_reread():
+    """The record keeps the assembly: the goal hash, the live server version and the proof settings as read (even when
+    fine); a setting that changed between the pre-flight read and the reread is noted and both readings are kept (vault-sf8b)."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    fake = FakeArtex()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, "--backend-version", "0.7.0", scope=pt_scope_hostname())
+            r = pt_records(runs)[0]
+            a = r.get("assembly") or {}
+            if not re.fullmatch(r"[0-9a-f]{64}", a.get("goal_sha256", "")):
+                bad.append(f"goal hash is not a sha256: {a.get('goal_sha256')}")
+            if a.get("server_version") != "0.7.0":
+                bad.append(f"server version: {a.get('server_version')}")
+            s = a.get("settings") or {}
+            if s.get("traffic_capture") is not True or s.get("agent_traffic_binding") is not True or s.get("context_window_k") != 120:
+                bad.append(f"proof settings as read: {s}")
+            if "settings_after" in a:
+                bad.append("settings did not change, but settings_after is present")
+            if pentest_check.record_problems(r):
+                bad.append(f"gate problems on a clean assembly: {pentest_check.record_problems(r)}")
+    finally:
+        fake.close()
+    fake = FakeArtex(settings={"traffic_capture": True, "agent_traffic_binding": True},
+                     settings_after={"traffic_capture": False, "agent_traffic_binding": True})
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            r = pt_records(runs)[0]
+            if not any("changed during the run" in n for n in r["notes"]):
+                bad.append(f"a setting that changed during the run is not noted: {r['notes']}")
+            if (r.get("assembly") or {}).get("settings_after") != {"traffic_capture": False, "agent_traffic_binding": True}:
+                bad.append(f"the reread settings are not kept: {r.get('assembly')}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
+    return bad
+
+
+@test
+def pentest_trust_expires_on_assembly_change():
+    """A validation trusts a later run only when the image digest, the server version and the proof settings still match;
+    the goal hash is recorded, not part of the trust key."""
+    bad = []
+    backend = {"name": "artex", "version": "0.7.0"}
+    model = {"route": "local", "name": "m"}
+    asm = {"image_digest": "sha256:aa", "server_version": "0.7.0", "settings": {"traffic_capture": True, "agent_traffic_binding": True}}
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "x.validation.json").write_text(json.dumps({"result": "trusted", "backend": backend, "model": model, "assembly": asm}))
+        if pentest.trust_of(tmp, backend, model, asm) != "x.validation.json":
+            bad.append("a matching assembly is not trusted")
+        for changed in ({"server_version": "0.8.0"}, {"image_digest": "sha256:bb"},
+                        {"settings": {"traffic_capture": False, "agent_traffic_binding": True}}):
+            if pentest.trust_of(tmp, backend, model, dict(asm, **changed)) is not None:
+                bad.append(f"a changed assembly is still trusted: {changed}")
+    if pentest.assembly_key(dict(asm, goal_sha256="a" * 64)) != pentest.assembly_key(dict(asm, goal_sha256="b" * 64)):
+        bad.append("the goal hash must not be part of the trust key")
+    return bad
+
+
+@test
+def pentest_assembly_gate_rule():
+    """The gate checks the goal hash is a sha256 and the backend image matches the pin, when an assembly is recorded."""
+    bad = []
+
+    def base(**over):
+        r = {"schema": "pentest-run/1", "state": "complete", "scope": {"sha256_start": "a" * 64, "sha256_end": "a" * 64,
+             "targets": ["192.0.2.0/24"], "window": {}}, "assets": [], "findings": []}
+        r.update(over)
+        return r
+
+    def asm_hits(rec):
+        return [m for f, m in pentest_check.record_problems(rec) if f == "assembly"]
+
+    good = {"goal_sha256": "a" * 64, "image_digest": "sha256:abc", "image_pin": "sha256:abc", "server_version": "0.7.0"}
+    cases = [
+        ("no assembly", base(), 0),
+        ("good assembly", base(assembly=good), 0),
+        ("bad goal hash", base(assembly=dict(good, goal_sha256="nope")), 1),
+        ("image pin mismatch", base(assembly=dict(good, image_pin="sha256:zzz")), 1),
+        ("no pin", base(assembly=dict(good, image_pin="")), 0),
+    ]
+    for name, rec, want in cases:
+        got = len(asm_hits(rec))
+        if got != want:
+            bad.append(f"{name}: {got} assembly problems, want {want}: {asm_hits(rec)}")
+    return bad
+
+
+@test
+def pentest_strix_assembly_and_image_pin():
+    """A strix record carries the instruction hash and the sandbox image digest; a pinned digest the running image does
+    not match is noted and fails the gate."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, runs = pt_strix(tmp)
+        r = pt_records(runs)[0]
+        a = r.get("assembly") or {}
+        if not re.fullmatch(r"[0-9a-f]{64}", a.get("goal_sha256", "")):
+            bad.append(f"strix goal hash is not a sha256: {a.get('goal_sha256')}")
+        if not a.get("image_digest", "").startswith("sha256:"):
+            bad.append(f"strix image digest not recorded: {a.get('image_digest')}")
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, runs = pt_strix(tmp, image="ghcr.io/usestrix/strix-sandbox@sha256:deadbeef")
+        r = pt_records(runs)[0]
+        if not any("does not match the pinned" in n for n in r["notes"]):
+            bad.append(f"a pin mismatch is not noted: {r['notes']}")
+        if not any(f == "assembly" for f, _ in pentest_check.record_problems(r)):
+            bad.append("a pin mismatch is not a gate hit")
     return bad
 
 
