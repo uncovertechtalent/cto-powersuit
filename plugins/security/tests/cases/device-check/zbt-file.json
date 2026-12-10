@@ -1,0 +1,36 @@
+{
+  "md5": "0c22458374e824479cdaf2a8112aae94",
+  "sha1": "9ea5111cb7c3725cedacc83cfc8fbf3c43fd56b6",
+  "sha256": "a3c9945caa63dbc6b85c132579103932a9b91a3fa8df8bf9cd418fbb30d54c8e",
+  "size": 29,
+  "kind": "windows-program",
+  "offline": null,
+  "name": "invoice.pdf.exe",
+  "inside": [],
+  "hits": [],
+  "addresses": {
+    "urls": [],
+    "hosts": [],
+    "ips": []
+  },
+  "packing": [],
+  "app": null,
+  "document": [],
+  "script": [],
+  "notes": [],
+  "name_tricks": [
+    "its name has two endings ('.pdf' then '.exe'): it is made to look like a PDF file"
+  ],
+  "shortcut": null,
+  "archive": null,
+  "disk": null,
+  "web": [],
+  "onenote": null,
+  "entropy": 3.94,
+  "mentions": [],
+  "indicator_list": false,
+  "disguised": false,
+  "program_like": [],
+  "claims": [],
+  "level": "worth-a-look"
+}

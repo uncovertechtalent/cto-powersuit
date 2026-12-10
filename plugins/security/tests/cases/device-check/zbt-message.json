@@ -1,0 +1,16 @@
+{
+  "level": "nothing-known",
+  "links": [
+    {
+      "link": "https://dhl-parcel.example.invalid/pay",
+      "host": "dhl-parcel.example.invalid",
+      "shown_host": "dhl-parcel.example.invalid",
+      "level": "nothing-known",
+      "reasons": [],
+      "indicators": []
+    }
+  ],
+  "phrases": [],
+  "link_count": 1,
+  "tool": "zero-breach-toolkit link check"
+}
