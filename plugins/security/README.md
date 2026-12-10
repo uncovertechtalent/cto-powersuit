@@ -172,7 +172,7 @@ The skills produce evidence for these rows of `compliance/control-map.csv`. The 
 | admin-entrances | A.5.17, A.8.2, A.8.5 | Art 21(2)(j) |
 | threat-model | A.8.25, A.8.27 | Art 21(2)(a), Art 21(2)(e) |
 | vuln-intake | A.8.8 | Art 21(2)(e) |
-| pentest | A.8.8, A.8.29 | Art 21(2)(e) |
+| pentest | A.5.3, A.5.24, A.5.28, A.8.8, A.8.9, A.8.10, A.8.15, A.8.29, A.8.32, A.8.34 | Art 21(2)(e), Art 21(2)(f), Art 23 |
 | purple | A.8.15, A.8.16, A.5.24, A.5.25 | Art 21(2)(b), Art 21(2)(f) |
 
 For TISAX, add the VDA ISA question numbers of the catalogue version you are assessed against.

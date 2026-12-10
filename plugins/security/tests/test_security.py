@@ -3400,6 +3400,37 @@ def pentest_purge_path_guard_and_team_patterns():
 
 
 @test
+def pentest_out_of_scope_points_to_incident():
+    """A run that went past its scope points to /reliability:incident, by skill name only."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        sc = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", sc, "--backend", "tools", "--confirm", "office", "--runs", runs,
+                            env=pt_tools(tmp, nmap_xml="nmap-outside.xml"))
+        if "/reliability:incident" not in out or "out-of-scope event" not in out:
+            bad.append(f"an out-of-scope run must point to the incident skill: exit {code}: {out[-300:]}")
+    # a clean in-scope run says nothing about an incident
+    with tempfile.TemporaryDirectory() as tmp:
+        sc = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", sc, "--backend", "tools", "--confirm", "office", "--runs", runs,
+                            env=pt_tools(tmp, nmap_xml="nmap.xml"))
+        if "/reliability:incident" in out:
+            bad.append(f"a clean run must not raise the incident path: {out[-300:]}")
+    # the structured check (not a message-text match) names the event for an out-of-scope asset and finding, not a clean run
+    scope = {"targets": ["192.0.2.0/24"], "exclusions": ["192.0.2.1"]}
+    if not pentest_check.out_of_scope({"scope": scope, "assets": [{"address": "203.0.113.7"}], "findings": []}):
+        bad.append("an out-of-scope asset must be named")
+    if not pentest_check.out_of_scope({"scope": scope, "assets": [], "findings": [{"target": "http://203.0.113.7/x"}]}):
+        bad.append("an out-of-scope finding must be named")
+    if pentest_check.out_of_scope({"scope": scope, "assets": [{"address": "192.0.2.10"}],
+                                   "findings": [{"target": "192.0.2.10:8080"}]}):
+        bad.append("an in-scope run must not be named out of scope")
+    return bad
+
+
+@test
 def pentest_artex_proof_setting_warnings():
     """Settings that keep a task from closing goals by proof are warnings: printed before the run, kept in the notes."""
     bad = []
