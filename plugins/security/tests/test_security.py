@@ -2915,9 +2915,10 @@ class FakeArtex:
 
     def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
                  task_findings=None, assets=None, redirect=False, settings="on", control_fails=False, settings_after=None,
-                 health_version="0.7.0"):
+                 health_version="0.7.0", evidence=None):
         import http.server, threading
         self.requests = []
+        self.evidence = evidence  # the md-zip evidence export: None -> 404; "notzip" -> a bad body; a dict -> a built zip
         self.control_fails = control_fails
         self.settings_after = settings_after
         self.settings_reads = 0
@@ -2938,7 +2939,7 @@ class FakeArtex:
                 pass
 
             def reply(self, code, body, ctype="application/json"):
-                data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+                data = body if isinstance(body, bytes) else body.encode() if isinstance(body, str) else json.dumps(body).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(data)))
@@ -2990,6 +2991,12 @@ class FakeArtex:
                     return self.reply(200, fake.assets)
                 if path == "/api/report?task=7":
                     return self.reply(200, "# Report\n\nsynthetic\n", "text/markdown")
+                if path.startswith("/api/report/evidence"):
+                    if fake.evidence is None:
+                        return self.reply(404, {"error": "no export"})
+                    if fake.evidence == "notzip":
+                        return self.reply(200, b"this is not a zip file", "application/zip")
+                    return self.reply(200, fake.evidence_zip(), "application/zip")
                 if path == "/api/exploration/findings":
                     return self.reply(200, {"findings": fake.findings})
                 return self.reply(404, {"error": "no route"})
@@ -3010,6 +3017,24 @@ class FakeArtex:
 
     def posted(self, path):
         return [b for m, p, b, _ in self.requests if m == "POST" and p == path]
+
+    def evidence_zip(self):
+        """Build the md-zip the evidence export route serves, from self.evidence: {"bindings": {finding id: [binding]},
+        "manifest": bool}. Lays bindings out as evidence/<finding>/<binding>/ with a manifest.json unless manifest is False."""
+        import io, zipfile
+        spec = self.evidence if isinstance(self.evidence, dict) else {}
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            bindings = spec.get("bindings", {})
+            for fid, blist in bindings.items():
+                for b in blist:
+                    zf.writestr(f"evidence/{fid}/{b}/request.txt", "GET / HTTP/1.1\n")
+                    zf.writestr(f"evidence/{fid}/{b}/response.txt", "HTTP/1.1 200 OK\n")
+            for fid in spec.get("loose", []):  # a file directly under the finding folder, with no binding folder
+                zf.writestr(f"evidence/{fid}/summary.md", "a note, not a bound exchange\n")
+            if spec.get("manifest", True):
+                zf.writestr("manifest.json", json.dumps({"findings": list(bindings)}))
+        return buf.getvalue()
 
 
 ARTEX_FINDING = {"id": 31, "task_id": 7, "title": "Model API answers without authentication", "severity": "High",
@@ -3064,6 +3089,151 @@ def pentest_artex_run_against_a_fake_server():
                 bad.append("the report is not stored beside the record")
     finally:
         fake.close()
+    return bad
+
+
+@test
+def pentest_artex_evidence_import():
+    """The adapter fetches the md-zip evidence export, stores it with its sha256, and marks each finding traffic_bound
+    from the export's evidence/<finding>/<binding>/ layout. A missing or unreadable export leaves the findings unbound
+    with a note, and an unbound confirmed web finding warns in the gate."""
+    import zipfile as _zf
+    bad = []
+    cases = [
+        ("bound", {"bindings": {"31": ["b1"]}}, True, None),
+        ("bound, no manifest", {"bindings": {"31": ["b1"]}, "manifest": False}, True, "no manifest.json"),
+        ("loose file, no binding folder", {"loose": ["31"]}, False, None),
+        ("export missing", None, False, "evidence export:"),
+        ("not a zip", "notzip", False, "not a readable zip"),
+    ]
+    for name, evidence, want_bound, want_note in cases:
+        fake = FakeArtex(findings=[ARTEX_FINDING], evidence=evidence)
+        stored = evidence not in (None, "notzip")  # a readable zip was served
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+                recs = pt_records(runs)
+                if code != 0 or len(recs) != 1:
+                    bad.append(f"{name}: exit {code}: {out[-300:]}")
+                    continue
+                r = recs[0]
+                f = next((x for x in r["findings"] if x["id"] == "31"), None)
+                if not f or f.get("traffic_bound") is not want_bound:
+                    bad.append(f"{name}: traffic_bound {f and f.get('traffic_bound')}, want {want_bound}")
+                if pentest_check.record_problems(r):
+                    bad.append(f"{name}: gate problems: {pentest_check.record_problems(r)}")
+                zip_art = [a for a in r["artifacts"] if a["file"].endswith(".evidence.zip")]
+                zip_path = Path(runs) / f"{r['run_id']}.evidence.zip"
+                if stored:
+                    if not zip_art or not zip_path.is_file():
+                        bad.append(f"{name}: the evidence zip was not stored")
+                    elif zip_art[0]["sha256"] != hashlib.sha256(zip_path.read_bytes()).hexdigest():
+                        bad.append(f"{name}: the stored zip sha256 does not match the bytes")
+                    elif not _zf.is_zipfile(zip_path):
+                        bad.append(f"{name}: the stored artifact is not a valid zip")
+                else:
+                    if zip_art or zip_path.is_file():
+                        bad.append(f"{name}: a zip was stored for an export that could not be read")
+                if want_note and not any(want_note in n for n in r["notes"]):
+                    bad.append(f"{name}: no note with {want_note!r}: {r['notes']}")
+                if not want_bound:
+                    if not any("no bound traffic in the evidence export" in n for n in r["notes"]):
+                        bad.append(f"{name}: no unbound-web courtesy note")
+                    if not pentest_check.evidence_warnings(r):
+                        bad.append(f"{name}: the gate does not warn on the unbound web finding")
+                elif pentest_check.evidence_warnings(r):
+                    bad.append(f"{name}: a bound web finding should not warn")
+                # the password and token never reach the output or any runs file (the zip included, read as bytes)
+                blob = out + "".join(p.read_bytes().decode("utf-8", "replace") for p in Path(runs).iterdir())
+                if "pw-canary-123" in blob or "tok-canary-456" in blob:
+                    bad.append(f"{name}: a canary reached the output or a runs file")
+        finally:
+            fake.close()
+    return bad
+
+
+@test
+def pentest_evidence_gate_and_handover():
+    """The gate warns on an unbound confirmed web finding and fails a traffic-bound finding with no export; the
+    hand-over refuses an unbound web finding from an untrusted backend and passes it with a note when trusted."""
+    bad = []
+    base = {"schema": "pentest-run/1", "run_id": "web-artex-20261201T090000Z-0f0f",
+            "backend": {"name": "artex", "version": "0.7.0", "experimental": True, "trusted": False},
+            "model": {"route": "local", "name": "m"},
+            "scope": {"name": "web", "sha256_start": "a" * 64, "sha256_end": "a" * 64,
+                      "targets": ["app.example.internal"], "exclusions": [],
+                      "window": {"start": "2026-12-01T08:00:00+01:00", "end": "2026-12-01T18:00:00+01:00"}},
+            "started": "2026-12-01T09:00:00Z", "finished": "2026-12-01T10:00:00Z", "budget": {"seconds": 60},
+            "state": "complete", "assets": [], "artifacts": []}
+    web = {"id": "f1", "title": "reflected input", "severity": "medium", "target": "https://app.example.internal/login",
+           "confirmed": True, "evidence": [{"source": "artex", "kind": "note", "detail": "the agent reported it"}]}
+
+    # unbound confirmed web finding: a warn, not a hard problem
+    rec = dict(base, findings=[dict(web, traffic_bound=False)])
+    if pentest_check.record_problems(rec):
+        bad.append(f"unbound web finding must not be a hard problem: {pentest_check.record_problems(rec)}")
+    if not pentest_check.evidence_warnings(rec):
+        bad.append("unbound web finding must warn")
+    # a non-web finding with no binding does not warn
+    ip = {"id": "f2", "severity": "low", "target": "192.0.2.10:8080", "confirmed": True,
+          "evidence": [{"source": "artex", "kind": "note", "detail": "open port"}]}
+    if pentest_check.evidence_warnings(dict(base, scope=dict(base["scope"], targets=["192.0.2.0/24"]), findings=[ip])):
+        bad.append("a non-web finding must not warn on bound traffic")
+
+    # traffic_bound claimed with no export artifact: a hard problem
+    bound_no_export = dict(base, findings=[dict(web, traffic_bound=True)])
+    if not any(f == "findings[0]" and "no evidence export" in m for f, m in pentest_check.record_problems(bound_no_export)):
+        bad.append(f"a traffic-bound finding with no export must fail: {pentest_check.record_problems(bound_no_export)}")
+    # with the export artifact present it passes
+    with_export = dict(base, findings=[dict(web, traffic_bound=True)],
+                       artifacts=[{"file": "web-artex-20261201T090000Z-0f0f.evidence.zip", "sha256": "b" * 64}])
+    if pentest_check.record_problems(with_export):
+        bad.append(f"a traffic-bound finding with the export must pass: {pentest_check.record_problems(with_export)}")
+
+    # a record that also fails hard (an out-of-scope finding) keeps the warning out of the way of the hard hits:
+    # check() returns fail, the hard hit is in hits (so a finding opens), and the warning rides in detail, not evidence
+    outside = dict(web, traffic_bound=False, target="https://elsewhere.example.net/x")
+    fails_and_warns = dict(base, findings=[dict(web, traffic_bound=False), outside])
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / f"{fails_and_warns['run_id']}.json").write_text(json.dumps(fails_and_warns))
+        code, out = pt_main("gate", tmp)
+        if code != 1 or "outside the scope" not in out:
+            bad.append(f"a failing record must still show its hard hit, not only the warning: exit {code}: {out}")
+
+    # the gate check() over a directory returns warn (exit 0), not fail, for the unbound case
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / f"{rec['run_id']}.json").write_text(json.dumps(rec))
+        code, out = pt_main("gate", tmp)
+        if code != 0 or "pass (" in out or "fail (" in out or "no bound traffic" not in out:
+            bad.append(f"gate on an unbound web finding should warn (exit 0): exit {code}: {out}")
+
+    # the hand-over trust comes from a validation file beside the record, not the record's own flag. With no
+    # validation, the unbound web finding is dropped from the hand-over and listed as refused; the rest go over.
+    ip_finding = {"id": "f2", "severity": "high", "target": "app.example.internal:22", "confirmed": True,
+                  "evidence": [{"source": "artex", "kind": "note", "detail": "ssh open"}]}
+    rec2 = dict(base, findings=[dict(web, traffic_bound=False), ip_finding])
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp) / f"{rec2['run_id']}.json"
+        p.write_text(json.dumps(rec2))
+        # a hand-edited "trusted": true must not get past the control: trust comes from the validation file
+        p.write_text(json.dumps(dict(rec2, backend=dict(rec2["backend"], trusted=True))))
+        code, out = pt_main("handover", str(p), "--json")
+        data = json.loads(out)
+        if code != 0 or data["refused_unbound_web"] != ["f1"] or any(" f1 " in d["title"] for d in data["drafts"]):
+            bad.append(f"an edited trusted flag must not pass the control; the web finding must be refused: {out[:400]}")
+        if not any("app.example.internal:22" in d["title"] for d in data["drafts"]):
+            bad.append(f"the non-web finding must still be handed over: {out[:400]}")
+        # a real validation file, keyed on this backend, version, model and (empty) assembly, makes it trusted
+        val = {"result": "trusted", "backend": {"name": "artex", "version": "0.7.0"}, "model": {"route": "local", "name": "m"},
+               "assembly": None}
+        (Path(tmp) / f"{rec2['run_id']}.validation.json").write_text(json.dumps(val))
+        p.write_text(json.dumps(rec2))
+        code, out = pt_main("handover", str(p), "--json")
+        data = json.loads(out)
+        if code != 0 or data["refused_unbound_web"] or not data["backend_trusted"]:
+            bad.append(f"a validated backend must hand the web finding over, not refuse it: {out[:400]}")
+        if not any(" f1 " in d["title"] for d in data["drafts"]):
+            bad.append(f"the web finding must be drafted when the backend is validated: {out[:400]}")
     return bad
 
 
