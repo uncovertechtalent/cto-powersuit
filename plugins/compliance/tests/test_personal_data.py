@@ -34,7 +34,8 @@ def scan(text, allowed=(), skip_roles=True, country_code="49"):
 
 
 class Ctx:
-    """The parts of the gate's ctx the rule uses."""
+    """The parts of the gate's ctx the rule uses. Differences from run.py: no default excludes, exclude matched with
+    PurePosixPath.match only (run.py also matches by prefix), and read is strict (run.py replaces bad bytes)."""
 
     def __init__(self, root, options=None):
         self.root = root
@@ -128,6 +129,20 @@ class EdgeCases(unittest.TestCase):
         self.assertEqual(scan("Tel: 030 98765432", ["+49 30 98765432"]), [])
         self.assertEqual(scan("Call +49 30 98765432", ["030 98765432"]), [])
         self.assertEqual(scan("Call 0049 30 98765432", ["+49 30 98765432"]), [])
+
+    def test_allowed_phone_trunk_zero_in_brackets(self):
+        self.assertEqual(scan("Tel. +49 (0)30 98765432"), ["phone"])
+        self.assertEqual(scan("Tel. +49 (0)30 98765432", ["+49 30 98765432"]), [])
+        self.assertEqual(scan("Tel. +49 30 98765432", ["+49 (0)30 98765432"]), [])
+        self.assertEqual(scan("Tel. 030 98765432", ["+49 (0)30 98765432"]), [])
+
+    def test_unreadable_file_is_a_hit(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "bad.md").write_bytes(b"\xff\xfe broken")
+            r = pd.check(Ctx(Path(d)))
+        self.assertEqual([h["snippet"] for h in r["hits"]], ["file not readable"])
+        self.assertIn("1 not readable", r["detail"])
 
     def test_allowed_national_is_not_any_country(self):
         self.assertEqual(scan("Call +1 309 876 5432", ["030 98765432"]), ["phone"])

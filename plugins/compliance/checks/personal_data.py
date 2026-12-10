@@ -93,6 +93,7 @@ PHONE_SHAPE = re.compile(r"^(?:tel:\s*)?(?:\+|00|0)[\d ./()\-]+$", re.I)
 def phone_intl(value, country_code):
     """The international digits of a phone number as written; a national number gets country_code."""
     v = re.sub(r"^tel:\s*", "", value.strip(), flags=re.I)
+    v = re.sub(r"^((?:\+|00)\d{1,3})\s*\(0\)", r"\1", v)  # +49 (0)30 ...: the (0) is the trunk prefix, not dialled
     d = digits(v)
     if v.startswith("+"):
         return d
@@ -239,12 +240,15 @@ def check(ctx):
         return {"result": "n/a", "detail": "no text file under " + ", ".join(o["roots"]), "hits": []}
 
     counts = {k: 0 for k in kinds}
+    unreadable = 0
     bad = set()
     for f in files:
         rel = ctx.rel(f)
         try:
             text = ctx.read(f)
         except (UnicodeDecodeError, OSError):  # the gate's ctx.read replaces bad bytes; this guards other callers
+            unreadable += 1
+            hits.append({"file": rel, "line": 1, "snippet": "file not readable", "rule": "unreadable"})
             continue
         for n, line in enumerate(text.splitlines(), 1):
             reported = set()
@@ -257,7 +261,8 @@ def check(ctx):
                 hits.append({"file": rel, "line": n, "snippet": SNIPPETS[kind], "rule": kind})
 
     detail = (f"{len(files)} files under {', '.join(o['roots'])}: {len(bad)} with personal data ("
-              + ", ".join(f"{k} {counts[k]}" for k in kinds) + ")")
+              + ", ".join(f"{k} {counts[k]}" for k in kinds) + ")"
+              + (f", {unreadable} not readable" if unreadable else ""))
     if hits:
         return {"result": "fail", "detail": detail,
                 "hits": sorted(hits, key=lambda h: (h["file"], h["line"], h["snippet"]))}
