@@ -37,7 +37,7 @@
     {
       "name": "compliance",
       "source": "./plugins/compliance",
-      "description": "Control map to ISO 27001, TISAX, NIS2 and GDPR by number, AI Act triage and a website legal baseline, with gate checks for security.txt and third-party requests.",
+      "description": "Control map to ISO 27001, TISAX, NIS2 and GDPR by number, AI Act triage and a website legal baseline, with gate checks for security.txt, third-party requests and personal data.",
       "category": "development",
       "skills": [
         "./skills/ai-act-triage",
