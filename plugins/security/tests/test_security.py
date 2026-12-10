@@ -3302,10 +3302,12 @@ def pentest_purge_and_retention_gate():
                          {"file": "retain-tools-20261201T090000Z-aa01.evidence.zip", "sha256": "c" * 64}]}
     with tempfile.TemporaryDirectory() as tmp:
         runs = Path(tmp)
-        (runs / f"{rec['run_id']}.json").write_text(json.dumps(rec))
+        rec_path = runs / f"{rec['run_id']}.json"
+        rec_path.write_text(json.dumps(rec))
+        rec_bytes = rec_path.read_bytes()
         for a in rec["artifacts"]:
             (runs / a["file"]).write_text("captured data")
-        # the gate warns about a run past its retention that is not purged
+        # the gate warns about a run past its retention that has no marker
         code, out = pt_main("gate", str(runs))
         if code != 0 or "past its 1-day retention" not in out:
             bad.append(f"gate should warn on a run past retention (exit 0): exit {code}: {out}")
@@ -3313,41 +3315,87 @@ def pentest_purge_and_retention_gate():
         code, out = pt_main("purge", str(runs), "--now", "2026-12-10")
         if code != 0 or "would purge" not in out or not all((runs / a["file"]).is_file() for a in rec["artifacts"]):
             bad.append(f"dry-run purge must remove nothing: exit {code}: {out}")
-        # apply removes the artifacts, marks the record purged, writes a deletion record
+        # apply removes the artifacts, writes a marker beside the record, writes a deletion record, leaves the record unchanged
         code, out = pt_main("purge", str(runs), "--apply", "--now", "2026-12-10")
-        after = json.loads((runs / f"{rec['run_id']}.json").read_text())
-        delrecs = [p for p in runs.glob("purge-*.json")]
+        marker_path = runs / f"{rec['run_id']}.purged.json"
+        delrecs = list(runs.glob("purge-*.json"))
         if code != 0 or any((runs / a["file"]).is_file() for a in rec["artifacts"]):
             bad.append(f"apply purge must delete the artifact files: exit {code}: {out}")
-        if not (isinstance(after.get("purged"), dict) and after["purged"].get("record") and len(after["purged"]["files"]) == 2):
-            bad.append(f"the record must be marked purged: {after.get('purged')}")
+        if rec_path.read_bytes() != rec_bytes:
+            bad.append("the run record must be left byte-for-byte unchanged by purge")
+        if not marker_path.is_file():
+            bad.append("purge must write a <run_id>.purged.json marker")
+        else:
+            m = json.loads(marker_path.read_text())
+            if m.get("schema") != "pentest-purge-marker/1" or m.get("run_id") != rec["run_id"] or len(m.get("files", [])) != 2:
+                bad.append(f"the marker is wrong: {m}")
         if len(delrecs) != 1:
             bad.append(f"one deletion record expected: {[p.name for p in delrecs]}")
         else:
             d = json.loads(delrecs[0].read_text())
             if d.get("schema") != "pentest-purge/1" or d["removed"][0]["run_id"] != rec["run_id"] or "captured data" in delrecs[0].read_text():
                 bad.append(f"deletion record wrong or holds data: {d}")
-        # the purged record no longer warns, and the deletion record passes the gate
+            if json.loads(marker_path.read_text()).get("record") != delrecs[0].name:
+                bad.append("the marker must name the deletion record")
+        # the purged run no longer warns, and the marker and deletion record pass the gate
         code, out = pt_main("gate", str(runs))
         if code != 0 or "past its" in out:
-            bad.append(f"a purged run must not warn, and the deletion record must pass: exit {code}: {out}")
-        # a rerun does nothing (idempotent)
+            bad.append(f"a purged run must not warn, and the marker and deletion record must pass: exit {code}: {out}")
+        # a rerun does nothing (the marker is present)
         code, out = pt_main("purge", str(runs), "--apply", "--now", "2026-12-10")
         if code != 0 or "nothing past retention" not in out or len(list(runs.glob("purge-*.json"))) != 1:
             bad.append(f"a second purge must do nothing: exit {code}: {out}")
 
-    # gate unit checks on the purge marker and deletion record
-    bad_marker = dict(rec, purged={"files": "x"})
-    if not any(f == "purged" for f, _ in pentest_check.record_problems(bad_marker)):
-        bad.append("a malformed purged marker must be a problem")
-    good_marker = dict(rec, purged={"at": "2026-12-03T02:00:00Z", "record": "purge-x.json", "files": []})
-    if any(f == "purged" for f, _ in pentest_check.record_problems(good_marker)):
-        bad.append("a well-formed purged marker must pass")
+    # gate unit checks on the marker and the deletion record
+    if not pentest_check.marker_file_problems({"schema": "pentest-purge-marker/1", "files": "x"}):
+        bad.append("a malformed marker must be a problem")
+    if pentest_check.marker_file_problems({"schema": "pentest-purge-marker/1", "run_id": "r", "at": "2026-12-03T02:00:00Z",
+                                           "record": "purge-x.json", "files": []}):
+        bad.append("a well-formed marker must pass")
     if pentest_check.purge_record_problems({"schema": "pentest-purge/1", "purged_at": "2026-12-03T02:00:00Z",
                                             "removed": [{"run_id": "r", "files": []}]}):
         bad.append("a well-formed deletion record must pass")
     if not pentest_check.purge_record_problems({"schema": "pentest-purge/1", "purged_at": "x", "removed": "y"}):
         bad.append("a malformed deletion record must fail")
+    return bad
+
+
+@test
+def pentest_purge_path_guard_and_team_patterns():
+    """purge deletes only plain artifacts of the run (no traversal); the scrub reads the team's gate/gate.json patterns."""
+    bad = []
+    # a record whose artifact name escapes the folder: purge refuses it and deletes nothing outside
+    rec = {"schema": "pentest-run/1", "run_id": "evil-tools-20261201T090000Z-bb02",
+           "backend": {"name": "tools", "version": "nmap+nuclei", "experimental": False, "trusted": False},
+           "model": {"route": "none", "name": ""},
+           "scope": {"name": "evil", "sha256_start": "a" * 64, "sha256_end": "a" * 64, "targets": ["app.example.internal"],
+                     "exclusions": [], "retention_days": 1,
+                     "window": {"start": "2026-12-01T08:00:00+01:00", "end": "2026-12-01T18:00:00+01:00"}},
+           "started": "2026-12-01T09:00:00Z", "finished": "2026-12-01T10:00:00Z", "budget": {"seconds": 60},
+           "state": "complete", "assets": [], "findings": [],
+           "artifacts": [{"file": "../sentinel.txt", "sha256": "b" * 64}]}
+    with tempfile.TemporaryDirectory() as tmp:
+        runs = Path(tmp) / "runs"
+        runs.mkdir()
+        sentinel = Path(tmp) / "sentinel.txt"
+        sentinel.write_text("must survive")
+        (runs / f"{rec['run_id']}.json").write_text(json.dumps(rec))
+        code, out = pt_main("purge", str(runs), "--apply", "--now", "2026-12-10")
+        if not sentinel.is_file():
+            bad.append("purge followed a path-traversal artifact name and deleted a file outside the runs folder")
+        if "refused to delete" not in out:
+            bad.append(f"purge must report the refused artifact name: {out}")
+    # the scrub reads a custom pattern from gate/gate.json found above the runs folder
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "gate").mkdir()
+        (Path(tmp) / "gate" / "gate.json").write_text(json.dumps(
+            {"rules": {"security.secrets": {"options": {"patterns": {"house": ["XYZZY[0-9]{4}", "XYZZY****"]}}}}}))
+        runs = Path(tmp) / "security" / "pentest" / "runs"
+        runs.mkdir(parents=True)
+        kinds = pentest.secret_kinds(runs)
+        red, n = pentest.SECRETS.redact("token XYZZY1234 here", kinds)
+        if n != 1 or "XYZZY1234" in red or "XYZZY****" not in red:
+            bad.append(f"the scrub did not use the team's gate/gate.json pattern: {red!r}")
     return bad
 
 
