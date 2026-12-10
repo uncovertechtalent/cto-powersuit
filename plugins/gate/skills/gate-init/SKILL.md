@@ -31,7 +31,7 @@ Sets up the gate in the repository the user is working in. After setup, every pu
 
 Each run writes `gate/latest.json` (history and findings; the workflow commits it), `gate/summary.md`, `gate/runs/<timestamp>-<id>.json` (kept as a workflow artifact for 90 days) and `gate/.result`.
 
-Starter rules: `gate.placeholders` (`TODO`, `TBD` and fill-in markers in Markdown and HTML), `gate.schedule` (the weekly run happened), `gate.actions-pinned` (every action from outside the repository is pinned to a full commit SHA) and `gate.rule-fixtures` (every blocking rule passes its pass fixture, fails its fail fixture and has a recorded false-positive test) and `gate.tier-changes` (lowering a rule's tier needs a record that names a second person as the approver).
+Starter rules: `gate.placeholders` (`TODO`, `TBD` and fill-in markers in Markdown and HTML); `gate.schedule` (the weekly run happened); `gate.actions-pinned` (every action from outside the repository is pinned to a full commit SHA); `gate.rule-fixtures` (every blocking rule passes its pass fixture, fails its fail fixture and has a recorded false-positive test); and `gate.tier-changes` (lowering a rule's tier needs a record that names a second person as the approver).
 
 ## Steps
 

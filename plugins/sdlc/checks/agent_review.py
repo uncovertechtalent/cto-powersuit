@@ -53,7 +53,17 @@ def person(name):
 def check(ctx):
     o = ctx.options
     cfile = ctx.root / o["commits_file"]
-    commits = json.loads(cfile.read_text(encoding="utf-8")) if cfile.is_file() else from_git(ctx, o)
+    if cfile.is_file():
+        try:
+            commits = json.loads(ctx.read(cfile))
+        except ValueError:
+            return {"result": "fail", "detail": f"{o['commits_file']} is not valid JSON",
+                    "hits": [{"file": o["commits_file"], "snippet": "not valid JSON"}]}
+        if not isinstance(commits, list):
+            return {"result": "fail", "detail": f"{o['commits_file']} is not a list of commits",
+                    "hits": [{"file": o["commits_file"], "snippet": "not a list of commits"}]}
+    else:
+        commits = from_git(ctx, o)
     if commits is None:
         return {"result": "n/a", "detail": "no git history and no commits file at the root"}
     if o["since"]:
