@@ -3030,6 +3030,8 @@ class FakeArtex:
                 for b in blist:
                     zf.writestr(f"evidence/{fid}/{b}/request.txt", "GET / HTTP/1.1\n")
                     zf.writestr(f"evidence/{fid}/{b}/response.txt", "HTTP/1.1 200 OK\n")
+            for fid in spec.get("loose", []):  # a file directly under the finding folder, with no binding folder
+                zf.writestr(f"evidence/{fid}/summary.md", "a note, not a bound exchange\n")
             if spec.get("manifest", True):
                 zf.writestr("manifest.json", json.dumps({"findings": list(bindings)}))
         return buf.getvalue()
@@ -3100,6 +3102,7 @@ def pentest_artex_evidence_import():
     cases = [
         ("bound", {"bindings": {"31": ["b1"]}}, True, None),
         ("bound, no manifest", {"bindings": {"31": ["b1"]}, "manifest": False}, True, "no manifest.json"),
+        ("loose file, no binding folder", {"loose": ["31"]}, False, None),
         ("export missing", None, False, "evidence export:"),
         ("not a zip", "notzip", False, "not a readable zip"),
     ]
@@ -3187,6 +3190,16 @@ def pentest_evidence_gate_and_handover():
     if pentest_check.record_problems(with_export):
         bad.append(f"a traffic-bound finding with the export must pass: {pentest_check.record_problems(with_export)}")
 
+    # a record that also fails hard (an out-of-scope finding) keeps the warning out of the way of the hard hits:
+    # check() returns fail, the hard hit is in hits (so a finding opens), and the warning rides in detail, not evidence
+    outside = dict(web, traffic_bound=False, target="https://elsewhere.example.net/x")
+    fails_and_warns = dict(base, findings=[dict(web, traffic_bound=False), outside])
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / f"{fails_and_warns['run_id']}.json").write_text(json.dumps(fails_and_warns))
+        code, out = pt_main("gate", tmp)
+        if code != 1 or "outside the scope" not in out:
+            bad.append(f"a failing record must still show its hard hit, not only the warning: exit {code}: {out}")
+
     # the gate check() over a directory returns warn (exit 0), not fail, for the unbound case
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / f"{rec['run_id']}.json").write_text(json.dumps(rec))
@@ -3194,18 +3207,33 @@ def pentest_evidence_gate_and_handover():
         if code != 0 or "pass (" in out or "fail (" in out or "no bound traffic" not in out:
             bad.append(f"gate on an unbound web finding should warn (exit 0): exit {code}: {out}")
 
-    # the hand-over refuses the unbound web finding from an untrusted backend, passes it when trusted
+    # the hand-over trust comes from a validation file beside the record, not the record's own flag. With no
+    # validation, the unbound web finding is dropped from the hand-over and listed as refused; the rest go over.
+    ip_finding = {"id": "f2", "severity": "high", "target": "app.example.internal:22", "confirmed": True,
+                  "evidence": [{"source": "artex", "kind": "note", "detail": "ssh open"}]}
+    rec2 = dict(base, findings=[dict(web, traffic_bound=False), ip_finding])
     with tempfile.TemporaryDirectory() as tmp:
-        p = Path(tmp) / f"{rec['run_id']}.json"
-        p.write_text(json.dumps(rec))
-        code, out = pt_main("handover", str(p))
-        if code != 1 or "no bound traffic" not in out:
-            bad.append(f"handover must refuse an unbound web finding from an untrusted backend: exit {code}: {out}")
-        trusted = dict(rec, backend=dict(rec["backend"], trusted=True))
-        p.write_text(json.dumps(trusted))
-        code, out = pt_main("handover", str(p))
-        if code != 0 or "no bound traffic" not in out:
-            bad.append(f"handover from a trusted backend must pass with a note: exit {code}: {out}")
+        p = Path(tmp) / f"{rec2['run_id']}.json"
+        p.write_text(json.dumps(rec2))
+        # a hand-edited "trusted": true must not get past the control: trust comes from the validation file
+        p.write_text(json.dumps(dict(rec2, backend=dict(rec2["backend"], trusted=True))))
+        code, out = pt_main("handover", str(p), "--json")
+        data = json.loads(out)
+        if code != 0 or data["refused_unbound_web"] != ["f1"] or any(" f1 " in d["title"] for d in data["drafts"]):
+            bad.append(f"an edited trusted flag must not pass the control; the web finding must be refused: {out[:400]}")
+        if not any("app.example.internal:22" in d["title"] for d in data["drafts"]):
+            bad.append(f"the non-web finding must still be handed over: {out[:400]}")
+        # a real validation file, keyed on this backend, version, model and (empty) assembly, makes it trusted
+        val = {"result": "trusted", "backend": {"name": "artex", "version": "0.7.0"}, "model": {"route": "local", "name": "m"},
+               "assembly": None}
+        (Path(tmp) / f"{rec2['run_id']}.validation.json").write_text(json.dumps(val))
+        p.write_text(json.dumps(rec2))
+        code, out = pt_main("handover", str(p), "--json")
+        data = json.loads(out)
+        if code != 0 or data["refused_unbound_web"] or not data["backend_trusted"]:
+            bad.append(f"a validated backend must hand the web finding over, not refuse it: {out[:400]}")
+        if not any(" f1 " in d["title"] for d in data["drafts"]):
+            bad.append(f"the web finding must be drafted when the backend is validated: {out[:400]}")
     return bad
 
 
