@@ -3418,6 +3418,15 @@ def pentest_out_of_scope_points_to_incident():
                             env=pt_tools(tmp, nmap_xml="nmap.xml"))
         if "/reliability:incident" in out:
             bad.append(f"a clean run must not raise the incident path: {out[-300:]}")
+    # the structured check (not a message-text match) names the event for an out-of-scope asset and finding, not a clean run
+    scope = {"targets": ["192.0.2.0/24"], "exclusions": ["192.0.2.1"]}
+    if not pentest_check.out_of_scope({"scope": scope, "assets": [{"address": "203.0.113.7"}], "findings": []}):
+        bad.append("an out-of-scope asset must be named")
+    if not pentest_check.out_of_scope({"scope": scope, "assets": [], "findings": [{"target": "http://203.0.113.7/x"}]}):
+        bad.append("an out-of-scope finding must be named")
+    if pentest_check.out_of_scope({"scope": scope, "assets": [{"address": "192.0.2.10"}],
+                                   "findings": [{"target": "192.0.2.10:8080"}]}):
+        bad.append("an in-scope run must not be named out of scope")
     return bad
 
 
