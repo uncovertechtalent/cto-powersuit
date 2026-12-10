@@ -1,0 +1,53 @@
+{
+ "name": "doors",
+ "status": "CLEAN",
+ "inapplicable_reason": "",
+ "checked": 0,
+ "skipped": 0,
+ "hits": [],
+ "checks": [
+  {
+   "name": "browser-extensions",
+   "ran": true,
+   "reason": ""
+  }
+ ],
+ "notes": [
+  "Browser extensions: 1 checked, against 9014 known malicious ones."
+ ],
+ "submetrics": {},
+ "reach": {},
+ "duration_s": 0.0,
+ "leads": [
+  {
+   "check": "browser-accounts",
+   "location": "selected (Person): s***@example.org",
+   "what": "A browser here is signed in and syncing to this account. Is it yours?",
+   "usual_reason": "Usually your own account. A browser signed in to someone else's account sends them your history, saved passwords and open tabs - a common way partners keep watch. Sign out of any account that is not yours.",
+   "observed": ""
+  }
+ ],
+ "doors": [
+  {
+   "door": "browser:all-sites-extensions",
+   "state": "open",
+   "title": "1 browser extension(s) can read and change every website you visit",
+   "why": "Such an extension sees your passwords, messages and banking as you type them. Many are fine (password managers, ad blockers); one you don't recognise is a way in.",
+   "fix": "Open the browser's extensions page and remove any you don't know or no longer use.",
+   "setting": "",
+   "severity": "low",
+   "observed": "Synthetic reads-everything extension (selected Default)"
+  },
+  {
+   "door": "browser:ad-blocker",
+   "state": "open",
+   "title": "No ad blocker was found in your browsers",
+   "why": "Some spyware has been delivered through ordinary-looking ads. A good ad blocker stops most of them from loading at all.",
+   "fix": "Install uBlock Origin from your browser's own extension store (on Chrome, uBlock Origin Lite), or use the Brave browser, which blocks ads by itself.",
+   "setting": "",
+   "severity": "low",
+   "observed": ""
+  }
+ ],
+ "browser_family": "chromium"
+}

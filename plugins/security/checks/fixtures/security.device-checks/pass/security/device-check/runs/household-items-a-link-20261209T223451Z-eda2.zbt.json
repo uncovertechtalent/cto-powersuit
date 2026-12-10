@@ -1,0 +1,21 @@
+{
+  "level": "worth-a-look",
+  "links": [
+    {
+      "link": "https://paypa1-login.example.invalid/verify",
+      "host": "paypa1-login.example.invalid",
+      "shown_host": "paypa1-login.example.invalid",
+      "level": "worth-a-look",
+      "reasons": [
+        {
+          "level": "worth-a-look",
+          "text": "imitates PayPal but is not one of its real sites (paypal.com, paypal.me)"
+        }
+      ],
+      "indicators": []
+    }
+  ],
+  "phrases": [],
+  "link_count": 1,
+  "tool": "zero-breach-toolkit link check"
+}
