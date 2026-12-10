@@ -1,6 +1,6 @@
 # compliance
 
-Compliance groundwork kept in the repository. A control map links the team's own controls and evidence to ISO/IEC 27001 Annex A, TISAX (VDA ISA), NIS2 and GDPR by number. An AI register triages every AI use under the EU AI Act and prepares the questions for legal review. A legal baseline gives a public website an Impressum, a privacy page, a security.txt and pages that load nothing from third parties. Two gate checks report an expired or incomplete security.txt and third-party loads in HTML.
+Compliance groundwork kept in the repository. A control map links the team's own controls and evidence to ISO/IEC 27001 Annex A, TISAX (VDA ISA), NIS2, GDPR, DORA and the EU AI Act by number, with rows for teams that let an agent test their own systems. An AI register triages every AI use under the EU AI Act and prepares the questions for legal review. A legal baseline gives a public website an Impressum, a privacy page, a security.txt and pages that load nothing from third parties. Two gate checks report an expired or incomplete security.txt and third-party loads in HTML.
 
 The module holds no text of any standard. Standards are licensed: under the terms of the standards publishers (for example DIN Media AGB 5.4), processing their text with AI tools needs a separate licence. The templates and skills use clause, control and question numbers only, and the client fills the titles from their own licensed copy. EU legal acts are cited by article number with a link to EUR-Lex.
 
@@ -16,8 +16,8 @@ claude plugin install compliance@cto-powersuit
 
 | Skill | What it does |
 |---|---|
-| `/compliance:control-map` | Copies the control map, sets the frameworks in scope, lists the team's controls with owners and evidence, proposes the requirement numbers each control covers for the owners to confirm, and reports the gaps. |
-| `/compliance:ai-act-triage` | Finds the AI uses in the repository and with the user, records the team's role, classifies each use as prohibited (Art 5), high-risk (Annex III or Annex I), transparency (Art 50) or minimal, adds provider obligations for general-purpose AI models, and writes the questions for legal review. |
+| `/compliance:control-map` | Copies the control map, sets the frameworks in scope, lists the team's controls with owners and evidence, proposes the requirement numbers each control covers for the owners to confirm, and reports the gaps. For agent-run testing it proposes the rows ISO/IEC 27001:2022 A.8.34, A.5.3, and A.8.15, DORA Art 26(2), DORA RTS (EU) 2025/1190 Art 9(6), and AI Act Art 4 and Art 26, each with the team's control and the evidence the security and reliability modules write. |
+| `/compliance:ai-act-triage` | Finds the AI uses in the repository and with the user, records the team's role, classifies each use as prohibited (Art 5), high-risk (Annex III or Annex I), transparency (Art 50) or minimal, adds provider obligations for general-purpose AI models, and writes the questions for legal review. Carries a row template for a pentest agent, with the facts that would change its class. |
 | `/compliance:legal-baseline` | Copies and fills the Impressum, the privacy page and security.txt, finds every third-party request on page load, replaces each one with a self-hosted file or a click-to-load embed, and sets up the two gate checks. |
 
 Every skill checks the overlay first: `$POWERSUIT_OVERLAY/compliance/` (see the root README). Use it for your frameworks in scope, your control ids and owners, your lawyer's contact and your site roots.
@@ -28,7 +28,7 @@ The skills copy these files into the client repository on first use. An existing
 
 | File in the plugin | Lands at | What it is |
 |---|---|---|
-| `templates/compliance/control-map.csv` | `compliance/control-map.csv` | Columns `framework, number, title, control_id, owner, evidence, status, gap`. One row per ISO/IEC 27001:2022 Annex A control number, the NIS2 points of Art 20, Art 21(2) and Art 23, a set of GDPR articles, and a placeholder row for VDA ISA. `title` stays empty for the client |
+| `templates/compliance/control-map.csv` | `compliance/control-map.csv` | Columns `framework, number, title, control_id, owner, evidence, status, gap`. One row per ISO/IEC 27001:2022 Annex A control number, the NIS2 points of Art 20, Art 21(2) and Art 23, a set of GDPR articles, a placeholder row for VDA ISA, and the rows agent-run testing touches: DORA Art 26(2), DORA RTS (EU) 2025/1190 Art 9(6), AI Act Art 4 and Art 26. `title` stays empty for the client |
 | `templates/compliance/ai-register.md` | `compliance/ai-register.md` | AI register with the docs front matter: AI uses, general-purpose AI models provided, the application dates and a change log |
 | `templates/.well-known/security.txt` | `<site root>/.well-known/security.txt` | RFC 9116 fields with placeholders: Contact, Expires, Preferred-Languages, Canonical, optional Policy, Encryption, Acknowledgments |
 | `templates/legal/impressum.md` | `legal/impressum.md` | Impressum skeleton under § 5 DDG with the docs front matter |

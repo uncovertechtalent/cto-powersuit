@@ -9,7 +9,7 @@ description: >
   builds, buys or ships an AI feature, or before a customer or auditor asks for
   the AI inventory. Activates on "/ai-act-triage", "AI Act", "is this high
   risk", "classify our AI", "AI register", "AI inventory", "do we fall under the
-  AI Act".
+  AI Act", "register our pentest agent".
 user-invocable: true
 ---
 
@@ -55,6 +55,16 @@ This triage prepares the question for legal review. A lawyer confirms the classi
 7. **Prepare the legal review.** For each row with class `prohibited` or `high-risk`, each row that relies on Art 6(3), each role change under Art 25 and each row the user is unsure about: write the question for the lawyer in one or two sentences, with the facts of the use and the article numbers. Set `Legal review` to `open`. Only the lawyer's answer changes it to a date and a name.
 8. **Check.** Every row has a role, a class, a basis (or `none` for minimal), a date and a legal review state. No row holds text copied from the regulation.
 9. **Report.**
+
+## A pentest agent
+
+When the team runs an agent that tests its own systems (`/security:pentest` with an agentic backend, a red-team run), add one row per agent and purpose from this template in step 2, and fill the angle brackets from the scope file and the run records:
+
+```text
+| AI-0NN | Pentest agent: <backend and version> drives scans and exploit checks against the team's own systems inside a written scope, from <where it runs> | <deployer; provider when the team assembled the agent itself and puts it into service under its own name: flag for the lawyer> | <model and version, its host (local, rented GPU, or third-party API), and the tool's supplier and licence> | Find vulnerabilities in the team's own systems inside an authorised scope and window | <the team's own staff; people whose personal data sits on the tested systems> | minimal | none: no Annex III point names the use; point 2 covers safety components of critical infrastructure, and the agent is not one (Art 6(2)) | 2025-02-02 | Art 4; Art 26 as the benchmark for oversight and logs | open | <in use, planned, stopped> |
+```
+
+`Legal review` starts `open`: the class rests on the reading that no Annex III point names the use, which a lawyer confirms. Three facts change the class, and each goes to the lawyer: the agent serves as a safety component in the operation of critical digital infrastructure (Annex III point 2), the agent's output is used to evaluate people (for example staff who fall for a phishing test), or the team places the agent on the market for others. The model's host decides what data leaves the estate: a third-party API host is a supplier in the control map, and a processor under GDPR Art 28 when personal data reaches it. The control map rows for agent-run testing are in `/compliance:control-map`, step 6.
 
 ## Dates
 
