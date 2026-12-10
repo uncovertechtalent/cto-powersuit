@@ -3505,6 +3505,115 @@ def pentest_strix_stop_child_stops_a_real_process():
 
 
 @test
+def pentest_operator_and_approver():
+    """The run names the human tester (operator) and an optional approver distinct from them, from the scope or a flag."""
+    bad = []
+    today = datetime.date.today()
+    errs, _ = pentest.validate_scope(pt_scope(operator={"name": ""}), today)
+    if not any("operator" in e for e in errs):
+        bad.append("an operator with no name is not an error")
+    errs, _ = pentest.validate_scope(pt_scope(operator="Tess <t@e>", approver="Tess <t@e>"), today)
+    if not any("different person" in e for e in errs):
+        bad.append("an approver equal to the operator is not an error")
+    errs, _ = pentest.validate_scope(pt_scope(operator="Tess Tester <tess@example.com>", approver="Avery <avery@example.com>"), today)
+    if errs:
+        bad.append(f"a valid operator and approver give errors: {errs}")
+    for text, want in (("Tess Tester <tess@example.com>", ("Tess Tester", "tess@example.com")), ("Tess Tester", ("Tess Tester", "")),
+                       ("<tess@example.com>", ("", "tess@example.com")), ("   ", None)):
+        p = pentest.parse_person(text)
+        got = None if p is None else (p["name"], p["email"])
+        if got != want:
+            bad.append(f"parse_person({text!r}) is {got}, want {want}")
+    with tempfile.TemporaryDirectory() as tmp:  # the scope's operator and approver reach the record; it stays clean
+        scope = pt_write_scope(tmp, pt_scope(operator="Tess Tester <tess@example.com>",
+                                             approver={"name": "Avery Approver", "email": "avery@example.com"}))
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp))
+        r = pt_records(runs)[0]
+        if r.get("operator") != {"name": "Tess Tester", "email": "tess@example.com"}:
+            bad.append(f"the operator was not copied from the scope: {r.get('operator')}")
+        if r.get("approver") != {"name": "Avery Approver", "email": "avery@example.com"}:
+            bad.append(f"the approver was not copied from the scope: {r.get('approver')}")
+        if "commit" not in r["scope"]:
+            bad.append("the record carries no scope commit field")
+        if pentest_check.record_problems(r):
+            bad.append(f"a clean run with a distinct operator and approver has gate problems: {pentest_check.record_problems(r)}")
+    with tempfile.TemporaryDirectory() as tmp:  # --operator overrides, and no operator is noted
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--operator", "Flag Person <flag@example.com>",
+                "--runs", runs, env=pt_tools(tmp))
+        if pt_records(runs)[0].get("operator") != {"name": "Flag Person", "email": "flag@example.com"}:
+            bad.append("--operator did not set the operator")
+    with tempfile.TemporaryDirectory() as tmp:
+        scope = pt_write_scope(tmp, pt_scope())
+        runs = Path(tmp) / "runs"
+        code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--runs", runs, env=pt_tools(tmp))
+        if "no operator is named" not in out:
+            bad.append("a run with no operator is not noted")
+        if pt_records(runs)[0].get("operator") != {"name": "", "email": ""}:
+            bad.append("an unnamed operator is not recorded as an empty object")
+    return bad
+
+
+@test
+def pentest_person_gate_rule():
+    """The gate checks the operator and approver: an approver is a named person and never the operator."""
+    bad = []
+
+    def base(**over):
+        r = {"schema": "pentest-run/1", "state": "complete", "scope": {"sha256_start": "a" * 64, "sha256_end": "a" * 64,
+             "targets": ["192.0.2.0/24"], "window": {}}, "assets": [], "findings": []}
+        r.update(over)
+        return r
+
+    def persons(rec):
+        return [m for f, m in pentest_check.record_problems(rec) if f in ("operator", "approver")]
+
+    op = {"name": "Tess Tester", "email": "tess@example.com"}
+    cases = [
+        ("no people", base(), 0),
+        ("operator only", base(operator=op), 0),
+        ("empty operator", base(operator={"name": "", "email": ""}), 0),
+        ("operator not an object", base(operator="Tess"), 1),
+        ("approver has no name", base(operator=op, approver={"email": "x@e"}), 1),
+        ("approver same name", base(operator=op, approver={"name": "tess tester", "email": "other@e"}), 1),
+        ("approver same email", base(operator=op, approver={"name": "Other", "email": "TESS@example.com"}), 1),
+        ("approver distinct", base(operator=op, approver={"name": "Avery", "email": "avery@e"}), 0),
+    ]
+    for name, rec, want in cases:
+        got = len(persons(rec))
+        if got != want:
+            bad.append(f"{name}: {got} person problems, want {want}: {persons(rec)}")
+    return bad
+
+
+@test
+def pentest_scope_commit_reads_git():
+    """scope_commit records the commit a scope file is at, whether it is tracked, and whether it was modified."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for args in (["git", "init", "-q", tmp], ["git", "-C", tmp, "config", "user.email", "t@example.com"],
+                     ["git", "-C", tmp, "config", "user.name", "Tess"]):
+            subprocess.run(args, check=True, capture_output=True)
+        f = Path(tmp) / "scope.json"
+        f.write_text("{}\n")
+        subprocess.run(["git", "-C", tmp, "add", "scope.json"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", tmp, "commit", "-q", "-m", "s"], check=True, capture_output=True)
+        head = subprocess.run(["git", "-C", tmp, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        c = pentest.scope_commit(str(f))
+        if c["commit"] != head or not c["tracked"] or c["modified"]:
+            bad.append(f"a committed scope: {c}, want commit {head}")
+        f.write_text("{ }\n")
+        if not pentest.scope_commit(str(f))["modified"]:
+            bad.append("a modified scope is not flagged modified")
+    c = pentest.scope_commit(str(Path(tempfile.gettempdir()) / "no-such-scope-not-in-git.json"))
+    if c["commit"] or c["tracked"]:
+        bad.append(f"a path outside a git work tree must give an empty commit: {c}")
+    return bad
+
+
+@test
 def pentest_handover_and_validation():
     bad = []
     with tempfile.TemporaryDirectory() as tmp:
