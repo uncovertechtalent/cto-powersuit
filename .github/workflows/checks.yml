@@ -49,6 +49,8 @@ jobs:
         run: python plugins/sdlc/tests/test_review_pr.py
       - name: Backup inventory tests
         run: python plugins/reliability/tests/test_backup_inventory.py
+      - name: Security clocks tests
+        run: python plugins/reliability/tests/test_security_clocks.py
       - name: Host log append tests
         run: python plugins/reliability/tests/test_host_log.py
       - name: Vault reference pack tests
