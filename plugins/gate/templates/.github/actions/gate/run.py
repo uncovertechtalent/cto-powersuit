@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # loading rule files must not leave __pycache__ in the repository
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 HERE = Path(__file__).resolve().parent
 NOW = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
 TS = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -317,6 +317,14 @@ def run_reporters(reporters, base, out, write_summary):
     return files, keys, None
 
 
+def tiers_now(config):
+    """The tier of every configured rule and of the test job, kept in latest.json so gate.tier-changes can see a lowering."""
+    tiers = {rid: (rc or {}).get("tier", "block") for rid, rc in (config.get("rules") or {}).items()}
+    if isinstance(config.get("tests"), dict):
+        tiers["tests"] = config["tests"].get("tier", "warn")
+    return tiers
+
+
 def summary_md(gate_name, overall, checks, findings, history, states):
     open_f = [f for f in findings if f["status"] == "open"]
     closed_f = sorted((f for f in findings if f["status"] == "closed"), key=lambda f: f.get("closed", ""), reverse=True)[:10]
@@ -450,7 +458,7 @@ def main():
 
     new_latest = dict(latest, findings=findings,
                       history=(latest["history"] + [{"ts": TS, "trigger": args.trigger, "sha": sha, "overall": overall, "findings_open": len(open_f), "warnings": warnings}])[-100:],
-                      last_run=TS, overall=overall, gate=record["gate"])
+                      last_run=TS, overall=overall, gate=record["gate"], tiers=tiers_now(config))
     if states is not None:
         new_latest["requirement_states"] = states
     files, keys, refusal = run_reporters(reporters, dict(record=record, latest=new_latest, checks=checks, findings=findings, requirements=requirements,

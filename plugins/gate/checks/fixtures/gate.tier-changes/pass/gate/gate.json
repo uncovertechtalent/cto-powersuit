@@ -1,0 +1,17 @@
+{
+  "name": "fixture-pass",
+  "rules": {
+    "docs.review": {"tier": "warn", "false_positive_test": {"date": "2026-10-01", "corpus": "docs/", "hits": 3, "legitimate": 0, "decision": "block: every hit was a stale page"}},
+    "gate.actions-pinned": {"tier": "block", "false_positive_test": {"date": "2026-10-11", "corpus": "workflows", "hits": 2, "legitimate": 0, "decision": "block"}},
+    "red-team.run-records": {"tier": "warn"},
+    "sdlc.traceability": {"tier": "off"},
+    "gate.tier-changes": {"tier": "block"}
+  },
+  "tests": {"tier": "warn", "command": "make check"},
+  "tier_changes": [
+    {"rule": "docs.review", "from": "block", "to": "warn", "date": "2026-11-02", "by": "Dana Example", "approved_by": "Lee Example", "reason": "the docs move to a new folder this week; back to block after the move"},
+    {"rule": "observability.alert-routes", "from": "block", "to": "removed", "date": "2026-11-20", "by": "Lee Example", "approved_by": "Sam Example", "reason": "alert rules moved to the platform repository, which gates them"},
+    {"rule": "sdlc.traceability", "from": "warn", "to": "off", "date": "2026-11-21", "by": "Sam Example", "approved_by": "Dana Example", "reason": "history import; on again after the import"},
+    {"rule": "tests", "from": "block", "to": "warn", "date": "2026-11-22", "by": "Dana Example", "approved_by": "Sam Example", "reason": "the runner image is being replaced"}
+  ]
+}

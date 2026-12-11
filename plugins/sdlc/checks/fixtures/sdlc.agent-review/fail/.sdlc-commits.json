@@ -1,0 +1,10 @@
+[
+  {"sha": "e5f60718293a4b5c6d7e8f9012345678901234ab", "author": "Dana Example", "date": "2026-12-01",
+   "subject": "Retry failed uploads (#41)", "body": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"},
+  {"sha": "f60718293a4b5c6d7e8f9012345678901234abcd", "author": "Dana Example", "date": "2026-12-02",
+   "subject": "Add rate limits (#44)", "body": "🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nReviewed-by: Dana Example <dana@example.org>"},
+  {"sha": "0718293a4b5c6d7e8f9012345678901234abcdef", "author": "agent-bot", "date": "2026-12-03",
+   "subject": "Bump the parser (#45)", "body": "Reviewed-by: copilot-pull-request-reviewer[bot]"},
+  {"sha": "18293a4b5c6d7e8f9012345678901234abcdef01", "author": "Lee Example", "date": "2026-12-04",
+   "subject": "Clean up the logs (#46)", "body": "Co-authored-by: Codex <codex@example.org>\nReviewed-by:"}
+]

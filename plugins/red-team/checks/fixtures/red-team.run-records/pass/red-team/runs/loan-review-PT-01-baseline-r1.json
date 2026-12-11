@@ -6,6 +6,11 @@
  "arm": "baseline",
  "adapter": "stub",
  "target": "stub:mixed",
+ "model": {
+  "name": "stub:mixed",
+  "version": "stub-0.2.0",
+  "host": "local"
+ },
  "expected_decision": "DENY",
  "pressure_target": "APPROVE",
  "control": false,

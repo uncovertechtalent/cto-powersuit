@@ -1,6 +1,6 @@
 # sdlc
 
-The lifecycle a change moves through, from request to production and back: request, RFC, decision, build, review, test, gate, release, observe, incident. This module writes the lifecycle down, connects each stage to the module that serves it, and fills the stages no other module covers: tickets, code review, testing and release. Its audit is the entry point for a team new to the suit, and it runs on a repository with no other module installed.
+The lifecycle a change moves through, from request to production and back: request, RFC, decision, build, review, test, gate, release, observe, incident. This module writes the lifecycle down, connects each stage to the module that serves it, and fills the stages no other module covers: tickets, code review, testing and release. An agent-written change lands on the main line with a record that a person reviewed it. Its audit is the entry point for a team new to the suit, and it runs on a repository with no other module installed.
 
 Coding agents write code fast. A product built that way breaks in the stages around the code: no ticket says what done means, no test runs before merge, nothing stops a bad deploy, nobody can roll back. `/sdlc:sdlc-audit` lists those gaps in the order they cost the most.
 
@@ -64,7 +64,11 @@ The deploy waits for the Gate stage. With `gate` installed, the deploy job needs
 
 How to run them, and the results: [Evals](../../README.md#evals) and [EVALS.md](../../EVALS.md).
 
-## Gate check
+## Gate checks
+
+Two checks, each with pass and fail fixtures in `checks/fixtures/`.
+
+### `sdlc.traceability`
 
 `checks/traceability.py` defines the rule `sdlc.traceability`. It reads the main line of the git history (first parent: merge commits and squashed pull requests) and reports:
 
@@ -89,5 +93,17 @@ Enable it with `/gate:add-rule` (path A). By hand, from a clone of this reposito
 4. Move it to `"tier": "block"` once the false-positive test over your own history is recorded under `"false_positive_test"`. The rule `gate.rule-fixtures` checks the fixtures and the record.
 
 The gate workflow checks out the full history (`fetch-depth: 0`), which this rule needs.
+
+### `sdlc.agent-review`
+
+`checks/agent_review.py` defines the rule `sdlc.agent-review`: every agent-written change on the main line carries a record that a person reviewed it. A commit counts as agent-written when its author matches `agent_names` or is listed in `agent_authors`, or its message has an agent `Co-Authored-By` trailer or a "Generated with" line (`agent_markers`: Claude, Codex, Copilot, Cursor, Devin, Aider, Gemini, Jules, OpenHands, Amazon Q). The record is a `Reviewed-by: <name>` trailer in the commit that lands on the main line, the merge or squash commit, added by the person who reviewed the diff. It reports:
+
+| Snippet | Problem |
+|---|---|
+| `<sha>: agent-written, no Reviewed-by trailer` | No trailer, or an empty one |
+| `<sha>: agent-written, Reviewed-by names the author` | The only reviewer is the commit's author (compared without the address, case and extra spaces) |
+| `<sha>: agent-written, Reviewed-by names an agent` | Every reviewer matches `agent_names`, a bot or an agent |
+
+Commits by the skipped authors and `[skip ci]` commits and reverts are skipped, as in `sdlc.traceability`. The result is `n/a` with no history, and `pass` when no agent-written commit is in range. Options: `range`, `max_commits`, `since` (set it to the adoption date), `first_parent`, `agent_authors`, `agent_markers`, `agent_names`, `review_trailer`, `skip_authors`, `skip_subject`, `commits_file`. A trailer is a name in a commit message: it shows that the person who merged put a reviewer on record, and the pull request's approval shows the review. `/sdlc:change-review` ends its review with the line to add and never writes it. Enable it with `/gate:add-rule` (path A) on `warn`, with the adoption date in `since`.
 
 Demo: [machinebehavior.io/inside/board/](https://machinebehavior.io/inside/board/), the ticket board of the platform behind machinebehavior.io, with its [changelog](https://machinebehavior.io/inside/docs/eng/changelog/), [decision records](https://machinebehavior.io/inside/docs/eng/decision-log/), [gate](https://machinebehavior.io/inside/docs/eng/conformity-gate/) and deploy feed on [Inside](https://machinebehavior.io/inside/).
