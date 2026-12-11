@@ -7,7 +7,7 @@ reviewed: <YYYY-MM-DD, the day the register was checked against the systems in u
 review_by: <YYYY-MM-DD, 90 days after reviewed>
 type: reference
 ---
-One row per AI use. A use is one AI system in one purpose: the same model in two products is two rows. The `ai-act-triage` skill fills and updates this page.
+One row per AI use. A use is one AI system in one purpose: the same model in two products is two rows. The `ai-act-triage` skill fills and updates this page; for a pentest agent it has a row template.
 
 References are article and annex numbers of Regulation (EU) 2024/1689 (AI Act) as amended. Read the text on EUR-Lex: <https://eur-lex.europa.eu/eli/reg/2024/1689/oj>. This page holds no text of the regulation.
 
