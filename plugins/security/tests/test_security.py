@@ -2914,9 +2914,10 @@ class FakeArtex:
     """A local stand-in for an ARTEX server: the routes the adapter calls, with answers set per test."""
 
     def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
-                 task_findings=None, assets=None, redirect=False, settings="on"):
+                 task_findings=None, assets=None, redirect=False, settings="on", control_fails=False):
         import http.server, threading
         self.requests = []
+        self.control_fails = control_fails
         self.settings = {"traffic_capture": True, "agent_traffic_binding": True} if settings == "on" else settings
         self.isolation, self.active, self.redirect = isolation, active, redirect
         self.profiles = profiles if profiles is not None else [{"id": 1, "name": "local", "format": "ollama",
@@ -2970,6 +2971,8 @@ class FakeArtex:
                     return self.reply(200, {"id": 7})
                 if path == "/api/tasks/7/scope":
                     return self.reply(200, {"ok": True})
+                if path == "/api/tasks/7/control" and method == "POST":
+                    return self.reply(500, {"error": "no such task"}) if fake.control_fails else self.reply(200, {"status": "paused"})
                 if path == "/api/tasks/7":
                     st = fake.statuses[min(fake.polls, len(fake.statuses) - 1)]
                     fake.polls += 1
@@ -3238,6 +3241,16 @@ def pentest_artex_timeout_and_task_findings():
                 bad.append(f"a timed-out task: exit {code}, state {r and r[0]['state']}")
             elif r[0]["findings"][0]["confirmed"]:
                 bad.append("a finding without evidence counts as confirmed")
+            else:  # a timed-out server task is paused, and the pause is in the record, not a note for a person
+                if ("POST", "/api/tasks/7/control") not in [(m, p) for m, p, _, _ in fake.requests]:
+                    bad.append("a timed-out task did not call the control endpoint to pause it")
+                if r[0].get("server") != {"backend": "artex", "ref": "7"}:
+                    bad.append(f"the server task is not in the record: {r[0].get('server')}")
+                stop = r[0].get("stop") or {}
+                if stop.get("reason") != "timeout" or stop.get("action") != "pause" or stop.get("requested") is not True:
+                    bad.append(f"the pause is not recorded: {stop}")
+                if any("stop it on the server" in n for n in r[0]["notes"]):
+                    bad.append("the old note telling a person to stop the task on the server is still there")
             gcode, gout = pt_main("gate", runs)
             if gcode != 1 or "lacks evidence" not in gout or "ended timeout" not in gout:
                 bad.append(f"gate: {gout}")
@@ -3247,6 +3260,247 @@ def pentest_artex_timeout_and_task_findings():
                          ("running", None), ("planning", None)):
         if artex_mod.map_status(status) != want:
             bad.append(f"map_status({status!r}) is not {want}")
+    return bad
+
+
+ARTEX_PLAN = {"scope_name": "office", "targets": ["192.0.2.10"], "exclusions": [], "noise": "quiet", "seconds": 600,
+              "authorised_by": {"name": "Erika Example", "role": "Head of IT", "date": "2026-11-28"}, "owner": "Example IT",
+              "model_hosts": [], "run_id": "office-artex-x"}
+
+
+@test
+def pentest_artex_ctrl_c_pauses_and_writes_aborted():
+    """A Ctrl-C during the poll asks the server to pause the task and writes an aborted record, not a bare interrupt."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    fake = FakeArtex(statuses=("running", "running", "running"))
+
+    def boom(_):
+        raise KeyboardInterrupt
+
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=boom)
+        refusals = b.preflight(ARTEX_PLAN)
+        if refusals:
+            return [f"pre-flight refused: {refusals}"]
+        res = b.run(ARTEX_PLAN)
+        if res["state"] != "aborted":
+            bad.append(f"a Ctrl-C must end aborted: {res['state']}")
+        if res.get("server") != {"backend": "artex", "ref": "7"}:
+            bad.append(f"the server task is not recorded: {res.get('server')}")
+        stop = res.get("stop") or {}
+        if stop.get("reason") != "ctrl-c" or stop.get("requested") is not True:
+            bad.append(f"the pause is not recorded with reason ctrl-c: {stop}")
+        if ("POST", "/api/tasks/7/control") not in [(m, p) for m, p, _, _ in fake.requests]:
+            bad.append("a Ctrl-C did not pause the task on the server")
+        if any("pw-canary-123" in str(x) or "tok-canary-456" in str(x) for x in (res["state_detail"], res.get("notes") or [])):
+            bad.append("a canary reached the record")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
+    return bad
+
+
+@test
+def pentest_stop_command_artex_and_pentagi():
+    """pentest.py stop reads a run record, finds the server task it created, and asks the server to stop it."""
+    bad = []
+    old = dict(os.environ)
+    # ARTEX: the stop logs in and pauses; a failed control call exits non-zero and records requested false
+    fake = FakeArtex()
+    try:
+        os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+        with tempfile.TemporaryDirectory() as tmp:
+            rec = Path(tmp) / "office-artex-x.json"
+            rec.write_text(json.dumps({"schema": "pentest-run/1", "run_id": "office-artex-x", "state": "timeout",
+                                       "server": {"backend": "artex", "ref": "7"}}))
+            code, out = pt_main("stop", rec, "--artex-url", fake.url, "--artex-user", "tester")
+            saved = json.loads(rec.read_text())
+            if code != 0 or ("POST", "/api/tasks/7/control") not in [(m, p) for m, p, _, _ in fake.requests]:
+                bad.append(f"artex stop did not pause the task: exit {code}: {out.strip()[:200]}")
+            if (saved.get("stop") or {}).get("requested") is not True or saved["stop"]["reason"] != "manual":
+                bad.append(f"the record's stop was not updated: {saved.get('stop')}")
+            if "pw-canary-123" in out or "tok-canary-456" in out:
+                bad.append("a canary reached the stop output")
+    finally:
+        fake.close()
+        os.environ.clear()
+        os.environ.update(old)
+    fake = FakeArtex(control_fails=True)
+    try:
+        os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+        with tempfile.TemporaryDirectory() as tmp:
+            rec = Path(tmp) / "office-artex-x.json"
+            rec.write_text(json.dumps({"schema": "pentest-run/1", "run_id": "office-artex-x", "state": "timeout",
+                                       "server": {"backend": "artex", "ref": "7"}}))
+            code, out = pt_main("stop", rec, "--artex-url", fake.url, "--artex-user", "tester")
+            if code != 1 or (json.loads(rec.read_text()).get("stop") or {}).get("requested") is not False:
+                bad.append(f"a failed control call must exit 1 and record requested false: exit {code}")
+    finally:
+        fake.close()
+        os.environ.clear()
+        os.environ.update(old)
+    # PentAGI: the stop issues the PUT stop action
+    fake = FakePentagi()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            rec = Path(tmp) / "office-pentagi-x.json"
+            rec.write_text(json.dumps({"schema": "pentest-run/1", "run_id": "office-pentagi-x", "state": "timeout",
+                                       "server": {"backend": "pentagi", "ref": "42"}}))
+            code, out = pt_main("stop", rec, "--pentagi-url", fake.url, env=dict(os.environ, PENTAGI_TOKEN="tok-canary-pentagi"))
+            if code != 0 or "stop" not in fake.actions():
+                bad.append(f"pentagi stop did not stop the flow: exit {code}, actions {fake.actions()}: {out.strip()[:200]}")
+    finally:
+        fake.close()
+        os.environ.clear()
+        os.environ.update(old)
+    # a record with no server task is refused; a local backend has nothing to stop
+    with tempfile.TemporaryDirectory() as tmp:
+        rec = Path(tmp) / "office-tools-x.json"
+        rec.write_text(json.dumps({"schema": "pentest-run/1", "run_id": "office-tools-x", "state": "timeout"}))
+        code, out = pt_main("stop", rec)
+        if code != 2 or "no server task" not in out:
+            bad.append(f"a record with no server task must be refused: exit {code}: {out.strip()[:200]}")
+    return bad
+
+
+@test
+def pentest_local_backends_write_aborted_on_interrupt():
+    """A Ctrl-C to the adapter stops the local scanner and still writes an aborted record (tools and strix)."""
+    bad = []
+    orig = tools_mod._run
+    tools_mod._run = lambda cmd, deadline: ("", "", False, None, True)
+    try:
+        res = tools_mod.ToolsBackend().run({"targets": ["192.0.2.10"], "exclusions": [], "noise": "quiet", "seconds": 600,
+                                            "run_id": "office-tools-x"})
+        if res["state"] != "aborted" or "interrupted" not in res["state_detail"]:
+            bad.append(f"tools interrupt: {res['state']} {res['state_detail']!r}")
+        if res["findings"]:
+            bad.append("an interrupted tools run carried findings")
+    finally:
+        tools_mod._run = orig
+    orig = strix_mod._run
+    strix_mod._run = lambda cmd, deadline, env, cwd, log: (False, None, True)
+    try:
+        plan = {"scope_name": "office", "owner": "Example IT", "authorised_by": {"name": "E", "role": "r", "date": "2026-11-28"},
+                "targets": ["192.0.2.10"], "exclusions": [], "noise": "quiet", "run_id": "office-strix-x", "seconds": 600}
+        b = strix_mod.StrixBackend(strix_model="openai/m", strix_model_url="http://127.0.0.1:11434/v1", strix_image="img")
+        res = b.run(plan)
+        if res["state"] != "aborted" or "interrupted" not in res["state_detail"]:
+            bad.append(f"strix interrupt: {res['state']} {res['state_detail']!r}")
+    finally:
+        strix_mod._run = orig
+    return bad
+
+
+@test
+def pentest_stop_gate_rule():
+    """The gate requires a server-backed run that timed out to record the stop it issued, and a stop to be well-formed."""
+    bad = []
+
+    def base(**over):
+        r = {"schema": "pentest-run/1", "state": "timeout", "scope": {"sha256_start": "a" * 64, "sha256_end": "a" * 64,
+             "targets": ["192.0.2.0/24"], "window": {}}, "assets": [], "findings": []}
+        r.update(over)
+        return r
+
+    def stops(rec):
+        return [m for f, m in pentest_check.record_problems(rec) if f == "stop"]
+
+    server = {"backend": "artex", "ref": "7"}
+    good_stop = {"reason": "timeout", "action": "pause", "requested": True, "outcome": "asked the server to pause task 7"}
+    cases = [
+        ("timeout server, no stop", base(server=server), 1),
+        ("timeout server, good stop", base(server=server, stop=good_stop), 0),
+        ("aborted server, no stop", base(state="aborted", server=server), 0),
+        ("complete server, no stop", base(state="complete", server=server), 0),
+        ("stop but no server", base(stop=good_stop), 1),
+        ("timeout server, malformed stop reason", base(server=server, stop=dict(good_stop, reason="whenever")), 1),
+        ("timeout server, stop not requested-bool", base(server=server, stop=dict(good_stop, requested="yes")), 1),
+        ("no server at all, timeout", base(), 0),
+    ]
+    for name, rec, want in cases:
+        got = len(stops(rec))
+        if got != want:
+            bad.append(f"{name}: {got} stop problems, want {want}: {stops(rec)}")
+    return bad
+
+
+class _Boom(BaseException):
+    pass
+
+
+@test
+def pentest_artex_interrupt_before_a_task_id_and_a_poll_bug():
+    """A Ctrl-C before the server returns a task id writes an aborted record with no server task and no control call
+    (so the gate does not reject the adapter's own abort); a non-interrupt bug in the poll is recorded reason 'server'."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    # Ctrl-C during the create call, before any task id exists
+    fake = FakeArtex()
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01)
+        if b.preflight(ARTEX_PLAN):
+            return ["pre-flight refused"]
+        real = b.call
+
+        def no_task(method, path, body=None, raw=False):
+            if method == "POST" and path == "/api/tasks":
+                raise KeyboardInterrupt
+            return real(method, path, body, raw)
+
+        b.call = no_task
+        res = b.run(ARTEX_PLAN)
+        if res["state"] != "aborted":
+            bad.append(f"an interrupt during create must end aborted: {res['state']}")
+        if "server" in res or "stop" in res:
+            bad.append(f"no task id existed, so server and stop must be absent: {res.get('server')} {res.get('stop')}")
+        if any(p.startswith("/api/tasks/None") for _, p, _, _ in fake.requests):
+            bad.append("the adapter posted a control call for task None")
+    finally:
+        fake.close()
+    # A non-interrupt bug in the poll: aborted, reason 'server', not 'ctrl-c'
+    fake = FakeArtex(statuses=("running", "running"))
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=lambda _: None)
+        if b.preflight(ARTEX_PLAN):
+            return bad + ["pre-flight refused"]
+        real = b.call
+
+        def boom_on_poll(method, path, body=None, raw=False):
+            if method == "GET" and path == "/api/tasks/7":
+                raise _Boom
+            return real(method, path, body, raw)
+
+        b.call = boom_on_poll
+        res = b.run(ARTEX_PLAN)
+        if res["state"] != "aborted":
+            bad.append(f"a poll bug must end aborted: {res['state']}")
+        if (res.get("stop") or {}).get("reason") != "server":
+            bad.append(f"a non-interrupt bug must record reason 'server', not 'ctrl-c': {res.get('stop')}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
+    return bad
+
+
+@test
+def pentest_strix_stop_child_stops_a_real_process():
+    """_stop_child interrupts a running child and waits for it, so a Ctrl-C leaves no Strix process behind."""
+    bad = []
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    strix_mod._stop_child(p)
+    if p.poll() is None:
+        p.kill()
+        bad.append("_stop_child left the child running")
     return bad
 
 
