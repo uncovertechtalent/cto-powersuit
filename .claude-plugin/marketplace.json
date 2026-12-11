@@ -7,7 +7,7 @@
     "url": "https://github.com/uncovertechtalent"
   },
   "metadata": {
-    "version": "0.6.1"
+    "version": "0.7.0"
   },
   "plugins": [
     {
@@ -37,7 +37,7 @@
     {
       "name": "compliance",
       "source": "./plugins/compliance",
-      "description": "Control map to ISO 27001, TISAX, NIS2 and GDPR by number, AI Act triage and a website legal baseline, with gate checks for security.txt and third-party requests.",
+      "description": "Control map to ISO 27001, TISAX, NIS2 and GDPR by number, AI Act triage and a website legal baseline, with gate checks for security.txt, third-party requests and personal data.",
       "category": "development",
       "skills": [
         "./skills/ai-act-triage",
@@ -191,11 +191,12 @@
     {
       "name": "security",
       "source": "./plugins/security",
-      "description": "Supply chain, secrets and access for a repository and its agents: action-owner allowlist, vulnerability scan and SBOM, provenance checks for skills and MCP servers, key rotation, access review, an inventory of admin entrances with multi-factor authentication, threat models, and vulnerability intake, with gate checks for secrets, action owners, and admin entrances, a pre-push hook for private terms, and a quarantine for third-party text, and an authorised pentest skill (scope file, run record, gate, intake hand-over, backend validation; deterministic nmap and nuclei, and experimental ARTEX, Strix and PentAGI adapters), which ships the controls and never a scanner, and the purple loop: a blue review of each pentest run against detections mapped to MITRE ATT&CK and D3FEND, with every detection gap kept open in a gate check until a later run's review passes it.",
+      "description": "Supply chain, secrets and access for a repository and its agents: action-owner allowlist, vulnerability scan and SBOM, provenance checks for skills and MCP servers, key rotation, access review, an inventory of admin entrances with multi-factor authentication, threat models, and vulnerability intake, with gate checks for secrets, action owners, and admin entrances, a pre-push hook for private terms, and a quarantine for third-party text, and an authorised pentest skill (scope file, run record, gate, intake hand-over, backend validation; deterministic nmap and nuclei, and experimental ARTEX, Strix and PentAGI adapters), which ships the controls and never a scanner, and the purple loop: a blue review of each pentest run against detections mapped to MITRE ATT&CK and D3FEND, with every detection gap kept open in a gate check until a later run's review passes it, and a device check with the owner's consent: the Zero-Breach-Toolkit run from source at a pinned commit, offline, against a phone backup, a browser profile and its extensions, the router's UPnP port mappings, an account checklist, or one link, message, email, file or QR code.",
       "category": "development",
       "skills": [
         "./skills/access-review",
         "./skills/admin-entrances",
+        "./skills/device-check",
         "./skills/pentest",
         "./skills/private-terms",
         "./skills/purple",

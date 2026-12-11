@@ -1,0 +1,2 @@
+{"nodes": [{"id": "https://example.org/a", "title": "A page", "desc": "Mail noreply@acme-widgets.de for help."}],
+ "links": [{"source": "https://example.org/a", "target": "https://example.org/b", "kind": "link"}]}
