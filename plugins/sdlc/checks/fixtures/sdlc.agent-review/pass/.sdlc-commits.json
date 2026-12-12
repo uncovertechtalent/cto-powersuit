@@ -1,0 +1,10 @@
+[
+  {"sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "author": "Dana Example", "date": "2026-12-01",
+   "subject": "Retry failed uploads (#41)", "body": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nReviewed-by: Lee Example <lee@example.org>"},
+  {"sha": "b2c3d4e5f60718293a4b5c6d7e8f901234567890", "author": "agent-bot", "date": "2026-12-02",
+   "subject": "Pin the CI actions (#42)", "body": "Reviewed-by: Sam Example"},
+  {"sha": "c3d4e5f60718293a4b5c6d7e8f90123456789012", "author": "Sam Example", "date": "2026-12-03",
+   "subject": "Fix the typo in the README (#43)", "body": ""},
+  {"sha": "d4e5f60718293a4b5c6d7e8f9012345678901234", "author": "gate-bot", "date": "2026-12-03",
+   "subject": "gate: run 2026-12-03T06:17:00Z (schedule) [skip ci]", "body": "Generated with Claude Code"}
+]

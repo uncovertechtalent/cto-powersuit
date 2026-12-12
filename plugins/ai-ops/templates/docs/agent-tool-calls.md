@@ -26,7 +26,7 @@ Each event also carries `tool_name`, `tool_use_id`, `prompt_id` and the Claude C
 Not recorded:
 
 - A prompt nobody answered.
-- Sessions that send no telemetry: another machine, another tool, or a shell without the telemetry variables.
+- Sessions that send no telemetry: another machine, another tool, or a shell without the telemetry variables. The managed settings in `ai-ops/tool-audit/managed-settings.json` keep the telemetry on where they are deployed (deployed by <who deploys managed settings>, to <which machines>), and the review's coverage check names every account in `ai-ops/tool-audit/agent-accounts.txt` that sent no events.
 - The names of MCP tools in the counts: calls to user-configured MCP servers count under `mcp_tool`. The server and tool names are in `tool_parameters` only.
 
 ## Where to read it
@@ -53,4 +53,4 @@ The alert fires when one decision source denies more than <denials per 15 minute
 
 ## Monthly review
 
-Run the review command for the last month and file the output with the ticket or in <where review records live>. Compare the denials with the month before. A week without events while agents worked means a broken pipeline: the script exits 1 on an empty period.
+Run the review command for the last month with `--expect ai-ops/tool-audit/agent-accounts.txt` and file the output with the ticket or in <where review records live>. Compare the denials with the month before. A week without events while agents worked means a broken pipeline: the script exits 1 on an empty period. An account with no events means telemetry is off or broken on that person's machine: the script exits 1 and names the label. Ask the person, and record the answer in the review.

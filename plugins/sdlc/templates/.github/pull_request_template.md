@@ -14,6 +14,7 @@ Ticket or decision: <#123 or ADR-NNNN>
 - [ ] Migrations run forward and back, or the description names the rollback.
 - [ ] Generated files were regenerated from their source.
 - [ ] Docs and the changelog are updated where users see a difference.
+- [ ] If an agent wrote any of it: the merge or squash commit message ends with `Reviewed-by: <the person who reviewed it>`, a person other than the author.
 
 ## Rollback
 

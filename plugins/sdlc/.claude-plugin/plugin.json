@@ -1,7 +1,7 @@
 {
   "name": "sdlc",
-  "version": "0.2.4",
-  "description": "The software delivery lifecycle that ties the other modules together: an audit for repositories built without one, the lifecycle map, tickets, review, test strategy and release, and a gate check that every change names a ticket or decision.",
+  "version": "0.3.0",
+  "description": "The software delivery lifecycle that ties the other modules together: an audit for repositories built without one, the lifecycle map, tickets, review, test strategy and release, a gate check that every change names a ticket or decision, and a gate check that every agent-written change carries a Reviewed-by trailer from a person.",
   "author": { "name": "Stefan Coetzee", "url": "https://github.com/uncovertechtalent" },
   "license": "MIT",
   "keywords": ["sdlc", "lifecycle", "code-review", "release", "traceability", "vibe-coding"]

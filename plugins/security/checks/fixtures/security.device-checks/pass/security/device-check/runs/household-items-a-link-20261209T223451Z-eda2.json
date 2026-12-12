@@ -1,0 +1,156 @@
+{
+ "schema": "device-check/1",
+ "run_id": "household-items-a-link-20261209T223451Z-eda2",
+ "synthetic": false,
+ "check": "link",
+ "subject": "items-a",
+ "backend": {
+  "name": "zbt",
+  "version": "3.0.4",
+  "commit": "b0a524a2dacc659e5fc57a7b0d01d8e48a76ebf4",
+  "contract": "1.6",
+  "pinned": true,
+  "experimental": true,
+  "trusted": false,
+  "repo": "https://github.com/interplains/Zero-Breach-Toolkit"
+ },
+ "model": {
+  "route": "none",
+  "name": ""
+ },
+ "isolation": "sandbox-exec, network denied",
+ "scope": {
+  "name": "household",
+  "path": "security/device-check/scope.json",
+  "sha256_start": "7cf15a1d91a766dd4557197f6e308bbeaf6bc590e4b971a9926a4cfc43eae2ef",
+  "sha256_end": "7cf15a1d91a766dd4557197f6e308bbeaf6bc590e4b971a9926a4cfc43eae2ef",
+  "owner": "admin of the house",
+  "window": {
+   "start": "2026-12-09T00:00:00+01:00",
+   "end": "2026-12-12T00:00:00+01:00"
+  },
+  "subjects": [
+   {
+    "id": "phone-a",
+    "kind": "android-backup",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "phone"
+    ]
+   },
+   {
+    "id": "router",
+    "kind": "router",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "upnp"
+    ]
+   },
+   {
+    "id": "browser-a",
+    "kind": "browser-profile",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "browser",
+     "extensions"
+    ]
+   },
+   {
+    "id": "accounts-a",
+    "kind": "accounts",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "accounts"
+    ]
+   },
+   {
+    "id": "items-a",
+    "kind": "items",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "link",
+     "message",
+     "email",
+     "file",
+     "qr"
+    ]
+   }
+  ]
+ },
+ "indicators": {
+  "builtin_only": true,
+  "fingerprint": "",
+  "feeds": null
+ },
+ "started": "2026-12-09T22:34:51.525376Z",
+ "finished": "2026-12-09T22:34:51.811269Z",
+ "state": "complete",
+ "state_detail": "",
+ "results": [
+  {
+   "id": "link:item",
+   "verdict": "lead",
+   "title": "ZBT level worth-a-look"
+  }
+ ],
+ "gaps": [],
+ "findings": [
+  {
+   "id": "link-1",
+   "title": "link to paypa1-login.example.invalid",
+   "severity": "low",
+   "target": "items-a",
+   "confirmed": false,
+   "evidence": [
+    {
+     "source": "zbt:link-check",
+     "kind": "worth-a-look",
+     "detail": "imitates PayPal but is not one of its real sites (paypal.com, paypal.me)"
+    }
+   ],
+   "references": []
+  }
+ ],
+ "artifacts": [
+  {
+   "file": "household-items-a-link-20261209T223451Z-eda2.zbt.json",
+   "sha256": "09d7741bdbf41d0012b65faaab12074e79af5210a61abffbb0a1a7ebcc31d939"
+  },
+  {
+   "file": "household-items-a-link-20261209T223451Z-eda2.md",
+   "sha256": "982f7469ce8c526c305dd414cee3e9e5f81823a0f67263e06197a723a64d54cc"
+  }
+ ],
+ "notes": [
+  "ZBT findings are leads for a person to read, never an infection verdict: relay the relay lines verbatim."
+ ],
+ "zbt_verdict": {
+  "status": "worth-a-look",
+  "sha256": ""
+ }
+}

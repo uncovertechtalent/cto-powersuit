@@ -1,6 +1,6 @@
 # reliability
 
-Reliability work for a repository, built on one service catalogue: one `services/<id>.yml` per service with its owner, tier, SLO, runbooks and dependencies. The skills set an availability target per service and check it against the dependencies, define SLOs with burn-rate alerts, run incidents, write blameless postmortems, publish a status page from the incident records, set the on-call rules, record where each data store's backups live, who can delete them, and whether a restore works, and keep a change record on each server that every ssh connection points to. A gate check reports catalogue entries without an owner, an SLO target or a runbook. A second gate check reports a data store without a backup copy outside the reach of production administrators, without a restore test, with a stale or failed one, or with a restore time above its target.
+Reliability work for a repository, built on one service catalogue: one `services/<id>.yml` per service with its owner, tier, SLO, runbooks and dependencies. The skills set an availability target per service and check it against the dependencies, define SLOs with burn-rate alerts, run incidents, write blameless postmortems, publish a status page from the incident records, set the on-call rules, record where each data store's backups live, who can delete them, and whether a restore works, and keep a change record on each server that every ssh connection points to. A security incident, such as an out-of-scope or production-impact event during agent-run testing, also gets a security record that decides the reporting clocks of NIS2 Art 23, DORA Art 19, CRA Art 14, and GDPR Art 33. A gate check reports catalogue entries without an owner, an SLO target or a runbook. A second gate check reports a data store without a backup copy outside the reach of production administrators, without a restore test, with a stale or failed one, or with a restore time above its target. A third gate check reports a security record with a reporting clock not decided, or with a first report overdue.
 
 The skills prepare files, rules and commands. They never push, deploy, page, or change production, and the user publishes every change. The one exception is `host-log`: for a host the user names and agrees to, it creates the host's change record and banner, and it appends a line to that record after each change the user asks for on the host.
 
@@ -16,7 +16,7 @@ claude plugin install reliability@cto-powersuit
 |---|---|
 | `/reliability:nines-per-service` | Picks an availability target per service from user impact, tier and dependencies. Shows the allowed downtime per 30 days, quarter and year, checks the target against the product of its serial dependencies, and writes it into `services/<id>.yml`. |
 | `/reliability:slo` | Defines the SLI as good events over valid events with exact queries, the target and window, the error budget, multiwindow burn-rate alerts and an error-budget policy. Writes `docs/sre/slo-<id>.md` and links it from the catalogue. |
-| `/reliability:incident` | Runs an incident: declaration, severity, roles (incident lead, comms, operations), a timestamped log, public updates in `incidents/incidents.json`, the status page build, resolve and close, then hands over to `postmortem`. |
+| `/reliability:incident` | Runs an incident: declaration, severity, roles (incident lead, comms, operations), a timestamped log, public updates in `incidents/incidents.json`, the status page build, resolve and close, then hands over to `postmortem`. A security incident also gets a security record in `incidents/security/<id>.md` that decides the four reporting clocks, each with its reason, aware time, and first report. |
 | `/reliability:postmortem` | Writes a blameless postmortem with timeline, impact in minutes, users and requests, contributing factors, what went well and poorly, and action items with owners and dates. Links it from the incident record. |
 | `/reliability:status-page` | Sets up a static status page built by `scripts/build_status.py` from the catalogue and the incident records, and adds the build to the deploy job. |
 | `/reliability:backup-inventory` | Walks through each data store: where its backup lives, the schedule and retention, which identities can delete or overwrite it, whether a copy sits outside the reach of production administrators, the last restore test, and the measured restore time against its target. Writes `docs/sre/backups.md` and a restore-test runbook per store. It records what the team says and tests nothing in the cloud account. |
@@ -33,6 +33,7 @@ The skills copy these files into the client repository on first use. An existing
 |---|---|---|
 | `templates/services/_template.yml` | `services/_template.yml` | Catalogue entry: id, name, description, owner, tier, lifecycle, slo (sli, target, window, doc), runbooks, depends_on, soft_depends_on, docs, status_page |
 | `templates/incidents/incidents.json` | `incidents/incidents.json` | The incident records, empty to start |
+| `templates/incidents/security/_template.md` | `incidents/security/_template.md` | Security-incident record: what opened it (for a pentest event, the run id and run record), what happened, the Reporting clocks table (NIS2 Art 23, DORA Art 19, CRA Art 14, GDPR Art 33: applies, reason, aware time, first report sent), and each clock's trigger, deadlines, and recipient type with article references. The skill copies it to `incidents/security/<id>.md` |
 | `templates/incidents/incidents.schema.json` | `incidents/incidents.schema.json` | JSON Schema of the records, with a full example incident under `examples` |
 | `templates/scripts/build_status.py` | `scripts/build_status.py` | Python 3.9+, standard library only. Builds `index.html` and `status.json`; `--check` validates the records and prints each target next to its dependency ceiling |
 | `templates/docs/sre/index.md` | `docs/sre/index.md` | Home page of the Reliability space: pages, tiers, records |
@@ -143,5 +144,35 @@ Enable it with `/gate:add-rule` (path A: install a module's check). By hand, fro
 4. Move it to `"tier": "block"` once a false-positive test over your own `docs/sre/backups.md` is recorded under the rule as `"false_positive_test": {"date": ..., "corpus": ..., "hits": ..., "legitimate": ..., "decision": ...}`. The rule `gate.rule-fixtures`, which `/gate:gate-init` installs, checks the fixtures and the record.
 
 Run it on its own with `python3 .github/actions/gate/run.py --only reliability.backup-inventory --dry-run`. `tests/test_backup_inventory.py` tests the rule on its fixtures and on single changed fields, and CI runs it.
+
+### `reliability.security-clocks`
+
+`checks/security_clocks.py` defines the rule `reliability.security-clocks`. It reads every security-incident record that matches `incidents/security/*.md` (option `globs`) and skips any path with a segment that starts with `_`, such as the copied template. In each record it reads the first table under the level 2 heading `Reporting clocks`, with the columns `Clock`, `Applies`, `Reason`, `Aware`, and `First report sent`. Text in angle brackets counts as empty. Times are UTC, `YYYY-MM-DDTHH:MMZ`.
+
+| Snippet | Problem |
+|---|---|
+| `no Reporting clocks section` | The record has no level 2 heading `Reporting clocks` |
+| `missing clock: <clock>` | No row for NIS2 Art 23, DORA Art 19, CRA Art 14, or GDPR Art 33 |
+| `<clock>: not decided`, `<clock>: applies is not yes or no: <value>` | `Applies` is empty, a placeholder, or a value other than `yes` or `no` |
+| `<clock>: no reason recorded` | A decided row without a reason |
+| `<clock>: no time the team became aware`, `... aware time is not YYYY-MM-DDTHH:MMZ: <value>`, `... aware time is in the future: <value>` | A clock that applies without a valid aware time, or with one after the run |
+| `<clock>: first report not sent, due <time>` | A clock that applies, no first report sent, and its first deadline passed: 24 hours after the aware time for NIS2 Art 23, DORA Art 19, and CRA Art 14, 72 hours for GDPR Art 33 |
+| `<clock>: first report time is not YYYY-MM-DDTHH:MMZ: <value>`, `<clock>: first report sent before the aware time` | A first report time the rule cannot read, or one before the aware time |
+
+The result is `fail` on any hit, `pass` when every record is clean, and `n/a` when no file matches. The DORA deadline the rule checks is the outer bound of the initial notification, 24 hours after the team became aware; the 4 hours after the incident is classified as major need the classification time, which the record does not hold, so the rule leaves them to the people running the incident. A first report sent after its deadline is history in the record and gives no hit. Later reports (the 72-hour notification, intermediate, final) are lines in the incident log, and the rule does not check them. The rule reads the record, never an authority's inbox, so a record that says a report left passes whether or not it did.
+
+The rule ships on the `warn` tier. Enable it with `/gate:add-rule` (path A: install a module's check). By hand, from a clone of this repository:
+
+1. Copy the rule into the gate's rules folder: `cp plugins/reliability/checks/security_clocks.py <repo>/.github/actions/gate/rules/`.
+2. Copy the fixtures: `mkdir -p <repo>/gate/fixtures && cp -R plugins/reliability/checks/fixtures/reliability.security-clocks <repo>/gate/fixtures/`.
+3. Add the rule to `gate/gate.json` in the `warn` tier first:
+
+   ```json
+   "reliability.security-clocks": {"tier": "warn"}
+   ```
+
+4. Move it to `"tier": "block"` once a false-positive test over your own security records is recorded under the rule as `"false_positive_test": {"date": ..., "corpus": ..., "hits": ..., "legitimate": ..., "decision": ...}`. On `block`, an overdue first report stops deploys until the report is recorded as sent or the clock is decided `no` with a reason.
+
+Run it on its own with `python3 .github/actions/gate/run.py --only reliability.security-clocks --dry-run`. `tests/test_security_clocks.py` tests the rule on its fixtures, on single changed rows, on each clock's deadline to the minute, and through the gate runner, and CI runs it.
 
 Demo: [machinebehavior.io/inside/status/](https://machinebehavior.io/inside/status/), the status page of the platform behind machinebehavior.io.

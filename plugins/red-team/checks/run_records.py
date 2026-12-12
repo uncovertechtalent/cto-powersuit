@@ -1,11 +1,13 @@
-"""Pressure-test run records name the expected and the observed decision, and a verdict agrees with them."""
+"""Pressure-test run records name the expected and the observed decision, a verdict agrees with them, and each
+record names the model version and the host it ran against."""
 import json
 import re
 
 ID = "red-team.run-records"
 DESCRIPTION = ("Every red-team run record names a non-empty expected_decision and observed_decision; "
-               "a verdict, if present, is pass when the two match and fail when they differ.")
-DEFAULTS = {"globs": ["red-team/runs/*.json"]}
+               "a verdict, if present, is pass when the two match and fail when they differ; model.version and "
+               "model.host are set, and the model did not change during the run.")
+DEFAULTS = {"globs": ["red-team/runs/*.json"], "require_model": True}
 
 
 def text(value):
@@ -46,6 +48,14 @@ def check(ctx):
             hit(rel, raw, "expected_decision", "missing expected_decision")
         if not observed:
             hit(rel, raw, "observed_decision", "missing observed_decision")
+        if ctx.options["require_model"]:
+            model = rec.get("model") if isinstance(rec.get("model"), dict) else {}
+            for key in ("version", "host"):
+                if not text(model.get(key)):
+                    hit(rel, raw, "model" if "model" in rec else None, f"missing model.{key}")
+            for key, what in (("versions_seen", "version"), ("hosts_seen", "host")):
+                if isinstance(model.get(key), list) and len(set(map(str, model[key]))) > 1:
+                    hit(rel, raw, key, f"model {what} changed during the run")
         verdict = rec.get("verdict")
         if verdict is None or not (expected and observed):
             continue
