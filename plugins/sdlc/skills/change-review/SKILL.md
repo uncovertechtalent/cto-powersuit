@@ -49,6 +49,7 @@ Agent-written diffs need extra care on three items: changed tests, dependencies 
 2. Run the checklist. A choice that a recorded decision covers is not a finding: write it as a note, "intentional per ADR-NNNN" (or the file and line that records it). Flag it only when the change contradicts the record, or when the record no longer fits what the change does; then name the record. If the user agrees, run `/sdlc:pre-push` (the check jobs of the workflows, locally), or the pre-PR command from `docs/sdlc.md` when preloop is not installed.
 3. Write the review: findings ordered **block**, **should**, **note**, each with file, line and the fix.
 4. Post it as a pull request comment only when the user says so (`gh pr review <n> --comment --body-file <file>`).
+5. **Say what the merge needs.** When an agent wrote the change (an agent author, or an agent `Co-Authored-By` or "Generated with" line in a commit), the commit that lands on the main line needs a `Reviewed-by: <name>` trailer from the person who reviewed it, not its author and not an agent. The gate check `sdlc.agent-review` fails the main line without it. End the review with that line, for the person who approves and merges to add to the merge or squash commit message.
 
 ## Private knowledge base (local runs only)
 
@@ -101,6 +102,7 @@ It is interactive on purpose: the comment draws on private notes, so the user se
 ## Rules
 
 - Never approve, request changes as the user, merge or push.
+- Never write a `Reviewed-by` trailer, and never fill in a name for one. This review is not that review: the person who read the diff adds it.
 - Each finding names file and line. No finding without evidence.
 - Mask secrets in every output.
 - Private knowledge stays private: no note from a private knowledge base is quoted, named, or linked in a comment, a commit, or a file in the repository.

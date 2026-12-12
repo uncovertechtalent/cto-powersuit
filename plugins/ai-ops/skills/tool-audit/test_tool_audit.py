@@ -109,6 +109,73 @@ def case_queries():
     return problems
 
 
+COVERAGE = [{"metric": {"user_account_uuid": "acc-1"}, "value": [0, "40"]},
+            {"metric": {"user_account_uuid": "acc-3"}, "value": [0, "2"]},
+            {"metric": {"user_account_uuid": "acc-9"}, "value": [0, "5"]}]
+EXPECT = "# accounts that run agents\nacc-1  # Dana\nacc-2  # Lee\nacc-3\n"
+
+
+def case_coverage():
+    problems = []
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp, "expect.txt")
+        f.write_text(EXPECT)
+        expect = ta.read_expect(str(f))
+        if expect != {"acc-1": "Dana", "acc-2": "Lee", "acc-3": "line 4"}:
+            problems.append(f"expect file read as {expect}")
+        f.write_text("acc-1\nacc-1\n")
+        try:
+            ta.read_expect(str(f))
+            problems.append("an account listed twice was accepted")
+        except ValueError:
+            pass
+        f.write_text("# nobody\n")
+        try:
+            ta.read_expect(str(f))
+            problems.append("an expect file with no account was accepted")
+        except ValueError:
+            pass
+    c = ta.summarise(dict(RAW, coverage=COVERAGE, coverage_by="user_account_uuid"), expect)["coverage"]
+    if (c["silent"], c["reporting"], c["expected"], c["unlisted_accounts"]) != (["Lee"], 2, 3, 1):
+        problems.append(f"coverage {c}")
+    md = ta.markdown(ta.summarise(dict(RAW, coverage=COVERAGE), expect))
+    if "2 of 3 expected accounts sent events" not in md or "No events from: Lee." not in md:
+        problems.append("coverage lines missing from the Markdown")
+    if "acc-2" in md:
+        problems.append("the report names an account id, not its label")
+    try:
+        ta.summarise(RAW, expect)
+        problems.append("a saved file without the coverage query was accepted with --expect")
+    except ValueError:
+        pass
+    if 'sum by (seat) (count_over_time({job="x"} | event_name="tool_decision" [60s]))' != ta.queries('{job="x"}', 60, "seat")["coverage"]:
+        problems.append("coverage query wrong")
+    return problems
+
+
+def case_cli_coverage():
+    problems = []
+    with tempfile.TemporaryDirectory() as tmp:
+        full, expect, plain = Path(tmp, "full.json"), Path(tmp, "expect.txt"), Path(tmp, "plain.json")
+        full.write_text(json.dumps(dict(RAW, coverage=COVERAGE, coverage_by="user_account_uuid")))
+        plain.write_text(json.dumps(RAW))
+        expect.write_text(EXPECT)
+        p = run("--from-file", str(full), "--expect", str(expect))
+        if p.returncode != 1 or "1 expected accounts sent no events" not in p.stderr or "No events from: Lee." not in p.stdout:
+            problems.append(f"a silent account: exit {p.returncode}, want 1 with a message")
+        expect.write_text("acc-1\nacc-3\n")
+        p = run("--from-file", str(full), "--expect", str(expect))
+        if p.returncode != 0:
+            problems.append(f"every account reporting: exit {p.returncode}, want 0")
+        p = run("--from-file", str(plain), "--expect", str(expect))
+        if p.returncode != 2:
+            problems.append(f"saved file without coverage: exit {p.returncode}, want 2")
+        p = run("--from-file", str(full), "--expect", str(expect), "--by", 'x) or vector(1')
+        if p.returncode != 2:
+            problems.append(f"--by with LogQL in it: exit {p.returncode}, want 2")
+    return problems
+
+
 def run(*args):
     return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True)
 
@@ -146,6 +213,8 @@ class FakeLoki(BaseHTTPRequestHandler):
         FakeLoki.seen.append((u.path, params))
         if FakeLoki.fail:
             body = {"status": "error", "error": "parse error"}
+        elif params["query"].startswith("sum by (user_account_uuid)"):
+            body = {"status": "success", "data": {"result": COVERAGE}}
         elif "tool_result" in params["query"]:
             body = {"status": "success", "data": {"result": RAW["failed"]}}
         elif u.path.endswith("query_range"):
@@ -187,6 +256,14 @@ def case_loki_http():
                 problems.append("--save did not write the raw results")
             elif run("--from-file", str(saved)).stdout != p.stdout:
                 problems.append("a saved file does not reproduce the report")
+        with tempfile.TemporaryDirectory() as tmp:
+            expect = Path(tmp, "expect.txt")
+            expect.write_text("acc-1\nacc-3\n")
+            FakeLoki.seen.clear()
+            p = run("--loki", url, "--days", "30", "--expect", str(expect))
+            cov = [s[1]["query"] for s in FakeLoki.seen if s[1].get("query", "").startswith("sum by (user_account_uuid)")]
+            if p.returncode != 0 or "2 of 2 expected accounts sent events" not in p.stdout or len(cov) != 1:
+                problems.append(f"live coverage query: exit {p.returncode}, coverage queries {len(cov)}")
         FakeLoki.fail = True
         p = run("--loki", url, "--days", "1")
         if p.returncode != 1 or "Loki query failed" not in p.stderr:
@@ -203,7 +280,7 @@ def case_loki_http():
 
 
 CASES = [case_columns, case_totals, case_unknown_source, case_failed_only_tool, case_threshold, case_markdown,
-         case_queries, case_cli_file, case_loki_http]
+         case_queries, case_coverage, case_cli_file, case_cli_coverage, case_loki_http]
 
 
 def main():
