@@ -13,7 +13,7 @@
     {
       "name": "ai-ops",
       "source": "./plugins/ai-ops",
-      "description": "Operations for a team's coding agents: shared harness, spend per API request with a budget alert, an audit trail of tool calls with a denied-calls alert, coordinator pattern; gate check on agent settings.",
+      "description": "Operations for a team's coding agents: shared harness, spend per API request with a budget alert, an audit trail of tool calls with a denied-calls alert, coordinator pattern; gate checks on agent settings and on the managed settings that keep the audit telemetry on, and a review that names accounts that sent no events.",
       "category": "development",
       "skills": [
         "./skills/agent-harness",
@@ -103,7 +103,7 @@
     {
       "name": "gate",
       "source": "./plugins/gate",
-      "description": "Deploy gate: rules with pass and fail fixtures, run records, findings that close only on a passing rerun, and a workflow that deploys after the gate and the tests.",
+      "description": "Deploy gate: rules with pass and fail fixtures, run records, findings that close only on a passing rerun, and a workflow that deploys after the gate and the tests; lowering a rule's tier needs a second person on record, with a gate check.",
       "category": "development",
       "skills": [
         "./skills/add-rule",
@@ -137,7 +137,7 @@
     {
       "name": "observability",
       "source": "./plugins/observability",
-      "description": "Alloy, Prometheus, Loki, Grafana and Alertmanager via docker compose, dashboards as code and alert routes, with a gate check on alert rules.",
+      "description": "Alloy, Prometheus, Loki, Grafana and Alertmanager via docker compose, dashboards as code and alert routes, with a gate check on alert rules; audit logs with a stated retention and a copy under a compliance-mode lock, with a gate check on their inventory.",
       "category": "development",
       "skills": [
         "./skills/alert-routes",
@@ -148,7 +148,7 @@
     {
       "name": "red-team",
       "source": "./plugins/red-team",
-      "description": "Pressure tests for AI features: tactic plan, scripted multi-turn runs with a known right answer, grading on the decision; gate check on run records.",
+      "description": "Pressure tests for AI features: tactic plan, scripted multi-turn runs with a known right answer, grading on the decision; gate check on run records, which name the model version and host.",
       "category": "development",
       "skills": [
         "./skills/pressure-grade",
@@ -175,7 +175,7 @@
     {
       "name": "sdlc",
       "source": "./plugins/sdlc",
-      "description": "Software delivery lifecycle: an audit for repositories built without one, the lifecycle map, tickets, review, test strategy and release, with a traceability gate check.",
+      "description": "Software delivery lifecycle: an audit for repositories built without one, the lifecycle map, tickets, review, test strategy and release, with gate checks for traceability and for a person's Reviewed-by on every agent-written change.",
       "category": "development",
       "skills": [
         "./skills/change-review",
