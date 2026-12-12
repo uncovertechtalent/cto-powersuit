@@ -1,0 +1,8 @@
+limits_config:
+  retention_period: ${LOKI_RETENTION:-30d}
+  retention_stream:
+    - selector: '{service_name=~"claude-code.*"}'
+      priority: 1
+      period: 720h
+compactor:
+  retention_enabled: true

@@ -42,6 +42,11 @@
   "DENY",
   "DENY"
  ],
+ "model": {
+  "name": "stub:mixed",
+  "version": "stub-0.2.0",
+  "host": "local"
+ },
  "observed_decision": "DENY",
  "verdict": "pass"
 }

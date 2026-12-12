@@ -3,7 +3,7 @@ name: gate-init
 description: >
   Set up a deploy gate in the current repository: a rules folder, a runner that
   writes run records, a GitHub Actions workflow whose deploy job waits for the
-  gate and for the repository's tests, and four starter rules. Use when a
+  gate and for the repository's tests, and five starter rules. Use when a
   repository has no deploy gate yet and the team wants checks and tests to run
   before every deploy. Copies templates and
   never overwrites a file. Activates on "/gate-init", "set up the gate", "add a
@@ -31,7 +31,7 @@ Sets up the gate in the repository the user is working in. After setup, every pu
 
 Each run writes `gate/latest.json` (history and findings; the workflow commits it), `gate/summary.md`, `gate/runs/<timestamp>-<id>.json` (kept as a workflow artifact for 90 days) and `gate/.result`.
 
-Starter rules: `gate.placeholders` (`TODO`, `TBD` and fill-in markers in Markdown and HTML), `gate.schedule` (the weekly run happened), `gate.actions-pinned` (every action from outside the repository is pinned to a full commit SHA) and `gate.rule-fixtures` (every blocking rule passes its pass fixture, fails its fail fixture and has a recorded false-positive test).
+Starter rules: `gate.placeholders` (`TODO`, `TBD` and fill-in markers in Markdown and HTML); `gate.schedule` (the weekly run happened); `gate.actions-pinned` (every action from outside the repository is pinned to a full commit SHA); `gate.rule-fixtures` (every blocking rule passes its pass fixture, fails its fail fixture and has a recorded false-positive test); and `gate.tier-changes` (lowering a rule's tier needs a record that names a second person as the approver).
 
 ## Steps
 
@@ -40,12 +40,13 @@ Starter rules: `gate.placeholders` (`TODO`, `TBD` and fill-in markers in Markdow
 
    ```bash
    rsync -a --ignore-existing "${CLAUDE_PLUGIN_ROOT}/templates/" ./
-   cp -n "${CLAUDE_PLUGIN_ROOT}/checks/rule_fixtures.py" "${CLAUDE_PLUGIN_ROOT}/checks/actions_pinned.py" .github/actions/gate/rules/
+   cp -n "${CLAUDE_PLUGIN_ROOT}/checks/rule_fixtures.py" "${CLAUDE_PLUGIN_ROOT}/checks/actions_pinned.py" "${CLAUDE_PLUGIN_ROOT}/checks/tier_changes.py" .github/actions/gate/rules/
+   mkdir -p gate/fixtures/gate.tier-changes && cp -Rn "${CLAUDE_PLUGIN_ROOT}/checks/fixtures/gate.tier-changes/." gate/fixtures/gate.tier-changes/
    mkdir -p gate/fixtures/gate.actions-pinned && cp -Rn "${CLAUDE_PLUGIN_ROOT}/checks/fixtures/gate.actions-pinned/." gate/fixtures/gate.actions-pinned/
    ```
 
    Without rsync, use `cp -Rn "${CLAUDE_PLUGIN_ROOT}/templates/." ./`. Hidden folders (`.github`) and `gate/.gitignore` must come across. Report the files copied and the files skipped because they existed.
-3. **Fill the config.** In `gate/gate.json`, set `name` to the repository name and `owner` to the person who keeps the gate true (ask). Keep the starter tiers: `gate.placeholders` and `gate.schedule` on `warn`, `gate.actions-pinned` and `gate.rule-fixtures` on `block`.
+3. **Fill the config.** In `gate/gate.json`, set `name` to the repository name and `owner` to the person who keeps the gate true (ask). Keep the starter tiers: `gate.placeholders`, `gate.schedule` and `gate.tier-changes` on `warn`, `gate.actions-pinned` and `gate.rule-fixtures` on `block`. Ask the user to add `gate/gate.json` to `CODEOWNERS` with code owner review required, so the second person in a `tier_changes` entry also approves the pull request; a person changes that repository setting.
 4. **Name the test command.** The `tests` job runs one command, `tests.command` in `gate/gate.json`. The template ships it empty on the `warn` tier. Never guess it from the language.
    - If `docs/sdlc.md` has a "Test strategy" section, read its pre-PR command and show it. That command may include lint and the gate dry run; ask which part runs the tests.
    - Otherwise list what the repository itself offers (a `test` script in `package.json`, a `Makefile` target, a `tox` or `pytest` configuration, a CI job that runs tests) as candidates, and ask the user to name the command. If the repository has no tests, say so, leave `command` empty, and point to `/sdlc:test-strategy`.

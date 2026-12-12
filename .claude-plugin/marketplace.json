@@ -7,13 +7,13 @@
     "url": "https://github.com/uncovertechtalent"
   },
   "metadata": {
-    "version": "0.6.1"
+    "version": "0.7.0"
   },
   "plugins": [
     {
       "name": "ai-ops",
       "source": "./plugins/ai-ops",
-      "description": "Operations for a team's coding agents: shared harness, spend per API request with a budget alert, an audit trail of tool calls with a denied-calls alert, coordinator pattern; gate check on agent settings.",
+      "description": "Operations for a team's coding agents: shared harness, spend per API request with a budget alert, an audit trail of tool calls with a denied-calls alert, coordinator pattern; gate checks on agent settings and on the managed settings that keep the audit telemetry on, and a review that names accounts that sent no events.",
       "category": "development",
       "skills": [
         "./skills/agent-harness",
@@ -37,7 +37,7 @@
     {
       "name": "compliance",
       "source": "./plugins/compliance",
-      "description": "Control map to ISO 27001, TISAX, NIS2 and GDPR by number, AI Act triage and a website legal baseline, with gate checks for security.txt and third-party requests.",
+      "description": "Control map to ISO 27001, TISAX, NIS2, GDPR, DORA and the AI Act by number, with rows for agent-run testing, AI Act triage and a website legal baseline, with gate checks for security.txt, third-party requests and personal data.",
       "category": "development",
       "skills": [
         "./skills/ai-act-triage",
@@ -103,7 +103,7 @@
     {
       "name": "gate",
       "source": "./plugins/gate",
-      "description": "Deploy gate: rules with pass and fail fixtures, run records, findings that close only on a passing rerun, and a workflow that deploys after the gate and the tests.",
+      "description": "Deploy gate: rules with pass and fail fixtures, run records, findings that close only on a passing rerun, and a workflow that deploys after the gate and the tests; lowering a rule's tier needs a second person on record, with a gate check.",
       "category": "development",
       "skills": [
         "./skills/add-rule",
@@ -137,7 +137,7 @@
     {
       "name": "observability",
       "source": "./plugins/observability",
-      "description": "Alloy, Prometheus, Loki, Grafana and Alertmanager via docker compose, dashboards as code and alert routes, with a gate check on alert rules.",
+      "description": "Alloy, Prometheus, Loki, Grafana and Alertmanager via docker compose, dashboards as code and alert routes, with a gate check on alert rules; audit logs with a stated retention and a copy under a compliance-mode lock, with a gate check on their inventory.",
       "category": "development",
       "skills": [
         "./skills/alert-routes",
@@ -148,7 +148,7 @@
     {
       "name": "red-team",
       "source": "./plugins/red-team",
-      "description": "Pressure tests for AI features: tactic plan, scripted multi-turn runs with a known right answer, grading on the decision; gate check on run records.",
+      "description": "Pressure tests for AI features: tactic plan, scripted multi-turn runs with a known right answer, grading on the decision; gate check on run records, which name the model version and host.",
       "category": "development",
       "skills": [
         "./skills/pressure-grade",
@@ -159,7 +159,7 @@
     {
       "name": "reliability",
       "source": "./plugins/reliability",
-      "description": "Availability targets, SLOs, incidents, postmortems, a static status page, on-call, a backup inventory with restore tests, and a change record per server, with gate checks on the service catalogue and the backup inventory.",
+      "description": "Availability targets, SLOs, incidents, postmortems, a static status page, on-call, a backup inventory with restore tests, and a change record per server, with gate checks on the service catalogue, the backup inventory, and the reporting clocks of security incidents.",
       "category": "development",
       "skills": [
         "./skills/backup-inventory",
@@ -175,7 +175,7 @@
     {
       "name": "sdlc",
       "source": "./plugins/sdlc",
-      "description": "Software delivery lifecycle: an audit for repositories built without one, the lifecycle map, tickets, review, test strategy and release, with a traceability gate check.",
+      "description": "Software delivery lifecycle: an audit for repositories built without one, the lifecycle map, tickets, review, test strategy and release, with gate checks for traceability and for a person's Reviewed-by on every agent-written change.",
       "category": "development",
       "skills": [
         "./skills/change-review",
@@ -191,11 +191,12 @@
     {
       "name": "security",
       "source": "./plugins/security",
-      "description": "Supply chain, secrets and access for a repository and its agents: action-owner allowlist, vulnerability scan and SBOM, provenance checks for skills and MCP servers, key rotation, access review, an inventory of admin entrances with multi-factor authentication, threat models, and vulnerability intake, with gate checks for secrets, action owners, and admin entrances, a pre-push hook for private terms, and a quarantine for third-party text, and an authorised pentest skill (scope file, run record, gate, intake hand-over, backend validation; deterministic nmap and nuclei, and experimental ARTEX, Strix and PentAGI adapters), which ships the controls and never a scanner, and the purple loop: a blue review of each pentest run against detections mapped to MITRE ATT&CK and D3FEND, with every detection gap kept open in a gate check until a later run's review passes it.",
+      "description": "Supply chain, secrets and access for a repository and its agents: action-owner allowlist, vulnerability scan and SBOM, provenance checks for skills and MCP servers, key rotation, access review, an inventory of admin entrances with multi-factor authentication, threat models, and vulnerability intake, with gate checks for secrets, action owners, and admin entrances, a pre-push hook for private terms, and a quarantine for third-party text, and an authorised pentest skill (scope file, run record, gate, intake hand-over, backend validation; deterministic nmap and nuclei, and experimental ARTEX, Strix and PentAGI adapters), which ships the controls and never a scanner, and the purple loop: a blue review of each pentest run against detections mapped to MITRE ATT&CK and D3FEND, with every detection gap kept open in a gate check until a later run's review passes it, and a device check with the owner's consent: the Zero-Breach-Toolkit run from source at a pinned commit, offline, against a phone backup, a browser profile and its extensions, the router's UPnP port mappings, an account checklist, or one link, message, email, file or QR code.",
       "category": "development",
       "skills": [
         "./skills/access-review",
         "./skills/admin-entrances",
+        "./skills/device-check",
         "./skills/pentest",
         "./skills/private-terms",
         "./skills/purple",
