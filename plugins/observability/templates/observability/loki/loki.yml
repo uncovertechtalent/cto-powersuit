@@ -33,6 +33,12 @@ limits_config:
   allow_structured_metadata: true
   volume_enabled: true
   retention_period: ${LOKI_RETENTION:-30d}
+  # Audit streams stay searchable longer than the rest. One entry per stream in
+  # observability/audit/audit-logs.json, with the same selector (stack-init, "Audit logs").
+  # retention_stream:
+  #   - selector: '{service_name=~"claude-code.*"}'
+  #     priority: 1
+  #     period: 2160h
 
 # The compactor deletes chunks older than retention_period.
 compactor:

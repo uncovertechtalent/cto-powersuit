@@ -4849,10 +4849,27 @@ def dc_restore(env):
     dc.ZBT.update(zbt)
 
 
+def dc_now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def dc_iso(t):
+    return t.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def dc_window(start_days=-1, end_days=1):
+    """A scope window around the real time, so the runs, which record the real time, fall inside it on any day."""
+    now = dc_now()
+    return {"start": (now + datetime.timedelta(days=start_days)).replace(microsecond=0).isoformat(),
+            "end": (now + datetime.timedelta(days=end_days)).replace(microsecond=0).isoformat()}
+
+
 def dc_scope(env, **over):
-    consent = {"name": "Owner One", "date": "2026-12-01", "reference": "signed note in the household binder"}
+    """A valid scope file for the stand-in; a test that needs another window passes window=..."""
+    consent = {"name": "Owner One", "date": (dc_now().date() - datetime.timedelta(days=7)).isoformat(),
+               "reference": "signed note in the household binder"}
     scope = {"schema": "device-check-scope/1", "name": "household", "owner": "admin of the house",
-             "window": {"start": "2026-12-09T00:00:00+01:00", "end": "2026-12-12T00:00:00+01:00"},
+             "window": dc_window(),
              "subjects": [
                  {"id": "phone-a", "kind": "android-backup", "owner": "Owner One", "consent": consent, "checks": ["phone"]},
                  {"id": "router", "kind": "router", "owner": "Owner One", "consent": consent, "checks": ["upnp"]},
@@ -4874,9 +4891,10 @@ def dc_main(*argv):
     return code, buf.getvalue()
 
 
-def dc_run(env, subject, check, *extra, confirm="household", now="2026-12-10T12:00:00Z"):
+def dc_run(env, subject, check, *extra, confirm="household", now=None):
+    """One run through main(). Without now, the run checks the real time against the window, as in use."""
     return dc_main("run", env["tmp"] / "scope.json", "--subject", subject, "--check", check, "--confirm", confirm,
-                   "--zbt", env["zbt"], "--venv", env["venv"], "--runs", env["runs"], "--now", now, *extra)
+                   "--zbt", env["zbt"], "--venv", env["venv"], "--runs", env["runs"], *(("--now", now) if now else ()), *extra)
 
 
 def dc_phone_input(env, report):
@@ -4922,18 +4940,18 @@ def device_check_scope_rules():
     with tempfile.TemporaryDirectory() as tmp:
         env = {"tmp": Path(tmp)}
         scope = json.loads(dc_scope(env).read_text())
-        today = datetime.date(2026, 12, 10)
+        today = dc_now().date()
         if dc.validate_scope(scope, today)[0]:
             bad.append(f"a valid scope is refused: {dc.validate_scope(scope, today)[0]}")
         cases = {
             "consent needs": lambda s: s["subjects"][0].pop("consent"),
-            "consent is dated in the future": lambda s: s["subjects"][0]["consent"].update(date="2026-12-31"),
+            "consent is dated in the future": lambda s: s["subjects"][0]["consent"].update(date=(today + datetime.timedelta(days=20)).isoformat()),
             "does not run on a android-backup": lambda s: s["subjects"][0]["checks"].append("upnp"),
             "unknown check": lambda s: s["subjects"][4]["checks"].append("sweep"),
-            "longer than 31 days": lambda s: s["window"].update(end="2027-02-01T00:00:00+01:00"),
+            "longer than 31 days": lambda s: s.update(window=dc_window(-1, 40)),
             "appears twice": lambda s: s["subjects"].append(dict(s["subjects"][0])),
             "owner is missing": lambda s: s["subjects"][1].update(owner=" "),
-            "ends before it starts": lambda s: s["window"].update(end="2026-12-01T00:00:00+01:00"),
+            "ends before it starts": lambda s: s.update(window=dc_window(1, -1)),
         }
         for want, change in cases.items():
             s = json.loads(json.dumps(scope))
@@ -4956,7 +4974,7 @@ def device_check_refusals_before_zbt():
                 (("phone-a", "phone", "--input", phone, "--builtin-only"), {"confirm": "wrong"}, "--confirm must name the scope", 2),
                 (("nobody", "phone", "--input", phone, "--builtin-only"), {}, "not in the scope", 2),
                 (("phone-a", "link", "--text", "x", "--builtin-only"), {}, "does not allow link on phone-a", 2),
-                (("phone-a", "phone", "--input", phone, "--builtin-only"), {"now": "2026-12-20T00:00:00Z"}, "outside the scope window", 2),
+                (("phone-a", "phone", "--input", phone, "--builtin-only"), {"now": dc_iso(dc_now() + datetime.timedelta(days=3))}, "outside the scope window", 2),
                 (("phone-a", "phone", "--input", env["tmp"] / "missing", "--builtin-only"), {}, "does not exist", 2),
                 (("phone-a", "phone", "--input", phone, "--cache", env["tmp"] / "cache"), {}, "no indicator lock", 2),
                 (("items-a", "link", "--builtin-only"), {}, "--text holds the link", 2),
@@ -5108,7 +5126,7 @@ def device_check_loop_gaps_close_only_on_a_later_clean_run():
             if "sandbox-profile" in [p.name for p in env["tmp"].iterdir()]:
                 bad.append("the UPnP read ran under the no-network sandbox, so it could not reach the router")
             dc_pick_shim(env, "zbt-upnp-down.json")
-            dc_run(env, "router", "upnp", now="2026-12-10T13:00:00Z")
+            dc_run(env, "router", "upnp")
             open_now = dc_check.gaps_by_subject(dc_records(env))[("household", "router", "upnp")]
             if sorted(open_now) != ["upnp:mapping:tcp/32400", "upnp:mapping:udp/3074", "upnp:read"]:
                 bad.append(f"a failed read closed a mapping or opened no blind gap: {sorted(open_now)}")
@@ -5126,7 +5144,7 @@ def device_check_loop_gaps_close_only_on_a_later_clean_run():
             if "household/router: upnp:read (blind, device check)" not in buf.getvalue() or "3 open device-check gaps" not in buf.getvalue():
                 bad.append(f"purple gaps does not list the device-check gaps: {buf.getvalue()!r}")
             dc_pick_shim(env, "zbt-upnp-none.json")
-            c, out = dc_run(env, "router", "upnp", now="2026-12-10T14:00:00Z")
+            c, out = dc_run(env, "router", "upnp")
             rec = dc_records(env)[-1]
             passed = sorted(r["id"] for r in rec["results"] if r["verdict"] == "clean")
             if c != 0 or passed != ["upnp:mapping:tcp/32400", "upnp:mapping:udp/3074", "upnp:read"]:
@@ -5135,8 +5153,7 @@ def device_check_loop_gaps_close_only_on_a_later_clean_run():
                 bad.append(f"the gate still fails after the clean run: {dc_check.check(dc._Ctx(env['repo']))['hits']}")
             # A phone gap closes only when a later run passes that id by name.
             dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, dc_hits_report(env)), "--builtin-only")
-            dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, "zbt-phone-synthetic-folder.json"), "--builtin-only",
-                   now="2026-12-10T15:00:00Z")
+            dc_run(env, "phone-a", "phone", "--input", dc_phone_input(env, "zbt-phone-synthetic-folder.json"), "--builtin-only")
             phone_open = dc_check.gaps_by_subject(dc_records(env))[("household", "phone-a", "phone")]
             if "phone:indicators" in phone_open:
                 bad.append("a later clean run did not close the indicator gap")
@@ -5272,7 +5289,8 @@ def device_check_gate_catches_edits():
                 "not in the recorded scope": lambda r: r.update(subject="someone-else"),
                 "no owner or no recorded consent": lambda r: r["scope"]["subjects"][4].update(consent={}),
                 "does not allow this check": lambda r: r["scope"]["subjects"][4].update(checks=["file"]),
-                "outside the scope's window": lambda r: r.update(started="2026-12-20T00:00:00Z", finished="2026-12-20T00:01:00Z"),
+                "outside the scope's window": lambda r: r.update(started=dc_iso(dc_now() + datetime.timedelta(days=3)),
+                                                                 finished=dc_iso(dc_now() + datetime.timedelta(days=3, minutes=1))),
                 "pinned Zero-Breach-Toolkit commit": lambda r: r["backend"].update(pinned=False),
                 "no indicator lock": lambda r: r["indicators"].update(builtin_only=False),
                 "lacks evidence": lambda r: r["findings"][0].update(evidence=[]),

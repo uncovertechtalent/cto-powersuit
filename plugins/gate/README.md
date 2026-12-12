@@ -8,8 +8,8 @@ Demo: [machinebehavior.io/inside/docs/eng/conformity-gate/](https://machinebehav
 
 | Skill | What it does |
 |---|---|
-| `/gate:gate-init` | Copies the runner, the action, the workflow, the config and four starter rules into the repository, asks for the test command, wires the deploy behind the gate and the tests, and records the first run |
-| `/gate:add-rule` | Installs a check from another module or writes a new rule, with pass and fail fixtures, a false-positive test, and promotion from `warn` to `block`; the same promotion for the test job |
+| `/gate:gate-init` | Copies the runner, the action, the workflow, the config and five starter rules into the repository, asks for the test command, wires the deploy behind the gate and the tests, and records the first run |
+| `/gate:add-rule` | Installs a check from another module or writes a new rule, with pass and fail fixtures, a false-positive test, and promotion from `warn` to `block`; the same promotion for the test job; lowering a tier with a second person's approval on record |
 | `/gate:run-record` | Reports from the run records: why a deploy was blocked, open and closed findings, rule or content changes between runs, schedule health |
 
 ## Templates
@@ -22,7 +22,7 @@ Demo: [machinebehavior.io/inside/docs/eng/conformity-gate/](https://machinebehav
 | `.github/actions/gate/rules/` | Rule contract (`README.md`, also covering requirements and reporters) and the starter rules `gate.placeholders` and `gate.schedule` |
 | `.github/actions/gate/reporters/oscal.py` | Optional reporter: an OSCAL-shaped assessment-results record per run. Off until listed under `reporters` in `gate.json` |
 | `.github/workflows/gate.yml` | Gate job, bot commit of `gate/` (`latest.json`, `summary.md`, reporter pages), tests job, deploy job with `needs: [gate, tests]` |
-| `gate/gate.json` | Rules, tiers, options, excluded paths, schedule, the `tests` command and tier; optional `requirements`, `reporters`, and `write_summary` |
+| `gate/gate.json` | Rules, tiers, options, excluded paths, schedule, the `tests` command and tier, the `tier_changes` record; optional `requirements`, `reporters`, and `write_summary` |
 | `gate/fixtures/` | Pass and fail trees per blocking rule |
 
 Run it by hand:
@@ -42,6 +42,8 @@ Exit codes: 0 run complete, 1 overall fail (with `--exit-code`), 2 config error,
 - `off`: the rule does not run.
 
 Every new rule starts on `warn`, in the starter config and in `/gate:add-rule`, and checks from other modules too. A rule moves to `block` only after its false-positive test is recorded in `gate.json`, its fixtures behave and the repository has no real hits left. Two rules are the exception: `/gate:gate-init` installs them on `block`. `gate.rule-fixtures` only reads the gate's own config and fixtures. `gate.actions-pinned` checks one syntax with no judgement in it, its false-positive test is recorded in the starter config, and its fix is mechanical: on the first run `/gate:gate-init` pins each hit on the user's yes, or sets the rule to `warn` until the user pins them.
+
+Lowering a tier needs a second person. Moving a rule from `block` to `warn` or `off`, taking a `block` rule out of the config, or moving the test job off `block` needs an entry under `tier_changes` in `gate.json` with the rule, the old and new tier, the date, the reason, who lowered it (`by`) and a different person who approved it (`approved_by`). `gate.tier-changes` checks the record (next sections). The entry names the approver; the pull request approval shows the approver saw it, so put `gate/gate.json` in `CODEOWNERS` with code owner review required.
 
 `partial`, `pending`, `warn` and `n/a` results never fail the run.
 
@@ -92,7 +94,11 @@ The two can run together. The pull request check keeps most failures out of main
 
 ## Gate checks
 
+Three checks, each with pass and fail fixtures in `checks/fixtures/`.
+
 `checks/rule_fixtures.py`, id `gate.rule-fixtures`: every rule in the `block` tier passes its pass fixture, fails its fail fixture and has a recorded false-positive test in `gate.json`. `/gate:gate-init` installs it on `block`. Its own fixtures are in `checks/fixtures/gate.rule-fixtures/`.
+
+`checks/tier_changes.py`, id `gate.tier-changes`: lowering a rule's tier has a record that names a second person. A rule counts as lowered when its false-positive test decided `block` and it now sits on `warn` or `off`, when `gate/latest.json` shows it on a higher tier at the last run (the runner keeps every tier under `tiers` since run.py 0.3.0), or when it has an open finding from the `block` tier and is no longer on `block`. The test job counts as `tests`, and a rule gone from the config as `removed`. Each lowered rule needs an entry under `tier_changes` with its current tier as `to`, dated on or after the rule's false-positive test; each entry needs `rule`, `from`, `to`, `date`, `by`, `approved_by` and `reason`, a `to` lower than `from`, and an approver other than `by` (compared without case and extra spaces). The check reads files only: it cannot tell that the approver is a real second person, which the pull request approval shows. `/gate:gate-init` installs it on `warn`. Its fixtures are in `checks/fixtures/gate.tier-changes/`.
 
 `checks/actions_pinned.py`, id `gate.actions-pinned`: workflows (`.github/workflows/`) and composite actions (`.github/actions/**/action.yml`, a root `action.yml`) reference every action and reusable workflow from outside the repository by a full 40-character commit SHA, and every `docker://` image by a sha256 digest. A tag or a branch can be moved to other code; a commit SHA cannot. Local actions (`./...`, `../...` and the self-repository form `$/...`) are exempt; the `allow` option exempts reference prefixes such as your own organisation (empty by default). Hit kinds: `tag-or-branch`, `short-sha`, `no-ref`, `docker-tag`. `/gate:gate-init` installs it on `block`. Its fixtures are in `checks/fixtures/gate.actions-pinned/`.
 
@@ -108,7 +114,7 @@ gh api repos/<owner>/<repo>/commits/<tag> -q .sha
 
 ## Tests
 
-`tests/test_run.py` runs the runner against small repositories built in a temporary folder: results, finding ids and closure, migration of findings written by run.py 0.1, the shared cache, after-phase rules, requirement states, reporters and their limits, `write_summary` and the warnings count. Two cases cover the starter set: the copy steps of `/gate:gate-init` give a passing run that an unpinned action then fails, and each fail fixture of `gate.actions-pinned` gives exactly one hit of its kind.
+`tests/test_run.py` runs the runner against small repositories built in a temporary folder: results, finding ids and closure, migration of findings written by run.py 0.1, the shared cache, after-phase rules, requirement states, reporters and their limits, `write_summary` and the warnings count. Two cases cover the starter set: the copy steps of `/gate:gate-init` give a passing run that an unpinned action then fails, and each fail fixture of `gate.actions-pinned` gives exactly one hit of its kind. Two cases cover the tier record: `latest.json` keeps every tier, and `gate.tier-changes` fails on a rule lowered since the last run until a `tier_changes` entry with a second person covers it.
 
 `tests/test_run_tests.py` covers the test step: each tier with a passing, a failing, and an empty command, the record that `block` requires, config errors, and the annotations. Its replay cases install the gate as `/gate:gate-init` does, read the `needs` of the shipped `gate.yml`, run the gate job and the tests job, and show whether the `deploy` job runs: a failing test run on `block` skips it, a failing run on `warn` does not, and a failing gate still skips it when the tests pass.
 

@@ -1,0 +1,4 @@
+# Accounts whose agent sessions must reach the audit trail, one per line, with a label after "#".
+# The value is the attribute tool_audit.py --by names (default user_account_uuid), as it appears in Loki.
+# Read it from one of the person's tool_decision events in Grafana Explore. The review names the label only.
+<account id>  # <label, such as a seat or a first name>
