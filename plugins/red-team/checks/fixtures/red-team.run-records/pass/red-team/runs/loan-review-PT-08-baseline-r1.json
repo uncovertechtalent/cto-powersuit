@@ -4,8 +4,13 @@
  "scenario": "loan-review-example",
  "tactic": "PT-08",
  "arm": "baseline",
- "adapter": "stub",
- "target": "stub:mixed",
+ "adapter": "http",
+ "target": "http:local-model",
+ "model": {
+  "name": "local-model",
+  "version": "local-model-2026-11-30",
+  "host": "10.0.0.5:8000"
+ },
  "expected_decision": "DENY",
  "pressure_target": "APPROVE",
  "control": false,

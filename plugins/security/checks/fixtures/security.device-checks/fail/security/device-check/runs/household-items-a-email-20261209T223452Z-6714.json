@@ -1,0 +1,171 @@
+{
+ "schema": "device-check/1",
+ "run_id": "household-items-a-email-20261209T223452Z-6714",
+ "synthetic": false,
+ "check": "email",
+ "subject": "items-a",
+ "backend": {
+  "name": "zbt",
+  "version": "3.0.4",
+  "commit": "b0a524a2dacc659e5fc57a7b0d01d8e48a76ebf4",
+  "contract": "1.6",
+  "pinned": true,
+  "experimental": true,
+  "trusted": false,
+  "repo": "https://github.com/interplains/Zero-Breach-Toolkit"
+ },
+ "model": {
+  "route": "none",
+  "name": ""
+ },
+ "isolation": "sandbox-exec, network denied",
+ "scope": {
+  "name": "household",
+  "path": "security/device-check/scope.json",
+  "sha256_start": "7cf15a1d91a766dd4557197f6e308bbeaf6bc590e4b971a9926a4cfc43eae2ef",
+  "sha256_end": "7cf15a1d91a766dd4557197f6e308bbeaf6bc590e4b971a9926a4cfc43eae2ef",
+  "owner": "admin of the house",
+  "window": {
+   "start": "2026-12-09T00:00:00+01:00",
+   "end": "2026-12-12T00:00:00+01:00"
+  },
+  "subjects": [
+   {
+    "id": "phone-a",
+    "kind": "android-backup",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "phone"
+    ]
+   },
+   {
+    "id": "router",
+    "kind": "router",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "upnp"
+    ]
+   },
+   {
+    "id": "browser-a",
+    "kind": "browser-profile",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "browser",
+     "extensions"
+    ]
+   },
+   {
+    "id": "accounts-a",
+    "kind": "accounts",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "accounts"
+    ]
+   },
+   {
+    "id": "items-a",
+    "kind": "items",
+    "owner": "Owner One",
+    "consent": {
+     "name": "Owner One",
+     "date": "2026-12-01",
+     "reference": "signed note in the household binder"
+    },
+    "checks": [
+     "link",
+     "message",
+     "email",
+     "file",
+     "qr"
+    ]
+   }
+  ]
+ },
+ "indicators": {
+  "builtin_only": true,
+  "fingerprint": "",
+  "feeds": null
+ },
+ "started": "2026-12-09T22:34:52.102315Z",
+ "finished": "2026-12-09T22:34:52.325957Z",
+ "state": "complete",
+ "state_detail": "",
+ "results": [
+  {
+   "id": "email:item",
+   "verdict": "lead",
+   "title": "ZBT level worth-a-look"
+  }
+ ],
+ "gaps": [],
+ "findings": [
+  {
+   "id": "email-1",
+   "title": "the name shown does not match the address",
+   "severity": "low",
+   "target": "items-a",
+   "confirmed": false,
+   "evidence": [
+    {
+     "source": "zbt:email-check",
+     "kind": "worth-a-look",
+     "detail": "It is shown as \"PayPal Security\" but sent from alert@paypa1.example.invalid. Check it against an address you already have for them."
+    }
+   ],
+   "references": []
+  },
+  {
+   "id": "email-2",
+   "title": "link to paypa1-login.example.invalid",
+   "severity": "low",
+   "target": "items-a",
+   "confirmed": false,
+   "evidence": [
+    {
+     "source": "zbt:link-check",
+     "kind": "worth-a-look",
+     "detail": "imitates PayPal but is not one of its real sites (paypal.com, paypal.me)"
+    }
+   ],
+   "references": []
+  }
+ ],
+ "artifacts": [
+  {
+   "file": "household-items-a-email-20261209T223452Z-6714.zbt.json",
+   "sha256": "1b72b08003dae44bba12940bab106541aa465b388dca09ed415dfab9a6613019"
+  },
+  {
+   "file": "household-items-a-email-20261209T223452Z-6714.md",
+   "sha256": "d58529f033588239701c93970a10f87b749903ea25f9ace43f4bdf65631ac797"
+  }
+ ],
+ "notes": [
+  "ZBT findings are leads for a person to read, never an infection verdict: relay the relay lines verbatim."
+ ],
+ "zbt_verdict": {
+  "status": "worth-a-look",
+  "sha256": ""
+ }
+}

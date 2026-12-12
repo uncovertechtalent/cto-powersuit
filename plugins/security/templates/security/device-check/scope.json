@@ -1,0 +1,50 @@
+{
+ "schema": "device-check-scope/1",
+ "name": "<scope-name, e.g. household-2026-12>",
+ "owner": "<who runs the checks>",
+ "window": {
+  "start": "<YYYY-MM-DDTHH:MM:SS+01:00>",
+  "end": "<YYYY-MM-DDTHH:MM:SS+01:00, at most 31 days later>"
+ },
+ "subjects": [
+  {
+   "id": "<phone-a: an id that names no person>",
+   "kind": "ios-backup",
+   "owner": "<the person the phone belongs to>",
+   "consent": {
+    "name": "<who agreed: the owner, or the guardian of a child>",
+    "date": "<YYYY-MM-DD>",
+    "reference": "<where the consent is written down: a message, a note, a signed form>"
+   },
+   "checks": ["phone"]
+  },
+  {
+   "id": "<laptop-browser>",
+   "kind": "browser-profile",
+   "owner": "<the person the browser profile belongs to>",
+   "consent": {"name": "<who agreed>", "date": "<YYYY-MM-DD>", "reference": "<where it is written down>"},
+   "checks": ["browser", "extensions"]
+  },
+  {
+   "id": "<home-router>",
+   "kind": "router",
+   "owner": "<who runs the network>",
+   "consent": {"name": "<who agreed>", "date": "<YYYY-MM-DD>", "reference": "<where it is written down>"},
+   "checks": ["upnp"]
+  },
+  {
+   "id": "<accounts-a>",
+   "kind": "accounts",
+   "owner": "<the person whose accounts the checklist walks through>",
+   "consent": {"name": "<who agreed>", "date": "<YYYY-MM-DD>", "reference": "<where it is written down>"},
+   "checks": ["accounts"]
+  },
+  {
+   "id": "<items-a>",
+   "kind": "items",
+   "owner": "<the person who received the links, messages, emails, files or QR codes>",
+   "consent": {"name": "<who agreed>", "date": "<YYYY-MM-DD>", "reference": "<where it is written down>"},
+   "checks": ["link", "message", "email", "file", "qr"]
+  }
+ ]
+}

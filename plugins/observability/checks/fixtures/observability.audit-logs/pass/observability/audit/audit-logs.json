@@ -1,0 +1,28 @@
+{
+  "schema": "audit-logs/1",
+  "owner": "Platform team",
+  "streams": [
+    {
+      "name": "agent-tool-calls",
+      "selector": "{service_name=~\"claude-code.*\"}",
+      "what": "Tool calls of the coding agents",
+      "owner": "Platform team",
+      "required_by": "Internal security policy, section 4.2",
+      "required_days": 365,
+      "loki_days": 90,
+      "readers": "Platform leads and the security officer",
+      "copy": {"store": "s3://example-audit-archive/agent-tool-calls/", "lock": "compliance", "retain_days": 400, "writer": "nightly logcli export with sha256"}
+    },
+    {
+      "name": "admin-logins",
+      "selector": "{service_name=\"idp\"}",
+      "what": "Logins to admin consoles",
+      "owner": "Security officer",
+      "required_by": "Customer contract, annex B",
+      "required_days": 180,
+      "loki_days": 30,
+      "readers": "Security officer",
+      "copy": {"store": "WORM share on the backup appliance", "lock": "worm", "retain_days": 180, "writer": "Alloy second exporter"}
+    }
+  ]
+}

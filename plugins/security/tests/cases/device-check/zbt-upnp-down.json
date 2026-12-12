@@ -1,0 +1,5 @@
+{
+ "read": false,
+ "port_mappings": [],
+ "error": "the port-mapping list could not be read: <urlopen error [Errno 61] Connection refused>"
+}
