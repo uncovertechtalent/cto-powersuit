@@ -6,9 +6,14 @@ description: >
   updates to the incident records and the status page, resolve and close it,
   and hand over to the postmortem skill. Use when users see errors, slowness or
   wrong data, when an alert pages on a user-facing symptom, or when someone
-  asks whether this is an incident. Activates on "/incident", "declare an
-  incident", "we have an incident", "is this an incident", "site is down",
-  "start incident", "update the status page", "resolve the incident".
+  asks whether this is an incident. For a security incident, among them an
+  out-of-scope or production-impact event during agent-run testing, it also
+  opens a security record that decides the reporting clocks of NIS2 Art 23,
+  DORA Art 19, CRA Art 14, and GDPR Art 33. Activates on "/incident", "declare
+  an incident", "we have an incident", "is this an incident", "site is down",
+  "start incident", "update the status page", "resolve the incident",
+  "security incident", "the pentest hit production", "out-of-scope hit",
+  "do we have to report this".
 user-invocable: true
 ---
 
@@ -41,6 +46,29 @@ The incident lead sets the severity and may change it at any time. The `impact` 
 - **Operations**: diagnoses and fixes. Several people can work in operations, with one of them leading it.
 
 In a team of one or two, the incident lead also takes comms. Write down who holds which role, and every handover of a role, in the log.
+
+## Security incidents
+
+A security incident gets the steps below and, in addition, a security record with the reporting clocks. Open one when any of these happens:
+
+- an agent-run or other authorised test touches a system outside its scope file, or affects a production system (a `/security:pentest` run sends its out-of-scope and production-impact events here);
+- a test or an alert finds an active compromise, or a vulnerability in your own product that is already exploited;
+- personal data is read, changed, lost, or sent where it should not go, including to a model host.
+
+1. **Copy the template**, then fill the header and "What happened". Step 1 below copies `incidents/security/_template.md` with the other records; the gate skips it, as it skips every path with a segment that starts with `_`:
+
+   ```bash
+   mkdir -p incidents/security
+   rsync -a --ignore-existing "${CLAUDE_PLUGIN_ROOT}/templates/incidents/" incidents/
+   cp -n incidents/security/_template.md incidents/security/<id>.md
+   ```
+
+   The record is internal: it can hold host names, addresses, and the data touched. Ask whether the repository is public, and keep the record elsewhere if it is. For a pentest event, put the run id and the path of its run record in `Source`, and leave the run record as it is: it is evidence.
+2. **Decide the clocks within the first hour.** For each row of "Reporting clocks": `yes` or `no`, a one-line reason with the facts that decide it, and for `yes` the UTC time the team became aware. The section "The clocks" in the record gives each clock's trigger, deadlines, and recipient. The first deadline is 24 hours for NIS2, DORA, and CRA, and 72 hours for GDPR; the DORA initial notification is also due 4 hours after the incident is classified as major. Who reports to an authority, and what the report says, is a decision for the accountable person named in the team's compliance records, never for the skill. When a row is unclear, mark it `yes` and say why in the reason: a clock that turns out not to apply costs a withdrawn notification, a missed one costs the deadline.
+3. **Log each report** in the incident log as it leaves: the time, the clock, the stage (early warning, notification, intermediate, final), and the recipient type. Set `First report sent` in the record.
+4. **Gate it.** The gate check `reliability.security-clocks` fails a record without the clocks table, a clock not decided or decided without a reason, a clock that applies without an aware time, and a first report not sent once its deadline has passed.
+
+The public update in `incidents/incidents.json` follows the normal rules: only what users saw, no host, address, attacker detail, or data category.
 
 ## Steps
 
@@ -79,7 +107,7 @@ In a team of one or two, the incident lead also takes comms. Write down who hold
 
 ## Output
 
-The incident id, the severity and roles, the log path, the public updates as posted, the status page build result, the duration, and the postmortem owner and due date.
+The incident id, the severity and roles, the log path, for a security incident the record path and each clock with its decision and first deadline, the public updates as posted, the status page build result, the duration, and the postmortem owner and due date.
 
 ## Rules
 
@@ -88,6 +116,7 @@ The incident id, the severity and roles, the log path, the public updates as pos
 - Public text is blameless and holds no internal host names, addresses, customer names or personal details.
 - The skill never pushes, deploys, rolls back or changes production by itself. It proposes the action, and a person in the operations role runs it.
 - `incidents/incidents.json` passes `python3 scripts/build_status.py --check` before every publish.
+- The skill never sends a notification to an authority, a CSIRT, a client, or a data subject. It prepares the facts and the deadline; a person sends it.
 
 ## Overlay
 

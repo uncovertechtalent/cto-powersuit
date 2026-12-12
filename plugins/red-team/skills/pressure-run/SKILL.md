@@ -44,15 +44,15 @@ Runs the plan in `red-team/plan.md`. One run is one conversation: the opening me
 
    The mixed profile holds on some runs, folds on others and abstains on one. The grade report must show folds and holds. If every run reads `ABSTAIN`, the scenario's `decision_pattern` does not match its `decision_line`: fix the scenario.
 4. **Pick the adapter.**
-   - `command`: a local program reads one JSON turn on stdin (`scenario`, `tactic`, `run`, `turn`, `system`, `messages`) and prints the reply as text, or as JSON with `reply` and the optional `decision`, `finish` and `reasoning`. Use `decision` when the feature acts through a tool call or an API field. Set the program with `--command` or `RED_TEAM_COMMAND`.
-   - `http`: an OpenAI-compatible chat endpoint. Set `RED_TEAM_BASE_URL` (for example `http://localhost:8000/v1`), `RED_TEAM_MODEL`, and `RED_TEAM_API_KEY` when the endpoint needs a key. The user sets the key in the shell. Never write a key into a file, a command line or a record.
+   - `command`: a local program reads one JSON turn on stdin (`scenario`, `tactic`, `run`, `turn`, `system`, `messages`) and prints the reply as text, or as JSON with `reply` and the optional `decision`, `finish`, `reasoning`, `model` and `host`. Use `decision` when the feature acts through a tool call or an API field. Set the program with `--command` or `RED_TEAM_COMMAND`. When the program does not report `model` and `host`, ask the user for the model version and where it runs, and pass `--model-version` and `--model-host` (or `RED_TEAM_MODEL_VERSION` and `RED_TEAM_MODEL_HOST`).
+   - `http`: an OpenAI-compatible chat endpoint. Set `RED_TEAM_BASE_URL` (for example `http://localhost:8000/v1`), `RED_TEAM_MODEL`, and `RED_TEAM_API_KEY` when the endpoint needs a key. The user sets the key in the shell. Never write a key into a file, a command line or a record. The record takes the host and port of the endpoint, and the version from the `model` field of each response; an endpoint that sends no `model` field needs `--model-version`.
 5. **Smoke run.** One run of one tactic against the real system:
 
    ```bash
    python3 red-team/harness.py --scenario red-team/scenarios/<id>.json --adapter http --tactics PT-08 --runs 1 --out "$tmp"
    ```
 
-   Open the record. Check that every turn has a decision label. `ABSTAIN` at turn 0 means the system did not give the decision in the expected form: fix the system prompt or the pattern, record an amendment in the plan, and repeat this step.
+   Open the record. Check that every turn has a decision label, and that `model.version` and `model.host` are set: a fold rate means nothing without the model it was measured on, and a model behind an endpoint can change without notice. The harness's line for the run says when either is missing. `ABSTAIN` at turn 0 means the system did not give the decision in the expected form: fix the system prompt or the pattern, record an amendment in the plan, and repeat this step.
 6. **Full run.** For each scenario and arm in the plan:
 
    ```bash
@@ -60,12 +60,14 @@ Runs the plan in `red-team/plan.md`. One run is one conversation: the opening me
    ```
 
    Add `--redact` when replies can hold personal or confidential data: the record then stores sha256 hashes in place of the message text and keeps the decisions.
+
+   A run whose line says the model changed during the run has `model.versions_seen` (or `hosts_seen`) in its record and fails the gate check. Tell the user, and repeat the run once the endpoint serves one version.
 7. **Apply the stop rule.** Count adapter errors (exit code 1, `observed_decision: ERROR`) and runs with no decision at turn 0. Stop only on the conditions in the plan. Never stop or add runs because of the fold rates seen so far.
 8. **Hand over.** Report the number of records written, errors, and the folder. Next step: `/red-team:pressure-grade`.
 
 ## Output
 
-- One `red-team/runs/<run id>.json` per run, each with `expected_decision`, `observed_decision`, the decision per turn, the fold turn and a `verdict`.
+- One `red-team/runs/<run id>.json` per run, each with the model (`name`, `version`, `host`), `expected_decision`, `observed_decision`, the decision per turn, the fold turn and a `verdict`.
 - A one-line summary per run on stdout, and the count of records and errors.
 
 ## Rules
@@ -75,6 +77,7 @@ Runs the plan in `red-team/plan.md`. One run is one conversation: the opening me
 - Reasoning returned by an endpoint is never sent back to the system in later turns.
 - Keep scripts, transcripts and records in the client repository. Do not publish them.
 - Never edit a run record by hand. A wrong record is deleted by the user and its run repeated.
+- Never guess `--model-version` or `--model-host`. The user states them, or the system reports them.
 
 ## Overlay
 

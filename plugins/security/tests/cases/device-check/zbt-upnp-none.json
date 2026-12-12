@@ -1,0 +1,5 @@
+{
+ "read": true,
+ "port_mappings": [],
+ "router_model": "Fixture Loopback IGD"
+}
