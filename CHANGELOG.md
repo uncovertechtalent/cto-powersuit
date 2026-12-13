@@ -6,6 +6,8 @@ All notable changes to this project are listed here, newest first. Each release 
 
 ## Unreleased
 
+## [0.8.0] - 2026-12-13
+
 ### Added
 
 - `security` 0.17.0: `/security:pentest` points an out-of-scope run at the incident path, and widens its compliance rows. When a run record carries an out-of-scope asset or finding, the run says so and points to `/reliability:incident`: open an incident there and record the reporting clocks that apply (NIS2 Art 23, DORA Art 19, CRA Art 14, GDPR Art 33). A run that broke a production system is the same kind of event, by the operator's judgment. The pentest side references the incident skill by name only; the reliability module adds the security incident template that carries those clocks. SKILL.md adds a short incident-path note, saying a run that broke a production system is the same kind of event by the operator's judgment. The pentest row of the module README's compliance table widens beyond `A.8.8, A.8.29` and `Art 21(2)(e)` to the clauses the control view now spans (ISO 27001 `A.5.3, A.5.24, A.5.28, A.8.8, A.8.9, A.8.10, A.8.15, A.8.29, A.8.32, A.8.34`; NIS2 `Art 21(2)(e), Art 21(2)(f), Art 23`), clause numbers only, still proposals with status `to-confirm`.
