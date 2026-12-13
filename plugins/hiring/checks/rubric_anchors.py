@@ -1,11 +1,13 @@
-"""Interview rubrics have dimensions with a name, a signal and anchored levels numbered from 1."""
+"""Interview rubrics have dimensions with a name, a signal and anchored levels numbered from 1, and no certification as a level or a hire bar."""
 import json
 import re
 
 ID = "hiring.rubric-anchors"
 DESCRIPTION = ("Every interview rubric has at least one dimension; every dimension has a name, a signal and levels "
-               "keyed 1 to N with no gap, and every level has an anchor that is neither empty nor a placeholder in angle brackets.")
-DEFAULTS = {"globs": ["hiring/rubrics/*.json"]}
+               "keyed 1 to N with no gap, and every level has an anchor that is neither empty nor a placeholder in angle brackets. "
+               "No anchor and no hire bar names a certification: a certification is one input to a dimension, never a level or a pass gate.")
+DEFAULTS = {"globs": ["hiring/rubrics/*.json"],
+            "certifications": ["CISSP", "CCSP", "CISM", "CISA", "CRISC", "CEH", "OSCP", "OSCE", "GSEC", "GCIH", "Security+"]}
 
 PLACEHOLDER = re.compile(r"<[^<>\n]*>")
 
@@ -15,6 +17,13 @@ def state(value):
     if not isinstance(value, str) or not value.strip():
         return "empty"
     return "ok" if re.search(r"[A-Za-z0-9]", PLACEHOLDER.sub("", value)) else "placeholder"
+
+
+def certs_in(text, names):
+    """The certification names from names that occur in text as whole words, case ignored."""
+    if not isinstance(text, str):
+        return []
+    return [n for n in names if re.search(r"(?<![A-Za-z0-9])" + re.escape(n) + r"(?![A-Za-z0-9+])", text, re.I)]
 
 
 def find_line(lines, pattern, start=0):
@@ -31,6 +40,7 @@ def check(ctx):
     if not files:
         return {"result": "n/a", "detail": "no file matches " + ", ".join(ctx.options["globs"]), "hits": []}
     hits, bad, dims = [], set(), 0
+    names = ctx.options.get("certifications") or []
 
     for f in files:
         rel, raw = ctx.rel(f), ctx.read(f)
@@ -48,6 +58,9 @@ def check(ctx):
         if not isinstance(rubric, dict):
             hit(1, "not a JSON object")
             continue
+        found = certs_in(rubric.get("hire_bar"), names)
+        if found:
+            hit(find_line(lines, r'"hire_bar"\s*:'), "hire bar names a certification (" + ", ".join(found) + ")")
         dimensions = rubric.get("dimensions")
         if not isinstance(dimensions, list) or not dimensions:
             hit(find_line(lines, r'"dimensions"\s*:'), "no dimensions")
@@ -83,6 +96,11 @@ def check(ctx):
                 if s != "ok":
                     where = find_line(lines, r'"' + re.escape(k) + r'"\s*:', (levels_at or 1) - 1) or levels_at
                     hit(where, f"{label}: level {k}: {'empty' if s == 'empty' else 'placeholder'} anchor")
+                    continue
+                found = certs_in(anchor, names)
+                if found:
+                    where = find_line(lines, r'"' + re.escape(k) + r'"\s*:', (levels_at or 1) - 1) or levels_at
+                    hit(where, f"{label}: level {k}: anchor names a certification ({', '.join(found)})")
     return {"result": "fail" if hits else "pass",
             "detail": f"rubric files checked: {len(files)}, dimensions: {dims}, files with problems: {len(bad)}",
             "hits": hits}

@@ -1,0 +1,155 @@
+{
+  "role": "Security lead (example)",
+  "level": "<level>",
+  "owner": "<hiring manager>",
+  "written": "<YYYY-MM-DD, before the first interview>",
+  "loop": "hiring/loop.md",
+  "scale": "Levels 1 to 4. Each anchor describes what the interviewer saw or heard. Pick the highest level whose anchor the evidence matches in full.",
+  "hire_bar": "No kept dimension at level 1. Level 3 or above on every dimension the loop marks as a must-have. No certification is required to pass, and none moves a dimension up or down.",
+  "lens": {
+    "name": "CISSP domains",
+    "use": "One dimension per CISSP domain, as a checklist of the ground a security role can cover. Keep only the domains tied to an outcome of the role in hiring/loop.md, and list the others under dropped with the reason. The names and numbers are the only thing taken from the outline.",
+    "source": "ISC2, CISSP Certification Exam Outline, https://www.isc2.org/certifications/cissp/cissp-certification-exam-outline",
+    "outline_effective": "2024-04-15",
+    "checked": "2026-12-13",
+    "next_outline": "ISC2 announces a new outline effective 2027-04-15 in which domain 1 is named Security Governance and Risk Management. Domains 2 to 8 keep their names. Rename dimension 1 on that date.",
+    "dropped": []
+  },
+  "certifications": {
+    "use": "A certification such as CISSP is one input to the dimensions it covers. It is never a pass gate and never a level on its own. Score the dimension from what the candidate said or did in the stage.",
+    "shows": "The holder passed an exam over all eight domains, at the date of the certificate, and claimed the work experience the certifying body asks for.",
+    "does_not_show": "How the holder works on this team's systems, how deep they go in any one domain, or what they did in the years since the exam.",
+    "in_the_loop": "Ask about the work behind a certificate in the stage that collects the dimension, with the same questions as for every candidate. Do not ask for a certificate in the screen unless a contract or a regulator requires it for the role, and then record that requirement as a must-have in hiring/loop.md with its source."
+  },
+  "dimensions": [
+    {
+      "name": "Security and Risk Management",
+      "cissp_domain": 1,
+      "signal": "Puts a security risk to the person who decides, in business terms, and records who accepted what remained.",
+      "stage": "Experience interview",
+      "questions": [
+        "Tell me about a security risk you raised that the business chose not to fix. What did you put in front of the person who decided?",
+        "Tell me about a law, contract or standard that changed what your team built. How did you find out it applied?"
+      ],
+      "levels": {
+        "1": "Gave no example of a risk decision, or described the risk only as a technical finding with no owner and no decision.",
+        "2": "Described a risk and the fix they wanted. Named the business impact or the person who decided only when prompted.",
+        "3": "Described a risk with its impact, how likely it was, and the options put to a named decision owner. Named who accepted the remaining risk and where that was recorded. Named one obligation and how they checked that it applied.",
+        "4": "As level 3, and described a later review of the same decision: what had changed in the risk and what they did about it."
+      }
+    },
+    {
+      "name": "Asset Security",
+      "cissp_domain": 2,
+      "signal": "Knows what data a system holds, who owns it, how long it is kept and how it is removed.",
+      "stage": "Experience interview",
+      "questions": [
+        "Tell me about a time you found data kept somewhere it should not have been. What did you do?",
+        "How did a team you worked with decide how long to keep one kind of data, and how was it deleted?"
+      ],
+      "levels": {
+        "1": "Gave no example, or talked only about tools being switched on, with no data set, owner or place named.",
+        "2": "Described one data set and where it lived. Named its owner or how long it was kept only when prompted.",
+        "3": "Described a data set with its class, its owner, where it was kept, for how long and how it was removed, and their own part in it. Named how they checked that the removal happened.",
+        "4": "As level 3, and described an inventory or a classification they set up or fixed, with what it found that nobody knew before."
+      }
+    },
+    {
+      "name": "Security Architecture and Engineering",
+      "cissp_domain": 3,
+      "signal": "Reads a system design, finds where an attacker gets in and what they reach, and orders the design changes by cost and effect.",
+      "stage": "Design case",
+      "questions": [
+        "Here is the design of a small web service from the brief. Where would an attacker start, and what would you change first?",
+        "Which change would you not make, and why?"
+      ],
+      "levels": {
+        "1": "Listed controls that would fit any system, with no reference to the design in the brief.",
+        "2": "Named threats tied to parts of the design when prompted. Proposed changes without their cost.",
+        "3": "Walked the design along its trust boundaries without a prompt. Named the main threats with what each one reaches. Proposed changes in order, with the cost of each, and named a change not worth making.",
+        "4": "As level 3, and named how to check after each change that the threat is closed (a test, a log line, a review), and changed the order when the interviewer added a constraint."
+      }
+    },
+    {
+      "name": "Communication and Network Security",
+      "cissp_domain": 4,
+      "signal": "States which parts of a system may talk to which, how that traffic is protected, and how traffic that should not be there gets noticed.",
+      "stage": "Design case",
+      "questions": [
+        "In the same design, which part should talk to which? Draw the flows you would allow.",
+        "How would you notice a service talking to a destination it never used before?"
+      ],
+      "levels": {
+        "1": "Named no rule on which part talks to which, or treated the internal network as trusted.",
+        "2": "Drew allowed flows when prompted. Named encryption for some flows only. Gave no way to notice unexpected traffic.",
+        "3": "Drew allowed flows with everything else denied, kept the admin path apart from user traffic, named where encryption in transit starts and ends, and named a log or alert that shows a new destination.",
+        "4": "As level 3, and named how one control fails (a wrong rule, an expired certificate) and how the design limits what that failure exposes."
+      }
+    },
+    {
+      "name": "Identity and Access Management (IAM)",
+      "cissp_domain": 5,
+      "signal": "Decides who and what gets access, for how long, who approves it and how it is removed, for people and for machines.",
+      "stage": "Design case",
+      "questions": [
+        "A new engineer joins and a contractor leaves on the same day. Walk me through their access in this design.",
+        "The service needs a key for a third-party API. Where does it live, and who can use it?"
+      ],
+      "levels": {
+        "1": "Gave access through a shared account or one broad role. Named no way to remove access.",
+        "2": "Named single sign-on and roles for people. Covered machine credentials or the removal of access only when prompted.",
+        "3": "Gave each person the least access their role needs, with a named approver, and tied removal to the leaving date. Kept the machine key in a secret store with rotation and an owner. Named how access is reviewed and how often.",
+        "4": "As level 3, and named how to find access nobody uses, and an emergency access path with the log that records its use."
+      }
+    },
+    {
+      "name": "Security Assessment and Testing",
+      "cissp_domain": 6,
+      "signal": "Reads the results of security tests, separates real findings from noise, and plans the next test.",
+      "stage": "Work sample",
+      "questions": [
+        "Here are a scanner report and a short pentest summary for the sample service. Sort the findings and say what gets fixed first.",
+        "What would you test next, and how would you know a fix held?"
+      ],
+      "levels": {
+        "1": "Took the tool's severity as given, or could not say which findings apply to the sample service.",
+        "2": "Sorted the findings with help. Marked findings as false positives without saying how they checked.",
+        "3": "Sorted the findings by what each one reaches in this service, marked at least one false positive with the check that showed it, put the fixes in order, and named a retest for each fix.",
+        "4": "As level 3, and found something none of the tests covered, proposed a test for it, and named who should run it."
+      }
+    },
+    {
+      "name": "Security Operations",
+      "cissp_domain": 7,
+      "signal": "Has worked a security incident or a serious alert, and describes how it was found, contained and closed, and what changed after it.",
+      "stage": "Experience interview",
+      "questions": [
+        "Tell me about a security incident or a serious alert you worked on. What was your part?",
+        "What changed after it, and how did you check that the change worked?"
+      ],
+      "levels": {
+        "1": "Gave no example, or an example with no detail on their own actions.",
+        "2": "Described an incident in general terms. Their own actions stayed vague under follow-up questions. Named no change after it.",
+        "3": "Described an incident with a timeline: how it was found, their own actions to contain it and recover, the cause, and who was told and when. Named a change that followed and who owned it.",
+        "4": "As level 3, and described how they checked that the change worked (a test, an exercise, an alert that later fired) and what they would do another way now."
+      }
+    },
+    {
+      "name": "Software Development Security",
+      "cissp_domain": 8,
+      "signal": "Reviews a code change for security defects and writes the fix as something a developer can act on.",
+      "stage": "Work sample",
+      "questions": [
+        "Review this pull request against the sample service.",
+        "Write the review comment for the most serious problem you found."
+      ],
+      "levels": {
+        "1": "Found no security defect, or commented only on style.",
+        "2": "Found a defect after a hint on where to look. Stated the fix as a general rule with no change to the code.",
+        "3": "Found at least one defect without a hint, said what an attacker gets from it, and wrote a comment with a concrete code change. Named a check (a test, a linter rule, a dependency scan) that would catch it next time.",
+        "4": "As level 3, and found a problem outside the code itself (a dependency, a setting, the pipeline) and proposed where in the pipeline to catch it, with its cost to the developers."
+      }
+    }
+  ],
+  "changes": []
+}

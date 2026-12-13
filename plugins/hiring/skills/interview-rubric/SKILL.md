@@ -24,13 +24,18 @@ Writes the rubric for one role. Each signal in `hiring/loop.md` becomes one dime
 ## Steps
 
 1. **Read the signal map** in `hiring/loop.md`. One dimension per signal, with the same stage.
-2. **Start the file** from the example without overwriting:
+2. **Start the file** from a template without overwriting. The rubric templates:
+
+   | Template | For | Dimensions |
+   |---|---|---|
+   | `example-role.json` | An engineering role | Four examples: code change, system design, production, collaboration |
+   | `security-lead.json` | A security role (lead or engineer) | One per CISSP domain, 1 to 8, with the outline's URL and date under `lens` and the use of certifications under `certifications` |
 
    ```bash
-   mkdir -p hiring/rubrics && cp -n "${CLAUDE_PLUGIN_ROOT}/templates/hiring/rubrics/example-role.json" "hiring/rubrics/<role-slug>.json"
+   mkdir -p hiring/rubrics && cp -n "${CLAUDE_PLUGIN_ROOT}/templates/hiring/rubrics/<template>.json" "hiring/rubrics/<role-slug>.json"
    ```
 
-   Replace the example dimensions with the role's own. Keep the keys: `role`, `level`, `owner`, `written`, `loop`, `scale`, `hire_bar`, `dimensions` (each with `name`, `signal`, `stage`, `questions`, `levels`) and `changes`.
+   Replace the example dimensions with the role's own. From `security-lead.json`, keep the domain dimensions whose signals are in the loop, rewrite their questions for the team's own systems, and move each domain the loop dropped to `lens.dropped` with the reason. Keep the keys: `role`, `level`, `owner`, `written`, `loop`, `scale`, `hire_bar`, `dimensions` (each with `name`, `signal`, `stage`, `questions`, `levels`) and `changes`. The security template adds `lens`, `certifications` and `cissp_domain` per dimension; keep them.
 3. **Write the questions.** Two or three fixed questions or tasks per dimension, asked of every candidate. Questions about past work ask for one real case ("Tell me about a time ..."). Follow-up questions ask for detail on that case.
 4. **Write the anchors.** Levels `"1"` to `"4"`:
 
@@ -58,6 +63,7 @@ Writes the rubric for one role. Each signal in `hiring/loop.md` becomes one dime
 - Every anchor describes observable behaviour. A level with no anchor, or an anchor still in angle brackets, is not ready.
 - The same questions and the same rubric for every candidate of the role.
 - No dimension, question or anchor on a protected characteristic.
+- A certification is one input to a dimension, never a level and never a pass gate. No anchor and no hire bar names one; the gate check reports it. Ask about the work behind a certificate with the same questions as for every candidate.
 - Scores come from interviewers. This skill writes the rubric and never scores a candidate.
 
 ## Overlay

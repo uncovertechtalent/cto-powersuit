@@ -125,7 +125,7 @@
     {
       "name": "hiring",
       "source": "./plugins/hiring",
-      "description": "Interview loop, anchored rubrics, evidence-first debriefs and a successor profile, with a gate check on rubric anchors.",
+      "description": "Interview loop, anchored rubrics including a security-role rubric on the CISSP domains, evidence-first debriefs and a successor profile, with a gate check on rubric anchors that keeps certifications out of levels and the hire bar.",
       "category": "development",
       "skills": [
         "./skills/hiring-debrief",
