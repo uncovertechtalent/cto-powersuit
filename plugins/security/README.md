@@ -197,7 +197,7 @@ Every command and flag below comes from `pentest.py --help`; read it for the ful
 
 ### Status
 
-The ARTEX adapter is **experimental**, and it stays so for a team until that team's own complete run reproduces the team's baseline through `pentest.py validate`: the suite's backend-validation rule. A timed-out or aborted run never validates. Until a backend is validated, its findings are confirmed by hand, an unbound confirmed web finding is refused at the hand-over, and its record is kept but not trusted. No run in this project is offered as a result; the baseline and the validated backends are each team's own.
+The ARTEX adapter is **experimental**, and it stays so for a team until that team's own complete run reproduces the team's baseline through `pentest.py validate`: the suite's backend-validation rule. A validation holds only for the server version, the image digest, and the proof settings it was made against; when any of them changes, or a setting changes during a run, the run is not trusted and you rerun `pentest.py validate`. A timed-out or aborted run never validates. Until a backend is validated, its findings are confirmed by hand, an unbound confirmed web finding is refused at the hand-over, and its record is kept but not trusted. No run in this project is offered as a result; the baseline and the validated backends are each team's own.
 
 ## Compliance rows
 
