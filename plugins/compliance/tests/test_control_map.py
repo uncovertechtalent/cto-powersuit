@@ -25,7 +25,10 @@ TEMPLATES = PLUGIN / "templates" / "compliance"
 SOC = "SOC 2 TSC 2017"
 CSF = "NIST CSF 2.0"
 AIMS = "ISO/IEC 42001:2023"
-PAGES = ("soc2-csf-crosswalk.md", "iso42001-crosswalk.md")
+PAGES = {"soc2-csf-crosswalk.md": (SOC, CSF), "iso42001-crosswalk.md": (AIMS,)}
+# ISO/IEC 42001 numbers per top-level clause and per Annex A group.
+GROUPS = {"4": 4, "5": 3, "6": 6, "7": 5, "8": 4, "9": 3, "10": 2,
+          "A.2": 3, "A.3": 2, "A.4": 5, "A.5": 4, "A.6": 9, "A.7": 5, "A.8": 4, "A.9": 3, "A.10": 3}
 SERIES = {"CC1": 5, "CC2": 3, "CC3": 4, "CC4": 2, "CC5": 3, "CC6": 8, "CC7": 5, "CC8": 1, "CC9": 2,
           "A1": 3, "C1": 2, "PI1": 5, "P1": 1, "P2": 1, "P3": 2, "P4": 3, "P5": 2, "P6": 7, "P7": 1, "P8": 1}
 
@@ -35,11 +38,10 @@ def map_rows():
         return list(csv.reader(fh))
 
 
-def crosswalk_rows():
+def crosswalk_rows(page):
     """(number, elements cell, record cell, gap cell) of every table row that starts with a number."""
     out = []
-    lines = [line for page in PAGES for line in (TEMPLATES / page).read_text(encoding="utf-8").splitlines()]
-    for line in lines:
+    for line in (TEMPLATES / page).read_text(encoding="utf-8").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if not line.startswith("|") or not re.match(r"^((CC\d|A1|C1|PI1|P\d|[A-Z]{2})\.|A\.\d|\d+\.\d)", cells[0]):
             continue
@@ -73,8 +75,8 @@ class ControlMapTest(unittest.TestCase):
 
     def test_iso42001_rows_are_numbers_only(self):
         rows = [r for r in map_rows() if r[0] == AIMS]
-        annex = [r[1] for r in rows if r[1].startswith("A.")]
-        self.assertEqual((len(rows) - len(annex), len(annex)), (27, 38))
+        groups = collections.Counter(".".join(r[1].split(".")[:2 if r[1].startswith("A.") else 1]) for r in rows)
+        self.assertEqual(groups, collections.Counter(GROUPS))
         self.assertEqual([r[1] for r in rows if any(r[2:])], [])
 
     def test_csf_rows(self):
@@ -89,13 +91,14 @@ class ControlMapTest(unittest.TestCase):
 
 class CrosswalkTest(unittest.TestCase):
     def test_one_row_per_criterion_and_category(self):
-        want = [r[1] for r in map_rows() if r[0] in (SOC, AIMS) or (r[0] == CSF and len(r[1]) == 5)]
-        got = [n for n, _, _, _ in crosswalk_rows()]
-        self.assertEqual(sorted(got), sorted(want))
+        for page, frameworks in PAGES.items():
+            want = [r[1] for r in map_rows() if r[0] in frameworks and (r[0] != CSF or len(r[1]) == 5)]
+            got = [n for n, _, _, _ in crosswalk_rows(page)]
+            self.assertEqual(sorted(got), sorted(want), page)
 
     def test_every_element_ships(self):
         shipped = shipped_elements()
-        for number, elements, record, gap in crosswalk_rows():
+        for number, elements, record, gap in [row for page in PAGES for row in crosswalk_rows(page)]:
             self.assertTrue(gap, number)
             if elements == "none":
                 self.assertEqual(record, "none", number)

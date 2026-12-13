@@ -9,7 +9,7 @@ type: reference
 ---
 This page is a proposal for the control map (`compliance/control-map.csv`), next to the AI register (`compliance/ai-register.md`) and the EU AI Act rows. A row says which record the suite can leave for a number. It does not say that the management system exists, works, or conforms. A certification body decides that.
 
-The numbers are clause and Annex A control numbers of ISO/IEC 42001:2023. The standard is licensed, so this page holds numbers and the suite's own words only, and no title or text of it. Read it in your own copy. Each assignment of a record to a number is a proposal to confirm against that copy. The last column says where the named record stops, never what a number asks.
+The numbers are clause and Annex A control numbers of ISO/IEC 42001:2023. They were taken from public secondary listings and not checked against the standard. The standard is licensed, so this page holds numbers and the suite's own words only, and no title or text of it. Read it in your own copy. Each assignment of a record to a number is a proposal to confirm against that copy. The last column says where the named record stops, never what a number asks.
 
 `/name:skill` is a skill that writes a record. `module.check` is a gate check that reads a record and fails when it is missing or wrong, the stronger evidence. `none` means no module leaves a record.
 
@@ -81,7 +81,7 @@ The numbers are clause and Annex A control numbers of ISO/IEC 42001:2023. The st
 | A.8.3 | none | none | No module leaves a record. |
 | A.8.4 | `/reliability:incident` | `incidents/incidents.json`, `incidents/log/<id>.md` | Public updates per incident; no notice to users of an AI system. |
 | A.8.5 | none | none | No module leaves a record. |
-| A.9.2 | `/ai-ops:agent-harness`, `ai-ops.agent-settings`, `/security:quarantine` | `docs/agents.md`, `.claude/settings.json`, the quarantine store | Coding agents only. |
+| A.9.2 | `/ai-ops:agent-harness`, `ai-ops.agent-settings` | `docs/agents.md`, `.claude/settings.json` | Coding agents only. |
 | A.9.3 | none | none | No module leaves a record. |
 | A.9.4 | `/compliance:ai-act-triage` | `compliance/ai-register.md` | Records the purpose; does not watch that use stays inside it. |
 | A.10.2 | `/compliance:ai-act-triage` | `compliance/ai-register.md` | Records the team's role and the supplier; no split of duties. |
