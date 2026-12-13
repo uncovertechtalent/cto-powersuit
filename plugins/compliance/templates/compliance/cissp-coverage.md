@@ -11,7 +11,7 @@ CISSP is a personal certification of ISC2, not a control framework. This page us
 
 Domain numbers and names are from the ISC2 CISSP Certification Exam Outline, effective 2024-04-15, at <https://www.isc2.org/certifications/cissp/cissp-certification-exam-outline> (checked 2026-12-13). The outline effective 2027-04-15 renames domain 1 to Security Governance and Risk Management and keeps the numbers and the names of domains 2 to 8. This page holds the domain numbers and names only, and no text of the outline or of any ISC2 course or exam material.
 
-`/compliance:control-map` fills the `Fitted` column (step 7). A module counts as fitted when `docs/fit.md` marks it `fitted`, or, without that page, when the user confirms it.
+`/compliance:control-map` fills the `Fitted` column (the CISSP coverage step). A module counts as fitted when `docs/fit.md` marks it `fitted`, or, without that page, when the user confirms it.
 
 ## Kinds of row
 
@@ -78,7 +78,7 @@ Domain numbers and names are from the ISC2 CISSP Certification Exam Outline, eff
 
 ## Coverage per domain
 
-Filled by step 7 of `/compliance:control-map` from the crosswalk. `Checks fitted` counts fitted rows of kind `check`; `Skills fitted` counts fitted rows of kind `skill`.
+Filled by the CISSP coverage step of `/compliance:control-map` from the crosswalk. `Checks fitted` counts fitted rows of kind `check`; `Skills fitted` counts fitted rows of kind `skill`.
 
 | Domain | Name | Rows | Checks fitted | Skills fitted | Coverage |
 |---|---|---|---|---|---|
