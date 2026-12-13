@@ -1,0 +1,4 @@
+framework,number,title,control_id,owner,evidence,status,gap
+ISO/IEC 27001:2022,A.6.3,,CTL-020,Information security officer,compliance/competence-register.csv,implemented,
+ISO/IEC 27001:2022,A.5.24,,CTL-031,Incident lead;Pentest operator,docs/sre/on-call.md,partial,
+ISO/IEC 27001:2022,A.5.25,,,<owner>,,missing,No triage step yet

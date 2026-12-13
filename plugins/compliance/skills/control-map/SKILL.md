@@ -9,7 +9,9 @@ description: >
   assessment, or needs to know which requirements have no control yet.
   Activates on "/control-map", "map our controls", "control mapping", "ISO 27001
   gap analysis", "TISAX readiness", "NIS2 gap", "where is our evidence", "which
-  controls do we have", "map our agent-run testing", "pentest agent controls".
+  controls do we have", "map our agent-run testing", "pentest agent controls",
+  "competence register", "evidence of competence", "CISSP coverage", "CISSP
+  domains".
 user-invocable: true
 ---
 
@@ -64,6 +66,14 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 5. **Confirm with the owners.** Group the `to-confirm` rows by owner. Each owner checks the mapping against their licensed copy and sets `implemented`, `partial` or `missing`. Change a status only on the owner's word.
 6. **Check the evidence.** Every `implemented` and `partial` row has an evidence link that resolves: a path that exists (`test -e <path>`) or a URL the user confirms. Evidence older than one year gets a note in `gap`.
 
+   **Competence.** For ISO/IEC 27001:2022 `A.6.3` and clause `7.2` (add a row for the clause when the map covers clauses), NIS2 `Art 20(2)` and `Art 21(2)(g)`, and AI Act `Art 4`, propose `compliance/competence-register.csv` as the evidence, as `to-confirm`. Copy it without overwriting:
+
+   ```bash
+   cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/competence-register.csv" compliance/
+   ```
+
+   One row per role and piece of evidence: `role`, `holder` (the team's reference for the person, such as a staff id; no name in a public repository), `required_competence` in the team's own words, `evidence_kind` (`certification`, `training`, `experience`, `assessment`, `qualification`, `other`), `evidence` (a link to the record, never the record itself), `issued` and `expires` as `YYYY-MM-DD` (`expires` empty for evidence that does not expire), `cissp_domains` (domain numbers separated by `;`, optional) and `gap`. A certification such as CISSP, CISM or ISO/IEC 27001 Lead Auditor is one kind of evidence; training records, documented experience and a hiring assessment (`/hiring:hiring-debrief`) count as well. Every owner of an `implemented` or `partial` row of the map is a role in the register. The gate check `compliance.competence` fails a role without current evidence, evidence past its expiry, a certification without an expiry date and a placeholder, and warns 60 days before evidence expires. Set the A.6.3 row `implemented` when the owner confirms and the check passes.
+
    Some evidence has a fixed home. For NIS2 `Art 21(2)(j)`, the evidence is `docs/security/admin-entrances.md`, written by `/security:admin-entrances` (a path that exists, in the repository that holds the team's docs). Propose ISO/IEC 27001:2022 `A.5.17`, `A.8.2`, and `A.8.5` with the same page, as `to-confirm`. Set `implemented` when the owner confirms and the gate check `security.admin-entrances` passes with no exception row. Set `partial` while exceptions remain, and put the earliest exception end date in `gap`. With no page, set `missing` and name `/security:admin-entrances` in `gap`.
    **Agent-run testing.** When the team lets an agent run security tests against its own systems (`/security:pentest` with an agentic backend, or a red-team run), propose these rows as `to-confirm`, with the team's control in its own words and the evidence where the powersuit writes it. The control descriptions below are the controls a team runs, never a description of the standard.
 
@@ -74,11 +84,34 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
    | ISO/IEC 27001:2022 | A.8.15 | Every run leaves a record: backend, version, model and its host, the scope hash at the start and the end, the end state, and each finding with its evidence; the records are kept and not edited | `security/pentest/runs/`, gate check `security.pentest-runs` |
    | DORA | Art 26(2) | For an entity identified for threat-led penetration testing: the test covers critical or important functions on live production systems, and the scope is validated by the competent authority | The TLPT scope document and the authority's validation |
    | DORA RTS (EU) 2025/1190 | Art 9(6) | The management body approves the scope specification document | The approval record of the management body |
-   | EU AI Act | Art 4 | The people who run or oversee the agent are trained for it, and the training is recorded | The training record per operator |
+   | EU AI Act | Art 4 | The people who run or oversee the agent are trained for it, and the training is recorded | The training record per operator, as rows of `compliance/competence-register.csv` |
    | EU AI Act | Art 26 | The agent has a named overseer with the competence and authority to stop it, it is used as its supplier's instructions say, and its records are kept | The AI register row of the agent (`/compliance:ai-act-triage`), the run records |
 
    The two DORA rows bind only a financial entity that its competent authority identified under DORA Art 26(8); for every other team, set `not-applicable` with that reason, or keep them as `to-confirm` when the team uses them as a benchmark. AI Act Art 26 binds deployers of high-risk systems; a pentest agent is most likely not high-risk (the AI register row records why), so for most teams the row is a benchmark, and its `gap` says so. Art 4 binds every provider and deployer. A security incident during a test, such as a run that touched a system outside its scope, is a row for NIS2 `Art 23` and GDPR `Art 33`, with the security record of `/reliability:incident` as evidence.
-7. **Report.**
+7. **CISSP coverage (optional).** When the team asks which CISSP domains its fitted modules give evidence for, copy the coverage page without overwriting:
+
+   ```bash
+   mkdir -p docs/compliance
+   cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/cissp-coverage.md" docs/compliance/
+   ```
+
+   Read `docs/fit.md`: a module whose row says `fitted` is fitted. Without that page, ask the user which modules are installed, or run `/fit:estate-assessment` first. Set `Fitted` to `yes` or `no` on every crosswalk row, fill the coverage table, and list the gaps of each domain that has `none` or `recorded`. The domain names on the page come from ISC2's public exam outline; write no subdomain text, course or exam material. The page says what the team has records for. It says nothing about whether a person meets the certification: that is the competence register's job, by role, with evidence.
+
+   ```bash
+   python3 - docs/compliance/cissp-coverage.md <<'EOF'
+   import re, sys, collections
+   rows = re.findall(r"^\| (\d) \| [a-z-]+ \| .*? \| (check|skill) \| .*? \| (yes|no|<yes, no>) \|$", open(sys.argv[1], encoding="utf-8").read(), re.M)
+   n, fit = collections.Counter(), collections.Counter()
+   for d, kind, fitted in rows:
+       n[d] += 1
+       if fitted == "yes":
+           fit[(d, kind)] += 1
+   for d in sorted(n):
+       c, s = fit[(d, "check")], fit[(d, "skill")]
+       print(f"domain {d}: {n[d]} rows, checks fitted {c}, skills fitted {s}, coverage {'checked' if c else 'recorded' if s else 'none'}")
+   EOF
+   ```
+8. **Report.**
 
    ```bash
    python3 - compliance/control-map.csv <<'EOF'
@@ -93,6 +126,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 ## Output
 
 - `compliance/control-map.csv` with numbers, control ids, owners, evidence links, status and gaps.
+- `compliance/competence-register.csv` when the map has competence rows, and `docs/compliance/cissp-coverage.md` when the team asked for CISSP coverage.
 - A short report: rows per framework and status, the `missing` rows with their gaps, the `to-confirm` rows grouped by owner, and evidence links that did not resolve.
 
 ## Rules
