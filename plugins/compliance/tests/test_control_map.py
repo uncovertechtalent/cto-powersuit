@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Tests for the shipped control map and the SOC 2 and NIST CSF 2.0 crosswalk.
+
+- Every row of the control map has the eight columns, and no framework number appears twice.
+- SOC 2: 61 criterion numbers in the known series sizes, with an empty title (the criteria are copyrighted).
+- NIST CSF 2.0: 6 functions, 22 categories and 106 subcategories, each with NIST's name or outcome as title.
+- The crosswalk has one row for every SOC 2 number and every CSF category, and no other.
+- Every skill and gate check that the crosswalk names ships in the suite, and a row with none has no record.
+Standard library only. Exit 0 when every test passes.
+
+Usage: python3 plugins/compliance/tests/test_control_map.py
+"""
+import collections
+import csv
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+PLUGIN = Path(__file__).resolve().parent.parent
+PLUGINS = PLUGIN.parent
+TEMPLATES = PLUGIN / "templates" / "compliance"
+SOC = "SOC 2 TSC 2017"
+CSF = "NIST CSF 2.0"
+SERIES = {"CC1": 5, "CC2": 3, "CC3": 4, "CC4": 2, "CC5": 3, "CC6": 8, "CC7": 5, "CC8": 1, "CC9": 2,
+          "A1": 3, "C1": 2, "PI1": 5, "P1": 1, "P2": 1, "P3": 2, "P4": 3, "P5": 2, "P6": 7, "P7": 1, "P8": 1}
+
+
+def map_rows():
+    with open(TEMPLATES / "control-map.csv", newline="", encoding="utf-8") as fh:
+        return list(csv.reader(fh))
+
+
+def crosswalk_rows():
+    """(number, elements cell, record cell) of every table row that starts with a number."""
+    out = []
+    for line in (TEMPLATES / "soc2-csf-crosswalk.md").read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.startswith("|") or not re.match(r"^(CC\d|A1|C1|PI1|P\d|[A-Z]{2})\.", cells[0]):
+            continue
+        at = 2 if re.match(r"^[A-Z]{2}\.[A-Z]{2}$", cells[0]) else 1
+        out.append((cells[0], cells[at], cells[at + 1]))
+    return out
+
+
+def shipped_elements():
+    skills = {f"/{f.parts[-4]}:{f.parts[-2]}" for f in PLUGINS.glob("*/skills/*/SKILL.md")}
+    checks = set()
+    for f in PLUGINS.glob("*/checks/*.py"):
+        m = re.search(r'^ID = "([^"]+)"$', f.read_text(encoding="utf-8"), re.M)
+        if m:
+            checks.add(m.group(1))
+    return skills | checks
+
+
+class ControlMapTest(unittest.TestCase):
+    def test_columns_and_unique_numbers(self):
+        rows = map_rows()
+        self.assertEqual(rows[0], "framework,number,title,control_id,owner,evidence,status,gap".split(","))
+        self.assertEqual([r for r in rows if len(r) != 8], [])
+        keys = collections.Counter((r[0], r[1]) for r in rows[1:])
+        self.assertEqual([k for k, n in keys.items() if n > 1], [])
+
+    def test_soc2_rows_are_numbers_only(self):
+        rows = [r for r in map_rows() if r[0] == SOC]
+        self.assertEqual(collections.Counter(r[1].split(".")[0] for r in rows), collections.Counter(SERIES))
+        self.assertEqual([r[1] for r in rows if any(r[2:])], [])
+
+    def test_csf_rows(self):
+        rows = [r for r in map_rows() if r[0] == CSF]
+        kinds = collections.Counter(len(r[1]) for r in rows)
+        self.assertEqual(kinds, {2: 6, 5: 22, 8: 106})
+        self.assertEqual([r[1] for r in rows if not r[2] or any(r[3:])], [])
+        numbers = {r[1] for r in rows}
+        self.assertEqual([n for n in numbers if len(n) > 2 and n[:2] not in numbers], [])
+        self.assertEqual([n for n in numbers if len(n) == 8 and n[:5] not in numbers], [])
+
+
+class CrosswalkTest(unittest.TestCase):
+    def test_one_row_per_criterion_and_category(self):
+        want = [r[1] for r in map_rows() if r[0] == SOC or (r[0] == CSF and len(r[1]) == 5)]
+        got = [n for n, _, _ in crosswalk_rows()]
+        self.assertEqual(sorted(got), sorted(want))
+
+    def test_every_element_ships(self):
+        shipped = shipped_elements()
+        for number, elements, record in crosswalk_rows():
+            if elements == "none":
+                self.assertEqual(record, "none", number)
+                continue
+            names = re.findall(r"`([^`]+)`", elements)
+            self.assertTrue(names, number)
+            self.assertEqual([n for n in names if n not in shipped], [], number)
+            self.assertNotEqual(record, "none", number)
+
+
+if __name__ == "__main__":
+    unittest.main()

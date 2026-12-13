@@ -3,12 +3,13 @@ name: control-map
 description: >
   Map the team's existing controls and their evidence to ISO 27001 Annex A
   control numbers, TISAX (VDA ISA question numbers), NIS2, GDPR, DORA and EU AI
-  Act articles, in one CSV with control id, owner, evidence link, status and gap per
-  row. Numbers only: the client adds titles from their own licensed copies. Use
+  Act articles, SOC 2 criterion numbers, and NIST CSF 2.0 identifiers, in one CSV with control id, owner, evidence link, status and gap per
+  row. Licensed standards by number only: the client adds titles from their own
+  licensed copies. Use
   when a team prepares for an audit, a customer questionnaire or a TISAX
   assessment, or needs to know which requirements have no control yet.
   Activates on "/control-map", "map our controls", "control mapping", "ISO 27001
-  gap analysis", "TISAX readiness", "NIS2 gap", "where is our evidence", "which
+  gap analysis", "TISAX readiness", "NIS2 gap", "SOC 2 readiness", "NIST CSF", "where is our evidence", "which
   controls do we have", "map our agent-run testing", "pentest agent controls",
   "competence register", "evidence of competence", "CISSP coverage", "CISSP
   domains".
@@ -17,21 +18,23 @@ user-invocable: true
 
 # Control map
 
-Keeps one table, `compliance/control-map.csv`, that links each requirement number of each framework in scope to the team's own control, its owner, the evidence and the gap. One control can serve many rows. The table holds numbers and the team's own words only.
+Keeps one table, `compliance/control-map.csv`, that links each requirement number of each framework in scope to the team's own control, its owner, the evidence and the gap. One control can serve many rows. The table holds numbers and the team's own words, plus NIST's names and outcome statements in the NIST CSF 2.0 rows.
 
 ## Licence boundary
 
 Standards are licensed texts. Under the terms of the standards publishers, processing their text with AI tools needs a separate licence (for example DIN Media AGB 5.4).
 
-- Write numbers only: ISO/IEC 27001:2022 Annex A control numbers (`A.5.1` to `A.8.34`), VDA ISA question numbers, article numbers.
-- The `title` column is for the client, filled by hand from their licensed copy. Never fill it, quote it, summarise it or use it as input.
-- Never write a title, requirement text or paraphrase of ISO 27001, VDA ISA or any other standard into any file, commit message or chat reply.
+- Write numbers only: ISO/IEC 27001:2022 Annex A control numbers (`A.5.1` to `A.8.34`), VDA ISA question numbers, article numbers, SOC 2 trust services criterion numbers (`CC1.1` to `P8.1`).
+- The `title` column is for the client, filled by hand from their licensed copy. The one exception is NIST CSF 2.0, below. Never fill it, quote it, summarise it or use it as input.
+- Never write a title, requirement text or paraphrase of ISO 27001, VDA ISA, the AICPA trust services criteria or any other licensed standard into any file, commit message or chat reply.
 - If the user pastes standards text, do not process it. Ask for the number and the team's own one-line description of what their control does.
 - EU legal acts are public. Cite article numbers and link EUR-Lex; do not paste article text. NIS2: Directive (EU) 2022/2555, <https://eur-lex.europa.eu/eli/dir/2022/2555/oj>. GDPR: Regulation (EU) 2016/679, <https://eur-lex.europa.eu/eli/reg/2016/679/oj>. DORA: Regulation (EU) 2022/2554, <https://eur-lex.europa.eu/eli/reg/2022/2554/oj>, and its regulatory technical standards on threat-led penetration testing, Delegated Regulation (EU) 2025/1190, <https://eur-lex.europa.eu/eli/reg_del/2025/1190/oj>. AI Act: Regulation (EU) 2024/1689, <https://eur-lex.europa.eu/eli/reg/2024/1689/oj>. Check before use: the links resolve to the current consolidated versions.
+- SOC 2: the AICPA 2017 Trust Services Criteria with revised points of focus (2022), <https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022>. Copyrighted: numbers only, no AICPA text.
+- NIST CSF 2.0: NIST CSWP 29 (February 26, 2024), <https://doi.org/10.6028/NIST.CSWP.29>, a work of the US government. Its names and outcome statements may be quoted with this citation, and the template's `title` column carries them.
 
 ## Inputs
 
-- Frameworks in scope: ISO/IEC 27001:2022, TISAX (with the VDA ISA catalogue version and the assessment objectives the team holds), NIS2 (and whether the company is an essential or important entity, which the user confirms), GDPR, DORA (whether the company is a financial entity, and whether its competent authority identified it for threat-led penetration testing under Art 26(8)), the EU AI Act.
+- Frameworks in scope: ISO/IEC 27001:2022, TISAX (with the VDA ISA catalogue version and the assessment objectives the team holds), NIS2 (and whether the company is an essential or important entity, which the user confirms), GDPR, DORA (whether the company is a financial entity, and whether its competent authority identified it for threat-led penetration testing under Art 26(8)), the EU AI Act, SOC 2 (which trust services categories the examination covers; security, the `CC` series, is in every one, and `A`, `C`, `PI`, and `P` are optional), NIST CSF 2.0.
 - The team's controls: what exists today, in the team's own words. Sources in the repository: `gate/gate.json` and its rules, `.github/workflows/`, `CODEOWNERS`, branch protection, `docs/` (policies, runbooks, decision records), `observability/` (logging, alerting), backup and restore jobs, access reviews, incident records.
 - Owners: a person or team per control.
 
@@ -39,9 +42,9 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 
 | Column | Content |
 |---|---|
-| `framework` | `ISO/IEC 27001:2022`, `VDA ISA <version>`, `NIS2`, `GDPR`, `DORA`, `DORA RTS (EU) 2025/1190`, `EU AI Act` |
-| `number` | `A.8.13`, `<question number>`, `Art 21(2)(c)`, `Art 32`, `Art 26(2)`, `Art 9(6)`, `Art 4` |
-| `title` | Empty. The client fills it from their licensed copy |
+| `framework` | `ISO/IEC 27001:2022`, `VDA ISA <version>`, `NIS2`, `GDPR`, `DORA`, `DORA RTS (EU) 2025/1190`, `EU AI Act`, `SOC 2 TSC 2017`, `NIST CSF 2.0` |
+| `number` | `A.8.13`, `<question number>`, `Art 21(2)(c)`, `Art 32`, `Art 26(2)`, `Art 9(6)`, `Art 4`, `CC6.1`, `GV.OC-01` |
+| `title` | Empty. The client fills it from their licensed copy. NIST CSF 2.0 rows carry NIST's public names and outcome statements |
 | `control_id` | The team's own control id, for example `CTL-014`. Several ids are separated by `;` |
 | `owner` | Person or team that keeps the control working |
 | `evidence` | A path in the repository, a CI run URL, a dashboard URL or a ticket. One a reviewer can open |
@@ -59,7 +62,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
    cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/control-map.csv" compliance/
    ```
 
-   The template has one row per ISO/IEC 27001:2022 Annex A control number, the NIS2 points of Art 20, Art 21(2) and Art 23, a set of GDPR articles, one placeholder row for VDA ISA, and the DORA, DORA RTS, and AI Act rows that agent-run testing touches (step 6). A map made from an older template lacks those four rows: add them when the team runs agent-run testing. If `compliance/control-map.csv` exists, work in it.
+   The template has one row per ISO/IEC 27001:2022 Annex A control number, the NIS2 points of Art 20, Art 21(2) and Art 23, a set of GDPR articles, one placeholder row for VDA ISA, the SOC 2 criterion numbers, the NIST CSF 2.0 functions, categories, and subcategories, and the DORA, DORA RTS, and AI Act rows that agent-run testing touches (step 6). A map made from an older template lacks those four rows: add them when the team runs agent-run testing. It may lack the SOC 2 and NIST CSF 2.0 rows too: when one of them is in scope, append its rows from the template. If `compliance/control-map.csv` exists, work in it.
 2. **Set the scope.** Ask which frameworks apply. Remove the rows of frameworks out of scope, after the user confirms. For TISAX, ask the user for the question numbers of their catalogue version and objectives, and add one row per number. For GDPR, add the articles the team's processing touches.
 3. **List the controls.** Build a list of the team's controls from the inputs: one line each, in the team's words, with an id `CTL-NNN` (or the team's own scheme), an owner and an evidence link. Read the repository to find evidence; ask the user for controls that live outside it (HR, office, contracts).
 4. **Map.** For each control, propose the row numbers it covers and set `status: to-confirm`. Propose from the team's own description of the control. Where a row has no control, set `status: missing` and write the gap. Mark `not-applicable` only with a reason in `gap` that the owner confirms.
@@ -88,7 +91,15 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
    | EU AI Act | Art 26 | The agent has a named overseer with the competence and authority to stop it, it is used as its supplier's instructions say, and its records are kept | The AI register row of the agent (`/compliance:ai-act-triage`), the run records |
 
    The two DORA rows bind only a financial entity that its competent authority identified under DORA Art 26(8); for every other team, set `not-applicable` with that reason, or keep them as `to-confirm` when the team uses them as a benchmark. AI Act Art 26 binds deployers of high-risk systems; a pentest agent is most likely not high-risk (the AI register row records why), so for most teams the row is a benchmark, and its `gap` says so. Art 4 binds every provider and deployer. A security incident during a test, such as a run that touched a system outside its scope, is a row for NIS2 `Art 23` and GDPR `Art 33`, with the security record of `/reliability:incident` as evidence.
-7. **CISSP coverage (optional).** When the team asks which CISSP domains its fitted modules give evidence for, copy the coverage page without overwriting:
+7. **SOC 2 and NIST CSF 2.0 (when in scope).** Copy the crosswalk without overwriting:
+
+   ```bash
+   mkdir -p docs/compliance
+   cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/soc2-csf-crosswalk.md" docs/compliance/
+   ```
+
+   Fill the front matter: `owner`, `reviewed` as today's date, `review_by` 180 days later. The page has one row per SOC 2 criterion number and per NIST CSF 2.0 category, with the skills and gate checks that leave a record and what no module covers. For each row whose module is fitted (`docs/fit.md`, or the user's word) and whose record exists in the repository, propose that record as evidence, with status `to-confirm`. A CSF category row's evidence covers its subcategories only where the owner says so: the page does not map subcategories. A record on the page is never enough for `implemented`: the owner decides, and for SOC 2 the auditor tests the control over the period. Where the page says `none`, use the team's own control, or set `missing`.
+8. **CISSP coverage (optional).** When the team asks which CISSP domains its fitted modules give evidence for, copy the coverage page without overwriting:
 
    ```bash
    mkdir -p docs/compliance
@@ -111,7 +122,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
        print(f"domain {d}: {n[d]} rows, checks fitted {c}, skills fitted {s}, coverage {'checked' if c else 'recorded' if s else 'none'}")
    EOF
    ```
-8. **Report.**
+9. **Report.**
 
    ```bash
    python3 - compliance/control-map.csv <<'EOF'
@@ -126,12 +137,13 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 ## Output
 
 - `compliance/control-map.csv` with numbers, control ids, owners, evidence links, status and gaps.
+- `docs/compliance/soc2-csf-crosswalk.md` when SOC 2 or NIST CSF 2.0 is in scope.
 - `compliance/competence-register.csv` when the map has competence rows, and `docs/compliance/cissp-coverage.md` when the team asked for CISSP coverage.
 - A short report: rows per framework and status, the `missing` rows with their gaps, the `to-confirm` rows grouped by owner, and evidence links that did not resolve.
 
 ## Rules
 
-- Numbers only. No standards text, titles or paraphrases anywhere, see the licence boundary above.
+- Licensed standards by number only. No standards text, titles or paraphrases anywhere, see the licence boundary above.
 - Never overwrite or delete `compliance/control-map.csv`. Remove rows only after the user confirms the scope.
 - The map shows what exists. Certification bodies and assessors decide on conformity.
 - No secrets, personal data or customer names in the table. An evidence link gives the location of the evidence.
