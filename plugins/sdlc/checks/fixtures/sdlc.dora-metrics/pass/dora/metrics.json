@@ -1,0 +1,22 @@
+{
+ "tool": "cto-powersuit dora.py",
+ "version": "0.1.0",
+ "generated": "2026-12-13T20:00:00Z",
+ "repo": "example-app",
+ "workflow": "checks",
+ "window": {"since": "2026-11-13", "until": "2026-12-13", "days": 30},
+ "deployment_frequency": {"deploys": 34, "per_week": 7.9, "bot_deploys": 6, "mode": "merge", "releases": 4},
+ "lead_time_hours": {"median": 1.5, "p75": 104.8, "p90": 134.0, "max": 150.2, "n": 28},
+ "change_failure_rate": {
+  "deploys_measured": 34, "failed_runs": 1, "raw_pct": 3, "change_caused_pct": 3,
+  "by_cause": {"change": 1, "infra": 0, "pin-drift": 0, "unknown": 0},
+  "failures": [{"sha": "0123456789ab", "cause": "change", "note": "a fixed date window expired", "at": "2026-12-12T00:04:00Z"}]
+ },
+ "restore_hours": {
+  "episodes": [{"from": "2026-12-12T00:04:00Z", "to": "2026-12-12T00:28:00Z", "hours": 0.4, "cause": "change", "idle": false, "note": ""}],
+  "change_caused": {"median": 0.4, "n": 1},
+  "idle": {"n": 0, "total_hours": 0.0},
+  "still_red_since": null
+ },
+ "rework_rate": {"available": false, "note": "no incident records link a deployment to an unplanned redeploy"}
+}
