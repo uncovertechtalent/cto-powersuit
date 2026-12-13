@@ -26,7 +26,7 @@ Designs the interview loop for one role. This skill starts from what the person 
 
 1. **Write the outcomes.** Two to four outcomes a reviewer can check after a year, for example "the deploy pipeline runs without manual steps". Ask the hiring manager. A role with no checkable outcome is not ready for a loop: stop and say so.
 2. **Split must-haves from learnable skills.** A must-have is needed on the first day and is tied to an outcome. Everything else is learnable after joining and stays out of the loop.
-3. **Name the signals.** Four to six signals, each a thing a candidate can show in an interview: a behaviour, a piece of work, an account of past work with facts. Each signal ties to an outcome. Drop proxies that do not show the skill: school names, past employer names, years of experience on their own, and "fit" without a defined behaviour.
+3. **Name the signals.** Four to six signals, each a thing a candidate can show in an interview: a behaviour, a piece of work, an account of past work with facts. Each signal ties to an outcome. Drop proxies that do not show the skill: school names, past employer names, years of experience on their own, and "fit" without a defined behaviour. For a security role, start from the eight CISSP domains in the rubric template `${CLAUDE_PLUGIN_ROOT}/templates/hiring/rubrics/security-lead.json`, each with a signal and a stage: keep the four to six domains tied to an outcome and drop the rest with the reason. A certification such as CISSP is a proxy on its own: it is one input to the signals it covers, never a signal or a must-have, unless a contract or a regulator requires it for the role, and then the must-have names that source.
 4. **Pick the stages.** One stage per kind of evidence. Common stages:
 
    | Stage | Evidence it gives | Fits signals like |
@@ -61,7 +61,7 @@ Designs the interview loop for one role. This skill starts from what the person 
 - The same stages and the same questions for every candidate of the role.
 - Interviewers are named by role in the loop. Names of people go into the scheduling tool.
 - No signal on age, family, health, origin, religion, gender, sexual orientation or any other protected characteristic. No question that invites the candidate to disclose one.
-- Never copy interview questions or rubrics from another company's materials.
+- Never copy interview questions or rubrics from another company's materials. Never copy questions from exam preparation material, for CISSP or any other certification.
 
 ## Overlay
 
