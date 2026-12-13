@@ -9,7 +9,7 @@ names a fifth metric, the deployment rework rate; this tool derives it only when
 incident records link a deployment to an unplanned redeploy, and reports it as not
 available otherwise. See the skill's SKILL.md for the primary source and the naming.
 
-Standard library only, Python 3.9+. It reads exports written by `git` and `gh`, computes
+Standard library only, Python 3.9+. It reads exports written by `gh`, computes
 the keys over a window, writes a metrics record (dora/metrics.json by default) that the
 gate check `sdlc.dora-metrics` reads, and prints a Markdown report.
 
@@ -29,7 +29,7 @@ Usage:
           [--deploy-mode merge|run] [--causes <file>] [--incidents <file>]
           [--out <metrics.json>] [--report <report.md>] [--print]
   dora.py --gather --repo owner/name --workflow <name> --exports <dir>
-          [--since D] [--until D] [--deploy-mode merge|run]   # needs gh and git
+          [--since D] [--until D] [--deploy-mode merge|run] [--branch B]   # needs gh
 
 Exit 0 on success, 2 on a usage or data error.
 """
@@ -38,7 +38,7 @@ import json
 import statistics as st
 import subprocess
 import sys
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone, date, timedelta
 from pathlib import Path
 
 CAUSES = ("change", "infra", "pin-drift", "unknown")
@@ -94,19 +94,37 @@ def load_causes(path):
     "by_run": {run_id: {...}}}. A failure with no entry is 'unknown'."""
     if not path:
         return {"by_sha": {}, "by_run": {}}
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (ValueError, OSError) as e:
+        die(f"causes file {path}: {e}")
+    if not isinstance(data, dict):
+        die("causes file: top level is not an object")
     by_sha = data.get("by_sha") or {}
     by_run = data.get("by_run") or {}
+    if not isinstance(by_sha, dict) or not isinstance(by_run, dict):
+        die("causes file: by_sha and by_run must be objects")
     for d in list(by_sha.values()) + list(by_run.values()):
-        if d.get("cause") not in CAUSES:
-            die(f"causes file: cause {d.get('cause')!r} is not one of {', '.join(CAUSES)}")
+        if not isinstance(d, dict) or d.get("cause") not in CAUSES:
+            die(f"causes file: each entry needs a cause of {', '.join(CAUSES)}")
     return {"by_sha": by_sha, "by_run": by_run}
+
+
+def sha_match(key, sha):
+    """A causes key matches a run sha when one is a prefix of the other and the shorter is 7+ chars,
+    so a 12-character sha copied from the report finds a full-sha entry, and the reverse."""
+    if not key or not sha:
+        return False
+    n = min(len(key), len(sha))
+    return n >= 7 and key[:n] == sha[:n]
 
 
 def cause_of(run, causes):
     rid = str(run.get("databaseId") or run.get("id") or "")
     sha = run.get("headSha") or ""
-    entry = causes["by_run"].get(rid) or causes["by_sha"].get(sha) or {}
+    entry = causes["by_run"].get(rid)
+    if entry is None:
+        entry = next((v for k, v in causes["by_sha"].items() if sha_match(k, sha)), {})
     return entry.get("cause", "unknown"), bool(entry.get("idle")), entry.get("note", "")
 
 
@@ -126,16 +144,23 @@ def in_window(ts, since, until):
     return True
 
 
-def deployment_frequency(prs, runs, mode, since, until, days):
-    """Deploys: merged pull requests (mode 'merge') or successful push runs of the workflow
-    (mode 'run'). Releases are listed for the merge mode because an install pins a release."""
+def on_branch(run, branch):
+    """Keep a run on the given branch. A run with no headBranch field (an older export) is kept, so the
+    filter is best effort until the export carries the branch; --gather fetches it."""
+    return branch is None or run.get("headBranch") in (None, branch)
+
+
+def deployment_frequency(prs, runs, workflow, mode, branch, since, until, days):
+    """Deploys: merged pull requests (mode 'merge') or successful push runs of the workflow on the
+    branch (mode 'run'). Releases are listed for the merge mode because an install pins a release."""
     if mode == "merge":
         merged = [p for p in prs if p.get("mergedAt") and in_window(p["mergedAt"], since, until)]
         human = [p for p in merged if not is_bot((p.get("author") or {}).get("login"))]
         deploys = len(merged)
         bot = deploys - len(human)
     else:
-        ok = [r for r in runs if r.get("conclusion") == "success" and r.get("event") == "push"
+        ok = [r for r in runs if r.get("name") == workflow and r.get("conclusion") == "success"
+              and r.get("event") == "push" and on_branch(r, branch)
               and in_window(r.get("createdAt", ""), since, until)]
         deploys, bot = len(ok), 0
     per_week = round(deploys / days * 7, 1) if days else None
@@ -156,18 +181,18 @@ def lead_time(prs, first, since, until):
             "p90": round(quantile(hours, 0.9), 1), "max": round(max(hours), 1), "n": len(hours)}
 
 
-def completed_push_runs(runs, workflow, since, until):
+def completed_push_runs(runs, workflow, branch, since, until):
     done = [r for r in runs if r.get("name") == workflow and r.get("event") == "push"
             and r.get("status") == "completed" and r.get("conclusion") in ("success", "failure")
-            and in_window(r.get("createdAt", ""), since, until)]
+            and on_branch(r, branch) and in_window(r.get("createdAt", ""), since, until)]
     return sorted(done, key=lambda r: r["createdAt"])
 
 
-def change_failure_rate(prs, runs, workflow, causes, since, until):
+def change_failure_rate(prs, runs, workflow, branch, causes, since, until):
     """A change failure is a failed main run on a merge commit. The headline rate counts the
     change-caused failures; the raw rate counts every failed merge run."""
     merge_shas = {p["mergeCommit"]["oid"] for p in prs if p.get("mergeCommit")}
-    done = completed_push_runs(runs, workflow, since, until)
+    done = completed_push_runs(runs, workflow, branch, since, until)
     on_merge = [r for r in done if r.get("headSha") in merge_shas]
     failed = [r for r in on_merge if r["conclusion"] == "failure"]
     by_cause = {c: 0 for c in CAUSES}
@@ -184,11 +209,11 @@ def change_failure_rate(prs, runs, workflow, causes, since, until):
             "change_caused_pct": changed, "by_cause": by_cause, "failures": detail}
 
 
-def restore_time(runs, workflow, causes, since, until):
+def restore_time(runs, workflow, branch, causes, since, until):
     """From the first red main run to the next green one of the same workflow. Each episode is
     kept with its cause; idle episodes (a person was not working the fix) are reported apart, so
     the change-caused median is the recovery work, not the wait."""
-    done = completed_push_runs(runs, workflow, since, until)
+    done = completed_push_runs(runs, workflow, branch, since, until)
     episodes, red_since, red_run = [], None, None
     for r in done:
         if r["conclusion"] == "failure" and red_since is None:
@@ -235,11 +260,12 @@ def rework_rate(prs, incidents_path, since, until):
 
 
 def compute(args):
-    since = day(args.since) if args.since else None
-    until = day(args.until) if args.until else None
-    if since and until and until < since:
+    until = day(args.until) if args.until else datetime.now(timezone.utc).date()
+    since = day(args.since) if args.since else (until - timedelta(days=args.days))
+    if until < since:
         die("--until is before --since")
-    days = ((until - since).days if since and until else None) or args.days
+    days = (until - since).days or args.days
+    branch = args.branch or None
     prs = load(args.exports, args.repo, "prs.json")
     runs = load(args.exports, args.repo, "runs.json")
     first = first_commit_dates(args.exports, args.repo) if args.deploy_mode == "merge" else {}
@@ -248,7 +274,7 @@ def compute(args):
     rel_path = Path(args.exports) / f"{args.repo}-releases.json"
     if rel_path.is_file():
         releases = [r for r in json.loads(rel_path.read_text()) if in_window(r.get("createdAt", r.get("publishedAt", "1970-01-01")), since, until)]
-    df = deployment_frequency(prs, runs, args.deploy_mode, since, until, days)
+    df = deployment_frequency(prs, runs, args.workflow, args.deploy_mode, branch, since, until, days)
     df["releases"] = len(releases)
     return {
         "tool": "cto-powersuit dora.py",
@@ -256,11 +282,12 @@ def compute(args):
         "generated": datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "repo": args.repo,
         "workflow": args.workflow,
-        "window": {"since": args.since, "until": args.until, "days": days},
+        "branch": branch,
+        "window": {"since": since.isoformat(), "until": until.isoformat(), "days": days},
         "deployment_frequency": df,
         "lead_time_hours": lead_time(prs, first, since, until),
-        "change_failure_rate": change_failure_rate(prs, runs, args.workflow, causes, since, until),
-        "restore_hours": restore_time(runs, args.workflow, causes, since, until),
+        "change_failure_rate": change_failure_rate(prs, runs, args.workflow, branch, causes, since, until),
+        "restore_hours": restore_time(runs, args.workflow, branch, causes, since, until),
         "rework_rate": rework_rate(prs, args.incidents, since, until),
     }
 
@@ -340,7 +367,7 @@ def report_md(m):
     return "\n".join(lines)
 
 
-# ---- gather (needs gh and git) ----------------------------------------------
+# ---- gather (needs gh) ----------------------------------------------
 
 def sh(args):
     p = subprocess.run(args, capture_output=True, text=True)
@@ -358,8 +385,12 @@ def gather(args):
     (out / f"{short}-prs.json").write_text(json.dumps(prs, indent=1))
     runs = json.loads(sh(["gh", "run", "list", "--repo", args.repo, "--workflow", args.workflow,
                          "--limit", "500", "--json",
-                         "databaseId,name,event,status,conclusion,headSha,createdAt,updatedAt"]))
+                         "databaseId,name,event,status,conclusion,headBranch,headSha,createdAt,updatedAt"]))
     (out / f"{short}-runs.json").write_text(json.dumps(runs, indent=1))
+    for what, rows in (("merged pull requests", prs), ("workflow runs", runs)):
+        if len(rows) == 500:
+            print(f"warning: {what} hit the 500-row limit; older ones in the window may be missing. "
+                  "Narrow the window or raise the limit.", file=sys.stderr)
     rels = json.loads(sh(["gh", "release", "list", "--repo", args.repo, "--limit", "100",
                          "--json", "tagName,publishedAt"]) or "[]")
     (out / f"{short}-releases.json").write_text(json.dumps(rels, indent=1))
@@ -385,7 +416,8 @@ def main():
     ap.add_argument("--exports", required=True, help="directory of git/gh exports (or where --gather writes them)")
     ap.add_argument("--repo", required=True, help="repository short name for exports; owner/name for --gather")
     ap.add_argument("--workflow", required=True, help="the main CI workflow name, for runs")
-    ap.add_argument("--since", default="", help="window start, YYYY-MM-DD")
+    ap.add_argument("--branch", default="main", help="the branch runs count on; empty string for any branch")
+    ap.add_argument("--since", default="", help="window start, YYYY-MM-DD; default --until minus --days")
     ap.add_argument("--until", default="", help="window end, YYYY-MM-DD")
     ap.add_argument("--days", type=int, default=30, help="window length when --since and --until are not both set")
     ap.add_argument("--deploy-mode", choices=("merge", "run"), default="merge")
@@ -394,7 +426,7 @@ def main():
     ap.add_argument("--out", default="", help="write the metrics record here (for the gate check)")
     ap.add_argument("--report", default="", help="write the Markdown report here")
     ap.add_argument("--print", action="store_true", help="print the Markdown report to stdout")
-    ap.add_argument("--gather", action="store_true", help="fetch the exports with gh and git first")
+    ap.add_argument("--gather", action="store_true", help="fetch the exports with gh first")
     args = ap.parse_args()
 
     if args.gather:

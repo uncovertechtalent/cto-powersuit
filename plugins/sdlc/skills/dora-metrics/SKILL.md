@@ -2,7 +2,8 @@
 name: dora-metrics
 description: >
   Measure the DORA metrics (DevOps Research and Assessment) four keys for a
-  repository from git, gh, the gate run records, and the reliability incidents:
+  repository from its merged pull requests and CI runs (through gh) and the
+  reliability incidents:
   deployment frequency, change lead time, change failure rate, and failed
   deployment recovery time. Writes a metrics record and a report, and checks the
   keys against the team's stated targets with the gate check sdlc.dora-metrics.

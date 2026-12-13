@@ -6,13 +6,17 @@
   episodes from a red main run to the next green one.
 - The cause classification: a merge-commit failure counts as change-caused only with a causes entry, so
   the headline rate and the raw rate differ; an idle episode stays out of the change-caused restore median.
+- A short sha copied from the report still matches a full-sha causes entry.
+- Runs on another branch are not main runs: they change neither restore nor the run-mode deploy count.
+- The default window is the last N days, not every row in the export.
 - The deployment rework rate, DORA's fifth metric, derived from incident records that mark a redeploy.
 - The report names the DevOps measure and keeps it apart from DORA (EU) 2022/2554.
-- The gate check reads the metrics record and fails a key that misses the team's target, passes when all meet.
+- The gate check: pass, a missed target, a stale record, require_all, a malformed record, no record.
 
 Standard library only, Python 3.9+. Usage: python3 plugins/sdlc/tests/test_dora.py [-v]
 """
 import importlib.util, json, sys, tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -42,38 +46,43 @@ def test(fn):
     return fn
 
 
+# 12-character shas, as the report and record print them.
+AAA, BBB, CCC, DDD, EEE, FFF = ("a1a1a1a1a1a1", "b2b2b2b2b2b2", "c3c3c3c3c3c3",
+                                 "d4d4d4d4d4d4", "e5e5e5e5e5e5", "f6f6f6f6f6f6")
 PRS = [
     {"number": 1, "title": "A", "author": {"login": "alice"}, "mergedAt": "2026-01-10T12:00:00Z",
-     "mergeCommit": {"oid": "aaa"}},
+     "mergeCommit": {"oid": AAA}},
     {"number": 2, "title": "B", "author": {"login": "bob"}, "mergedAt": "2026-01-20T12:00:00Z",
-     "mergeCommit": {"oid": "bbb"}},
+     "mergeCommit": {"oid": BBB}},
     {"number": 3, "title": "Bump", "author": {"login": "dependabot[bot]"}, "mergedAt": "2026-01-15T00:00:00Z",
-     "mergeCommit": {"oid": "ccc"}},
+     "mergeCommit": {"oid": CCC}},
 ]
 FIRST = {"1": "2026-01-10T10:00:00Z", "2": "2026-01-18T12:00:00Z"}
+
+
+def r(rid, concl, sha, created, updated, branch="main", event="push"):
+    return {"databaseId": rid, "name": "ci", "event": event, "status": "completed", "conclusion": concl,
+            "headBranch": branch, "headSha": sha, "createdAt": created, "updatedAt": updated}
+
+
 RUNS = [
-    {"databaseId": 11, "name": "ci", "event": "push", "status": "completed", "conclusion": "failure",
-     "headSha": "eee", "createdAt": "2026-01-05T00:00:00Z", "updatedAt": "2026-01-05T00:05:00Z"},
-    {"databaseId": 12, "name": "ci", "event": "push", "status": "completed", "conclusion": "success",
-     "headSha": "fff", "createdAt": "2026-01-06T00:00:00Z", "updatedAt": "2026-01-06T00:00:00Z"},
-    {"databaseId": 13, "name": "ci", "event": "push", "status": "completed", "conclusion": "success",
-     "headSha": "aaa", "createdAt": "2026-01-10T12:30:00Z", "updatedAt": "2026-01-10T12:35:00Z"},
-    {"databaseId": 14, "name": "ci", "event": "push", "status": "completed", "conclusion": "failure",
-     "headSha": "bbb", "createdAt": "2026-01-20T12:30:00Z", "updatedAt": "2026-01-20T12:35:00Z"},
-    {"databaseId": 15, "name": "ci", "event": "push", "status": "completed", "conclusion": "success",
-     "headSha": "ddd", "createdAt": "2026-01-20T14:30:00Z", "updatedAt": "2026-01-20T14:30:00Z"},
+    r(11, "failure", EEE, "2026-01-05T00:00:00Z", "2026-01-05T00:05:00Z"),
+    r(12, "success", FFF, "2026-01-06T00:00:00Z", "2026-01-06T00:00:00Z"),
+    r(13, "success", AAA, "2026-01-10T12:30:00Z", "2026-01-10T12:35:00Z"),
+    r(14, "failure", BBB, "2026-01-20T12:30:00Z", "2026-01-20T12:35:00Z"),
+    r(15, "success", DDD, "2026-01-20T14:30:00Z", "2026-01-20T14:30:00Z"),
 ]
-CAUSES = {"by_sha": {"bbb": {"cause": "change", "idle": False, "note": "bad change"},
-                     "eee": {"cause": "pin-drift", "idle": True, "note": "waited for a pin"}}}
+CAUSES = {"by_sha": {BBB: {"cause": "change", "idle": False, "note": "bad change"},
+                     EEE: {"cause": "pin-drift", "idle": True, "note": "waited for a pin"}}}
 INCIDENTS = {"incidents": [{"id": "2026-01-12-x", "started": "2026-01-12T00:00:00Z", "rework_deploy": True}]}
 
 
-def write_exports(tmp, causes=None, incidents=None):
+def write_exports(tmp, runs=None, causes=None, incidents=None, since="2026-01-01", until="2026-01-31"):
     d = Path(tmp)
     (d / "r-prs.json").write_text(json.dumps(PRS))
-    (d / "r-runs.json").write_text(json.dumps(RUNS))
+    (d / "r-runs.json").write_text(json.dumps(RUNS if runs is None else runs))
     (d / "r-first.txt").write_text("\n".join(f"{k} {v}" for k, v in FIRST.items()))
-    args = SimpleNamespace(exports=str(d), repo="r", workflow="ci", since="2026-01-01", until="2026-01-31",
+    args = SimpleNamespace(exports=str(d), repo="r", workflow="ci", branch="main", since=since, until=until,
                            days=30, deploy_mode="merge", causes="", incidents="")
     if causes is not None:
         (d / "causes.json").write_text(json.dumps(causes))
@@ -109,6 +118,14 @@ def cause_changes_the_headline():
 
 
 @test
+def short_sha_matches_full_entry():
+    causes = {"by_sha": {BBB[:7]: {"cause": "change", "idle": False}}}  # a 7-char prefix of the 12-char sha
+    with tempfile.TemporaryDirectory() as tmp:
+        m = dora.compute(write_exports(tmp, causes=causes))
+    assert m["change_failure_rate"]["by_cause"]["change"] == 1, m["change_failure_rate"]
+
+
+@test
 def idle_stays_out_of_restore():
     with tempfile.TemporaryDirectory() as tmp:
         m = dora.compute(write_exports(tmp, causes=CAUSES))
@@ -116,6 +133,30 @@ def idle_stays_out_of_restore():
     assert len(rt["episodes"]) == 2, rt
     assert rt["change_caused"] == {"median": 2.0, "n": 1}, rt["change_caused"]
     assert rt["idle"] == {"n": 1, "total_hours": 24.0}, rt["idle"]
+
+
+@test
+def other_branch_is_not_a_main_run():
+    extra = RUNS + [r(21, "failure", "9999feature1", "2026-01-25T00:00:00Z", "2026-01-25T00:01:00Z", branch="feat"),
+                    r(22, "success", "9999feature2", "2026-01-25T01:00:00Z", "2026-01-25T01:00:00Z", branch="feat")]
+    with tempfile.TemporaryDirectory() as tmp:
+        m = dora.compute(write_exports(tmp, runs=extra, causes=CAUSES))
+    assert len(m["restore_hours"]["episodes"]) == 2, m["restore_hours"]["episodes"]
+    with tempfile.TemporaryDirectory() as tmp:
+        args = write_exports(tmp, runs=extra)
+        args.deploy_mode = "run"
+        m2 = dora.compute(args)
+    assert m2["deployment_frequency"]["deploys"] == 3, m2["deployment_frequency"]
+
+
+@test
+def default_window_is_recent_not_all():
+    # No bounds: the window ends today, so the 2026-01 synthetic data falls outside it.
+    with tempfile.TemporaryDirectory() as tmp:
+        args = write_exports(tmp, since="", until="")
+        m = dora.compute(args)
+    assert m["deployment_frequency"]["deploys"] == 0, m["deployment_frequency"]
+    assert m["window"]["days"] == 30, m["window"]
 
 
 @test
@@ -139,16 +180,31 @@ def report_names_both_doras():
     assert "Deployment rework rate" in text
 
 
-def check_rule(root, **options):
+@test
+def malformed_causes_exits():
+    tmp = Path(tempfile.mkdtemp())
+    (tmp / "c.json").write_text("{ not json")
+    try:
+        dora.load_causes(str(tmp / "c.json"))
+    except SystemExit as e:
+        assert e.code == 2, e.code
+    else:
+        assert False, "expected SystemExit"
+
+
+def check_rule(root, now=None, **options):
     opts = json.loads(json.dumps(rule.DEFAULTS))
     opts.update(options)
-    return run.run_one(rule, run.Ctx(root, opts, {}, [], "manual", None))
+    ctx = run.Ctx(root, opts, {}, [], "manual", None)
+    if now is not None:
+        ctx.now, ctx.today = now, now.date()
+    return run.run_one(rule, ctx)
 
 
 def with_metrics(m):
     tmp = Path(tempfile.mkdtemp())
     (tmp / "dora").mkdir()
-    (tmp / "dora" / "metrics.json").write_text(json.dumps(m))
+    (tmp / "dora" / "metrics.json").write_text(m if isinstance(m, str) else json.dumps(m))
     return tmp
 
 
@@ -160,8 +216,7 @@ GOOD = {"generated": "2026-01-31T00:00:00Z",
 
 @test
 def gate_passes_when_targets_met():
-    res = check_rule(with_metrics(GOOD))
-    assert res["result"] == "pass", res
+    assert check_rule(with_metrics(GOOD))["result"] == "pass"
 
 
 @test
@@ -174,9 +229,30 @@ def gate_fails_a_missed_target():
 
 
 @test
+def gate_fails_a_stale_record():
+    now = datetime(2026, 3, 1, tzinfo=timezone.utc)   # GOOD was generated 2026-01-31
+    res = check_rule(with_metrics(GOOD), now=now, max_age_days=14)
+    assert res["result"] == "fail" and any("days old" in h["snippet"] for h in res["hits"]), res
+
+
+@test
+def gate_require_all_fails_a_missing_key():
+    m = json.loads(json.dumps(GOOD))
+    m["lead_time_hours"] = {}
+    assert check_rule(with_metrics(m))["result"] == "pass"   # skipped by default
+    res = check_rule(with_metrics(m), require_all=True)
+    assert res["result"] == "fail" and any("no value" in h["snippet"] for h in res["hits"]), res
+
+
+@test
+def gate_fails_a_malformed_record():
+    assert check_rule(with_metrics("[]"))["result"] == "fail"
+    assert check_rule(with_metrics("{ not json"))["result"] == "fail"
+
+
+@test
 def gate_na_without_a_record():
-    res = check_rule(Path(tempfile.mkdtemp()))
-    assert res["result"] == "n/a", res
+    assert check_rule(Path(tempfile.mkdtemp()))["result"] == "n/a"
 
 
 def main():

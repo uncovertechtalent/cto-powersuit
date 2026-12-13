@@ -22,7 +22,7 @@ claude plugin install sdlc@cto-powersuit
 | `/sdlc:pre-push` | Runs the check jobs of the repository's own workflows locally in a microVM with preloop before a push; deploy jobs never run, and a red run stops the push |
 | `/sdlc:test-strategy` | Sets test levels, the one pre-PR command, the flaky-test rule and the agent rule |
 | `/sdlc:release` | Drafts the changelog entry, writes the rollback plan, lists feature flags, records the release |
-| `/sdlc:dora-metrics` | Measures the DORA (DevOps Research and Assessment) four keys from git, gh, the gate run records, and the reliability incidents: deployment frequency, change lead time, change failure rate, and failed deployment recovery time. Classifies failures by cause and counts idle red time apart. Writes a metrics record and a report; its compute engine is `skills/dora-metrics/dora.py`. Not DORA (EU) 2022/2554 |
+| `/sdlc:dora-metrics` | Measures the DORA (DevOps Research and Assessment) four keys from a repository's merged pull requests and CI runs (through `gh`) and the reliability incidents: deployment frequency, change lead time, change failure rate, and failed deployment recovery time. Classifies failures by cause and counts idle red time apart. Writes a metrics record and a report; its compute engine is `skills/dora-metrics/dora.py`. Not DORA (EU) 2022/2554 |
 
 ## Lifecycle and modules
 
@@ -37,6 +37,7 @@ claude plugin install sdlc@cto-powersuit
 | Gate | `gate` |
 | Release | `sdlc:release` |
 | Observe | `observability`, `reliability:slo`, `finops` |
+| Delivery metrics | `sdlc:dora-metrics` (the DORA four keys), gate `sdlc.dora-metrics` |
 | Incident | `reliability` |
 | Docs, every stage | `docs` |
 
