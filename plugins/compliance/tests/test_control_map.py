@@ -5,7 +5,7 @@
 - SOC 2: 61 criterion numbers in the known series sizes, with an empty title (the criteria are copyrighted).
 - NIST CSF 2.0: 6 functions, 22 categories and 106 subcategories, each with NIST's name or outcome as title.
 - The crosswalk has one row for every SOC 2 number and every CSF category, and no other.
-- Every skill and gate check that the crosswalk names ships in the suite, and a row with none has no record.
+- Every skill and gate check that the crosswalk names ships in the suite, a row with none has no record, and every row names a gap.
 Standard library only. Exit 0 when every test passes.
 
 Usage: python3 plugins/compliance/tests/test_control_map.py
@@ -33,14 +33,14 @@ def map_rows():
 
 
 def crosswalk_rows():
-    """(number, elements cell, record cell) of every table row that starts with a number."""
+    """(number, elements cell, record cell, gap cell) of every table row that starts with a number."""
     out = []
     for line in (TEMPLATES / "soc2-csf-crosswalk.md").read_text(encoding="utf-8").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if not line.startswith("|") or not re.match(r"^(CC\d|A1|C1|PI1|P\d|[A-Z]{2})\.", cells[0]):
             continue
         at = 2 if re.match(r"^[A-Z]{2}\.[A-Z]{2}$", cells[0]) else 1
-        out.append((cells[0], cells[at], cells[at + 1]))
+        out.append((cells[0], cells[at], cells[at + 1], cells[at + 2]))
     return out
 
 
@@ -80,12 +80,13 @@ class ControlMapTest(unittest.TestCase):
 class CrosswalkTest(unittest.TestCase):
     def test_one_row_per_criterion_and_category(self):
         want = [r[1] for r in map_rows() if r[0] == SOC or (r[0] == CSF and len(r[1]) == 5)]
-        got = [n for n, _, _ in crosswalk_rows()]
+        got = [n for n, _, _, _ in crosswalk_rows()]
         self.assertEqual(sorted(got), sorted(want))
 
     def test_every_element_ships(self):
         shipped = shipped_elements()
-        for number, elements, record in crosswalk_rows():
+        for number, elements, record, gap in crosswalk_rows():
+            self.assertTrue(gap, number)
             if elements == "none":
                 self.assertEqual(record, "none", number)
                 continue
