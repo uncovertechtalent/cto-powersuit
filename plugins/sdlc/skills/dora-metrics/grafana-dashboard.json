@@ -1,0 +1,157 @@
+{
+  "__comment": "DORA metrics (DevOps Research and Assessment) four keys. Reads the CSV that dora.py --export csv writes, through the Grafana Infinity datasource (grafana-infinity-datasource). Set the dashboard variable 'datasource' to your Infinity datasource and 'dora_url' to the CSV's URL. No secrets or hosts are stored here. Each panel trends one key and draws the team's target as a threshold band. Not DORA (EU) 2022/2554.",
+  "title": "DORA metrics (DevOps Research and Assessment)",
+  "uid": "dora-four-keys",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "time": {"from": "now-90d", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Infinity datasource",
+        "type": "datasource",
+        "query": "grafana-infinity-datasource",
+        "current": {}
+      },
+      {
+        "name": "dora_url",
+        "label": "DORA export CSV URL",
+        "type": "textbox",
+        "query": "",
+        "current": {"text": "", "value": ""}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Deployment frequency (per week)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "datasource": {"type": "grafana-infinity-datasource", "uid": "${datasource}"},
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"drawStyle": "line", "lineWidth": 2, "fillOpacity": 10, "thresholdsStyle": {"mode": "area"}},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]},
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "grafana-infinity-datasource", "uid": "${datasource}"},
+          "type": "csv",
+          "source": "url",
+          "format": "timeseries",
+          "url": "${dora_url}",
+          "url_options": {"method": "GET"},
+          "parser": "backend",
+          "filterExpression": "metric == 'deployment_frequency_per_week'",
+          "columns": [
+            {"selector": "period_start", "text": "time", "type": "timestamp"},
+            {"selector": "value", "text": "deploys/week", "type": "number"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Change lead time, median (hours)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "datasource": {"type": "grafana-infinity-datasource", "uid": "${datasource}"},
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"drawStyle": "line", "lineWidth": 2, "fillOpacity": 10, "thresholdsStyle": {"mode": "area"}},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 168}]},
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "grafana-infinity-datasource", "uid": "${datasource}"},
+          "type": "csv",
+          "source": "url",
+          "format": "timeseries",
+          "url": "${dora_url}",
+          "url_options": {"method": "GET"},
+          "parser": "backend",
+          "filterExpression": "metric == 'lead_time_median_h'",
+          "columns": [
+            {"selector": "period_start", "text": "time", "type": "timestamp"},
+            {"selector": "value", "text": "lead time (h)", "type": "number"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Change failure rate, change-caused (%)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "datasource": {"type": "grafana-infinity-datasource", "uid": "${datasource}"},
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"drawStyle": "line", "lineWidth": 2, "fillOpacity": 10, "thresholdsStyle": {"mode": "area"}},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 15}]},
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "grafana-infinity-datasource", "uid": "${datasource}"},
+          "type": "csv",
+          "source": "url",
+          "format": "timeseries",
+          "url": "${dora_url}",
+          "url_options": {"method": "GET"},
+          "parser": "backend",
+          "filterExpression": "metric == 'change_failure_pct'",
+          "columns": [
+            {"selector": "period_start", "text": "time", "type": "timestamp"},
+            {"selector": "value", "text": "change failure (%)", "type": "number"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Failed deployment recovery time, median (hours)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "datasource": {"type": "grafana-infinity-datasource", "uid": "${datasource}"},
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"drawStyle": "line", "lineWidth": 2, "fillOpacity": 10, "thresholdsStyle": {"mode": "area"}},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 24}]},
+          "unit": "h"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "grafana-infinity-datasource", "uid": "${datasource}"},
+          "type": "csv",
+          "source": "url",
+          "format": "timeseries",
+          "url": "${dora_url}",
+          "url_options": {"method": "GET"},
+          "parser": "backend",
+          "filterExpression": "metric == 'restore_median_h'",
+          "columns": [
+            {"selector": "period_start", "text": "time", "type": "timestamp"},
+            {"selector": "value", "text": "recovery time (h)", "type": "number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

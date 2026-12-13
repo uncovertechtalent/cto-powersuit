@@ -51,6 +51,16 @@ This skill computes the four keys (deployment frequency, change lead time, chang
    `--incidents` points at the reliability module's `incidents/incidents.json`, which the rework rate reads. Leave it off when the module is not installed.
 4. **Read the report.** The four keys, the failures by cause, the restore episodes with idle time apart, the rework rate, and the method and limits. Give the numbers and what they say about the team's delivery, not a band label.
 5. **Gate the keys (optional).** Enable the gate check `sdlc.dora-metrics` against the targets the team agrees. See the module README, "Gate checks". The check reads `dora/metrics.json`, so a scheduled job runs `dora.py` first to refresh it.
+6. **Dashboard export (optional).** Write a per-period time series for a dashboard:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/dora-metrics/dora.py" \
+     --repo <name> --workflow "<CI workflow name>" --exports ./dora/exports \
+     --since <YYYY-MM-DD> --until <YYYY-MM-DD> --causes ./dora/causes.json \
+     --export csv --export-out dora/series.csv
+   ```
+
+   It writes one row per weekly period per metric: `repo, metric, period_start, period_end, value, target, band, cause`. The `band` is the team's target band (`meets`, `misses`, or `n/a`), not a DORA published cluster; the four keys read as a time series, and the change failures break down by cause. `--targets <file>` overrides the default band targets; `--export json` writes JSON instead. `skills/dora-metrics/grafana-dashboard.json` is a four-tile Grafana dashboard that trends the keys and draws each target as a band. It reads the export through the Grafana Infinity datasource (`grafana-infinity-datasource`): import it, then set the `datasource` and `dora_url` variables. It stores no secrets or hosts.
 
 ## Output
 

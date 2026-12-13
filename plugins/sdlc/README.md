@@ -132,3 +132,7 @@ A key with no value in the record is skipped, unless `require_all` is true. It r
 Other options: `metrics_file` (the record's path from the root), `max_age_days` (0 = do not check the record's age; set it so a stale record fails). The gate does not fetch anything, so a scheduled job runs `dora.py --out dora/metrics.json` before the gate reads it. The metric names and the five-metric model follow DORA's own page ([dora.dev/guides/dora-metrics-four-keys](https://dora.dev/guides/dora-metrics-four-keys/), Google Cloud, CC BY 4.0); performance bands come from the annual DORA report, so the gate checks the team's targets, not a band.
 
 Enable it with `/gate:add-rule` (path A) on `warn`, with the team's targets under `options`.
+
+### Dashboard export
+
+`dora.py --export csv|json [--export-out <file>]` writes a per-period time series for a dashboard: one row per weekly period per metric, with `repo, metric, period_start, period_end, value, target, band, cause`. The `band` is the team's target band (`meets`, `misses`, `n/a`), not a DORA published cluster; `--targets <file>` overrides the band targets. `skills/dora-metrics/grafana-dashboard.json` is a four-tile Grafana dashboard (one trend line and target band per key) that reads the export through the Grafana Infinity datasource (`grafana-infinity-datasource`); set its `datasource` and `dora_url` variables. It holds no secrets or hosts.

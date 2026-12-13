@@ -28,6 +28,7 @@ Usage:
   dora.py --exports <dir> --repo <name> --workflow <name> [--since D] [--until D]
           [--deploy-mode merge|run] [--causes <file>] [--incidents <file>]
           [--out <metrics.json>] [--report <report.md>] [--print]
+          [--export json|csv [--export-out <file>] [--targets <file>]]
   dora.py --gather --repo owner/name --workflow <name> --exports <dir>
           [--since D] [--until D] [--deploy-mode merge|run] [--branch B]   # needs gh
 
@@ -259,6 +260,104 @@ def rework_rate(prs, incidents_path, since, until):
             "pct": round(len(rework) / len(merged) * 100, 1)}
 
 
+# ---- dashboard export -------------------------------------------------------
+
+DEFAULT_TARGETS = {"deploys_per_week": 1.0, "lead_time_median_h": 168.0,
+                   "change_failure_pct": 15.0, "restore_median_h": 24.0}
+# (metric, target key, True when higher is better)
+SERIES_METRICS = [
+    ("deployment_frequency_per_week", "deploys_per_week", True),
+    ("lead_time_median_h", "lead_time_median_h", False),
+    ("change_failure_pct", "change_failure_pct", False),
+    ("restore_median_h", "restore_median_h", False),
+]
+EXPORT_FIELDS = ["repo", "metric", "period_start", "period_end", "value", "target", "band", "cause"]
+
+
+def load_targets(path):
+    t = dict(DEFAULT_TARGETS)
+    if path:
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (ValueError, OSError) as e:
+            die(f"targets file {path}: {e}")
+        if not isinstance(data, dict):
+            die("targets file: top level is not an object")
+        for k, v in data.items():
+            if k not in DEFAULT_TARGETS:
+                die(f"targets file: unknown target {k!r}")
+            if not isinstance(v, (int, float)) or isinstance(v, bool):
+                die(f"targets file: target {k} is not a number")
+            t[k] = float(v)
+    return t
+
+
+def band(value, target, higher_better):
+    """A target-relative band, not a DORA published cluster: whether the value meets the team's target."""
+    if value is None:
+        return "n/a"
+    return "meets" if (value >= target if higher_better else value <= target) else "misses"
+
+
+def weekly_buckets(since, until):
+    out, d = [], since
+    while d <= until:
+        out.append((d, min(d + timedelta(days=6), until)))
+        d += timedelta(days=7)
+    return out
+
+
+def build_series(args, targets):
+    """One row per period per metric (long format), plus the change-failure cause breakdown. Periods are
+    weekly buckets across the window, so the four keys read as a time series a dashboard can trend."""
+    until = day(args.until) if args.until else datetime.now(timezone.utc).date()
+    since = day(args.since) if args.since else (until - timedelta(days=args.days))
+    if until < since:
+        die("--until is before --since")
+    branch = args.branch or None
+    prs = load(args.exports, args.repo, "prs.json")
+    runs = load(args.exports, args.repo, "runs.json")
+    first = first_commit_dates(args.exports, args.repo) if args.deploy_mode == "merge" else {}
+    causes = load_causes(args.causes)
+    rows = []
+    for bstart, bend in weekly_buckets(since, until):
+        days = (bend - bstart).days + 1
+        df = deployment_frequency(prs, runs, args.workflow, args.deploy_mode, branch, bstart, bend, days)
+        lt = lead_time(prs, first, bstart, bend)
+        cfr = change_failure_rate(prs, runs, args.workflow, branch, causes, bstart, bend)
+        rt = restore_time(runs, args.workflow, branch, causes, bstart, bend)
+        values = {"deployment_frequency_per_week": df["per_week"], "lead_time_median_h": lt["median"],
+                  "change_failure_pct": cfr["change_caused_pct"], "restore_median_h": rt["change_caused"]["median"]}
+        base = {"repo": args.repo, "period_start": bstart.isoformat(), "period_end": bend.isoformat()}
+        for metric, tkey, higher in SERIES_METRICS:
+            v = values[metric]
+            rows.append(dict(base, metric=metric, value=v, target=targets[tkey],
+                             band=band(v, targets[tkey], higher), cause=""))
+        for cause in CAUSES:
+            rows.append(dict(base, metric="change_failure_by_cause", value=cfr["by_cause"][cause],
+                             target="", band="", cause=cause))
+    return rows
+
+
+def write_export(rows, fmt, path):
+    if fmt == "json":
+        text = json.dumps(rows, indent=1) + "\n"
+    else:
+        import csv, io
+        buf = io.StringIO()
+        w = csv.DictWriter(buf, fieldnames=EXPORT_FIELDS)
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: ("" if r.get(k) is None else r.get(k, "")) for k in EXPORT_FIELDS})
+        text = buf.getvalue()
+    if path:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(text)
+    else:
+        sys.stdout.write(text)
+    return rows
+
+
 def compute(args):
     until = day(args.until) if args.until else datetime.now(timezone.utc).date()
     since = day(args.since) if args.since else (until - timedelta(days=args.days))
@@ -427,11 +526,19 @@ def main():
     ap.add_argument("--report", default="", help="write the Markdown report here")
     ap.add_argument("--print", action="store_true", help="print the Markdown report to stdout")
     ap.add_argument("--gather", action="store_true", help="fetch the exports with gh first")
+    ap.add_argument("--export", choices=("json", "csv"), help="write a per-period time series for a dashboard")
+    ap.add_argument("--export-out", default="", help="where to write the export; stdout when omitted")
+    ap.add_argument("--targets", default="", help="JSON file of band targets; the gate defaults otherwise")
     args = ap.parse_args()
 
     if args.gather:
         gather(args)
         args.repo = args.repo.split("/")[-1]
+
+    if args.export:
+        write_export(build_series(args, load_targets(args.targets)), args.export, args.export_out)
+        if not (args.out or args.report or args.print):
+            return
 
     m = compute(args)
     if args.out:

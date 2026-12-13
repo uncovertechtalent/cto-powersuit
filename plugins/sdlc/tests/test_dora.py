@@ -255,6 +255,50 @@ def gate_na_without_a_record():
     assert check_rule(Path(tempfile.mkdtemp()))["result"] == "n/a"
 
 
+@test
+def export_series_shape_and_bands():
+    with tempfile.TemporaryDirectory() as tmp:
+        args = write_exports(tmp)
+        rows = dora.build_series(args, dora.load_targets(""))
+    # Five weekly buckets over 2026-01-01..2026-01-31, each with four key rows and four cause rows.
+    assert len(rows) == 5 * (4 + 4), len(rows)
+    for r in rows:
+        assert set(r) == set(dora.EXPORT_FIELDS), r
+    # The bucket holding PR #1 (merged 2026-01-10) has one deploy, which meets the 1/week target.
+    df = [r for r in rows if r["metric"] == "deployment_frequency_per_week" and r["period_start"] == "2026-01-08"]
+    assert len(df) == 1 and df[0]["value"] == 1.0 and df[0]["band"] == "meets", df
+    causes = {r["cause"] for r in rows if r["metric"] == "change_failure_by_cause"}
+    assert causes == set(dora.CAUSES), causes
+
+
+@test
+def export_csv_and_json_write():
+    with tempfile.TemporaryDirectory() as tmp:
+        args = write_exports(tmp)
+        rows = dora.build_series(args, dora.load_targets(""))
+        csv_path = Path(tmp) / "s.csv"
+        dora.write_export(rows, "csv", str(csv_path))
+        lines = csv_path.read_text().splitlines()
+        assert lines[0] == ",".join(dora.EXPORT_FIELDS), lines[0]
+        assert len(lines) == len(rows) + 1, (len(lines), len(rows))
+        json_path = Path(tmp) / "s.json"
+        dora.write_export(rows, "json", str(json_path))
+        assert json.loads(json_path.read_text()) == rows
+
+
+@test
+def grafana_dashboard_is_valid():
+    dash = json.loads((MODULE / "skills/dora-metrics/grafana-dashboard.json").read_text())
+    panels = dash["panels"]
+    assert len(panels) == 4, len(panels)
+    titles = " ".join(p["title"].lower() for p in panels)
+    for word in ("deployment frequency", "lead time", "change failure", "recovery time"):
+        assert word in titles, word
+    for p in panels:
+        assert p["targets"][0]["type"] == "csv", p["title"]
+        assert "${dora_url}" == p["targets"][0]["url"], p["title"]
+
+
 def main():
     failed = 0
     for fn in TESTS:
