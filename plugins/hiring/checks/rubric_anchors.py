@@ -1,13 +1,13 @@
-"""Interview rubrics have dimensions with a name, a signal and anchored levels numbered from 1, and no certification as a level or a hire bar."""
+"""Interview rubrics have dimensions with a name, a signal and anchored levels numbered from 1, and no certification as a signal, a level or a hire bar."""
 import json
 import re
 
 ID = "hiring.rubric-anchors"
 DESCRIPTION = ("Every interview rubric has at least one dimension; every dimension has a name, a signal and levels "
                "keyed 1 to N with no gap, and every level has an anchor that is neither empty nor a placeholder in angle brackets. "
-               "No anchor and no hire bar names a certification: a certification is one input to a dimension, never a level or a pass gate.")
+               "No signal, anchor or hire bar names a certification: a certification is one input to a dimension, never a signal, a level or a pass gate.")
 DEFAULTS = {"globs": ["hiring/rubrics/*.json"],
-            "certifications": ["CISSP", "CCSP", "CISM", "CISA", "CRISC", "CEH", "OSCP", "OSCE", "GSEC", "GCIH", "Security+"]}
+            "certifications": ["CISSP", "CCSP", "CISM", "CRISC", "CEH", "OSCP", "OSCE", "GSEC", "GCIH", "Security+"]}
 
 PLACEHOLDER = re.compile(r"<[^<>\n]*>")
 
@@ -41,6 +41,8 @@ def check(ctx):
         return {"result": "n/a", "detail": "no file matches " + ", ".join(ctx.options["globs"]), "hits": []}
     hits, bad, dims = [], set(), 0
     names = ctx.options.get("certifications") or []
+    if isinstance(names, str):
+        names = [names]
 
     for f in files:
         rel, raw = ctx.rel(f), ctx.read(f)
@@ -79,6 +81,9 @@ def check(ctx):
                 if s != "ok":
                     hit(find_line(lines, r'"' + key + r'"\s*:', start) if s == "placeholder" else at,
                         f"{label}: {'missing' if s == 'empty' else 'placeholder'} {key}")
+            found = certs_in(dim.get("signal"), names)
+            if found:
+                hit(find_line(lines, r'"signal"\s*:', start), f"{label}: signal names a certification ({', '.join(found)})")
             levels = dim.get("levels")
             levels_at = find_line(lines, r'"levels"\s*:', start) or at
             if levels is None or levels == {}:

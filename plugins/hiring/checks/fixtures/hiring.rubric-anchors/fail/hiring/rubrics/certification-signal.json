@@ -1,0 +1,16 @@
+{
+  "role": "Security engineer",
+  "hire_bar": "No dimension at level 1.",
+  "dimensions": [
+    {
+      "name": "Security credentials",
+      "signal": "Holds an OSCP.",
+      "stage": "Screen",
+      "levels": {
+        "1": "Described no test they ran themselves.",
+        "2": "Described a test they ran, with help on the scope.",
+        "3": "Described a test they ran, its scope, what they found and how the owner fixed it."
+      }
+    }
+  ]
+}

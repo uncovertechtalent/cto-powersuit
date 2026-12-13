@@ -63,7 +63,7 @@ Writes the rubric for one role. Each signal in `hiring/loop.md` becomes one dime
 - Every anchor describes observable behaviour. A level with no anchor, or an anchor still in angle brackets, is not ready.
 - The same questions and the same rubric for every candidate of the role.
 - No dimension, question or anchor on a protected characteristic.
-- A certification is one input to a dimension, never a level and never a pass gate. No anchor and no hire bar names one; the gate check reports it. Ask about the work behind a certificate with the same questions as for every candidate.
+- A certification is one input to a dimension, never a level and never a pass gate. No signal, anchor or hire bar names one; the gate check reports it. Ask about the work behind a certificate with the same questions as for every candidate.
 - Scores come from interviewers. This skill writes the rubric and never scores a candidate.
 
 ## Overlay

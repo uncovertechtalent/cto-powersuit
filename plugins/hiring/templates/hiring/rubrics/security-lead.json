@@ -17,7 +17,7 @@
   },
   "certifications": {
     "use": "A certification such as CISSP is one input to the dimensions it covers. It is never a pass gate and never a level on its own. Score the dimension from what the candidate said or did in the stage.",
-    "shows": "The holder passed an exam over all eight domains, at the date of the certificate, and claimed the work experience the certifying body asks for.",
+    "shows": "The holder passed an exam over all eight domains, had paid work experience in at least two of them endorsed, and, while the certificate is current, keeps it up with continuing education. Check the certificate's status with the certifying body.",
     "does_not_show": "How the holder works on this team's systems, how deep they go in any one domain, or what they did in the years since the exam.",
     "in_the_loop": "Ask about the work behind a certificate in the stage that collects the dimension, with the same questions as for every candidate. Do not ask for a certificate in the screen unless a contract or a regulator requires it for the role, and then record that requirement as a must-have in hiring/loop.md with its source."
   },

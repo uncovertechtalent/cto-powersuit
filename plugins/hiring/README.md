@@ -53,10 +53,11 @@ A filled debrief holds personal data. The skill writes it to the place the team 
 | `<dimension>: missing levels`, `<dimension>: levels must be an object keyed 1 to N` | No levels, or levels in another shape |
 | `<dimension>: level keys not consecutive from 1 (<keys>)` | The level keys do not run 1, 2, 3 and on without a gap |
 | `<dimension>: level <k>: empty anchor`, `<dimension>: level <k>: placeholder anchor` | A level with no anchor, or an anchor still in angle brackets |
+| `<dimension>: signal names a certification (<names>)` | A signal that is a certificate |
 | `<dimension>: level <k>: anchor names a certification (<names>)` | An anchor that makes a certificate a level |
 | `hire bar names a certification (<names>)` | A hire bar that makes a certificate a pass gate |
 
-A level is a string anchor or an object with an `anchor` key. A value counts as a placeholder when no letter or digit is left after removing every `<...>` span, so an anchor such as "kept first replies < 4 hours" passes. The result is `fail` on any hit, `pass` when every rubric is clean and `n/a` when no file matches. Paths with a segment that starts with `_` are skipped, so a draft named `hiring/rubrics/_<role-slug>.json` is not checked. Options: `globs` (default `["hiring/rubrics/*.json"]`) and `certifications`, the names matched as whole words with case ignored (default `CISSP`, `CCSP`, `CISM`, `CISA`, `CRISC`, `CEH`, `OSCP`, `OSCE`, `GSEC`, `GCIH`, `Security+`). Where a contract or a regulator requires a certificate for the role, it is a must-have at the screen in `hiring/loop.md`, not part of the rubric.
+A level is a string anchor or an object with an `anchor` key. A value counts as a placeholder when no letter or digit is left after removing every `<...>` span, so an anchor such as "kept first replies < 4 hours" passes. The result is `fail` on any hit, `pass` when every rubric is clean and `n/a` when no file matches. Paths with a segment that starts with `_` are skipped, so a draft named `hiring/rubrics/_<role-slug>.json` is not checked. Options: `globs` (default `["hiring/rubrics/*.json"]`) and `certifications`, the names matched as whole words with case ignored (default `CISSP`, `CCSP`, `CISM`, `CRISC`, `CEH`, `OSCP`, `OSCE`, `GSEC`, `GCIH`, `Security+`; CISA is left out because it is also the name of a US agency that anchors cite). A single name may be given as a string. Where a contract or a regulator requires a certificate for the role, it is a must-have at the screen in `hiring/loop.md`, not part of the rubric.
 
 Enable it with `/gate:add-rule` (path A). By hand, from a clone of this repository:
 
@@ -71,5 +72,7 @@ Enable it with `/gate:add-rule` (path A). By hand, from a clone of this reposito
 4. Move it to `"tier": "block"` once a false-positive test over your own rubrics is recorded under the rule as `"false_positive_test": {"date": ..., "corpus": ..., "hits": ..., "legitimate": ..., "decision": ...}`. The rule `gate.rule-fixtures` checks the fixtures and the record.
 
 Run it on its own with `python3 .github/actions/gate/run.py --only hiring.rubric-anchors --dry-run`.
+
+Tests beyond the fixture runs, from a clone of this repository: `python3 plugins/hiring/tests/test_rubric_anchors.py` checks the exact hits of every fail fixture, the certification names, and that the rubric templates pass.
 
 Demo: no public page yet; the interview programme content stays in the private overlay.
