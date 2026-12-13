@@ -28,7 +28,7 @@ This skill computes the four keys (deployment frequency, change lead time, chang
 
 ## Steps
 
-1. **Gather the data.** `dora.py` reads exports written by `git` and `gh`. With `--gather` it fetches them first (it needs `gh` signed in and the repository's main CI workflow name):
+1. **Gather the data.** `dora.py` reads exports written by `gh`. With `--gather` it fetches them first (it needs `gh` signed in and the repository's main CI workflow name):
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/dora-metrics/dora.py" --gather \

@@ -147,6 +147,8 @@ def other_branch_is_not_a_main_run():
         args.deploy_mode = "run"
         m2 = dora.compute(args)
     assert m2["deployment_frequency"]["deploys"] == 3, m2["deployment_frequency"]
+    # Lead time reads pull requests, so it has a value in run mode too.
+    assert m2["lead_time_hours"]["median"] == 25.0, m2["lead_time_hours"]
 
 
 @test
@@ -156,7 +158,7 @@ def default_window_is_recent_not_all():
         args = write_exports(tmp, since="", until="")
         m = dora.compute(args)
     assert m["deployment_frequency"]["deploys"] == 0, m["deployment_frequency"]
-    assert m["window"]["days"] == 30, m["window"]
+    assert m["window"]["days"] == 31, m["window"]  # 30-day span, inclusive of both dates
 
 
 @test
@@ -269,6 +271,11 @@ def export_series_shape_and_bands():
     assert len(df) == 1 and df[0]["value"] == 1.0 and df[0]["band"] == "meets", df
     causes = {r["cause"] for r in rows if r["metric"] == "change_failure_by_cause"}
     assert causes == set(dora.CAUSES), causes
+    # The window ends mid-week, so the last bucket (2026-01-29..2026-01-31) is flagged partial.
+    full = [r for r in rows if r["period_start"] == "2026-01-08"]
+    last = [r for r in rows if r["period_start"] == "2026-01-29"]
+    assert full and all(r["partial"] is False for r in full), full
+    assert last and all(r["partial"] is True for r in last), last
 
 
 @test

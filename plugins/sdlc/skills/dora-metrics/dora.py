@@ -81,9 +81,13 @@ def load(exports, repo, name):
 
 
 def first_commit_dates(exports, repo):
-    """repo-first.txt: 'PRNUMBER ISO8601' per line, the first commit of each PR."""
+    """repo-first.txt: 'PRNUMBER ISO8601' per line, the first commit of each PR. Missing means no
+    lead time is computed (the file is absent until --gather writes it)."""
+    p = Path(exports) / f"{repo}-first.txt"
+    if not p.is_file():
+        return {}
     out = {}
-    for line in load(exports, repo, "first.txt").splitlines():
+    for line in p.read_text(encoding="utf-8").splitlines():
         parts = line.split()
         if len(parts) == 2:
             out[parts[0]] = parts[1]
@@ -237,27 +241,30 @@ def restore_time(runs, workflow, branch, causes, since, until):
     }
 
 
-def rework_rate(prs, incidents_path, since, until):
+def rework_rate(incidents_path, deploy_count, since, until):
     """DORA's fifth metric, the deployment rework rate: the share of deployments that are
     unplanned and follow an incident in production. Derivable only when the incident records
-    mark a redeploy; reported as not available otherwise."""
+    mark a redeploy; reported as not available otherwise. Divided by the deploy count of the
+    chosen deploy mode, so run mode and merge mode use the same denominator as their frequency."""
     if not incidents_path or not Path(incidents_path).is_file():
         return {"available": False,
                 "note": "no incident records link a deployment to an unplanned redeploy"}
     try:
         data = json.loads(Path(incidents_path).read_text(encoding="utf-8"))
-    except ValueError:
+    except (ValueError, OSError):
         return {"available": False, "note": "incident records are not valid JSON"}
-    incs = data.get("incidents") or []
-    rework = [i for i in incs if i.get("rework_deploy") and in_window(i.get("started", "1970-01-01"), since, until)]
-    merged = [p for p in prs if p.get("mergedAt") and in_window(p["mergedAt"], since, until)]
-    if not merged:
+    incs = data.get("incidents") if isinstance(data, dict) else None
+    if not isinstance(incs, list):
+        return {"available": False, "note": "incident records have no incidents list"}
+    rework = [i for i in incs if isinstance(i, dict) and i.get("rework_deploy")
+              and in_window(i.get("started", "1970-01-01"), since, until)]
+    if not deploy_count:
         return {"available": False, "note": "no deployments in the window"}
     if not rework:
         return {"available": False,
                 "note": "no incident in the window marks an unplanned redeploy (rework_deploy)"}
-    return {"available": True, "rework_deploys": len(rework), "deploys": len(merged),
-            "pct": round(len(rework) / len(merged) * 100, 1)}
+    return {"available": True, "rework_deploys": len(rework), "deploys": deploy_count,
+            "pct": round(len(rework) / deploy_count * 100, 1)}
 
 
 # ---- dashboard export -------------------------------------------------------
@@ -271,7 +278,7 @@ SERIES_METRICS = [
     ("change_failure_pct", "change_failure_pct", False),
     ("restore_median_h", "restore_median_h", False),
 ]
-EXPORT_FIELDS = ["repo", "metric", "period_start", "period_end", "value", "target", "band", "cause"]
+EXPORT_FIELDS = ["repo", "metric", "period_start", "period_end", "value", "target", "band", "cause", "partial"]
 
 
 def load_targets(path):
@@ -317,18 +324,20 @@ def build_series(args, targets):
     branch = args.branch or None
     prs = load(args.exports, args.repo, "prs.json")
     runs = load(args.exports, args.repo, "runs.json")
-    first = first_commit_dates(args.exports, args.repo) if args.deploy_mode == "merge" else {}
+    first = first_commit_dates(args.exports, args.repo)  # lead time reads pull requests in either deploy mode
     causes = load_causes(args.causes)
     rows = []
     for bstart, bend in weekly_buckets(since, until):
         days = (bend - bstart).days + 1
+        partial = days < 7  # a short last bucket; its per-week rate reads high, so flag it
         df = deployment_frequency(prs, runs, args.workflow, args.deploy_mode, branch, bstart, bend, days)
         lt = lead_time(prs, first, bstart, bend)
         cfr = change_failure_rate(prs, runs, args.workflow, branch, causes, bstart, bend)
         rt = restore_time(runs, args.workflow, branch, causes, bstart, bend)
         values = {"deployment_frequency_per_week": df["per_week"], "lead_time_median_h": lt["median"],
                   "change_failure_pct": cfr["change_caused_pct"], "restore_median_h": rt["change_caused"]["median"]}
-        base = {"repo": args.repo, "period_start": bstart.isoformat(), "period_end": bend.isoformat()}
+        base = {"repo": args.repo, "period_start": bstart.isoformat(), "period_end": bend.isoformat(),
+                "partial": partial}
         for metric, tkey, higher in SERIES_METRICS:
             v = values[metric]
             rows.append(dict(base, metric=metric, value=v, target=targets[tkey],
@@ -363,16 +372,22 @@ def compute(args):
     since = day(args.since) if args.since else (until - timedelta(days=args.days))
     if until < since:
         die("--until is before --since")
-    days = (until - since).days or args.days
+    days = (until - since).days + 1  # the window is inclusive of both dates
     branch = args.branch or None
     prs = load(args.exports, args.repo, "prs.json")
     runs = load(args.exports, args.repo, "runs.json")
-    first = first_commit_dates(args.exports, args.repo) if args.deploy_mode == "merge" else {}
+    first = first_commit_dates(args.exports, args.repo)  # lead time reads pull requests in either deploy mode
     causes = load_causes(args.causes)
     releases = []
     rel_path = Path(args.exports) / f"{args.repo}-releases.json"
     if rel_path.is_file():
-        releases = [r for r in json.loads(rel_path.read_text()) if in_window(r.get("createdAt", r.get("publishedAt", "1970-01-01")), since, until)]
+        try:
+            rel_data = json.loads(rel_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError) as e:
+            die(f"releases export {rel_path}: {e}")
+        if not isinstance(rel_data, list):
+            die("releases export: top level is not a list")
+        releases = [r for r in rel_data if in_window(r.get("createdAt", r.get("publishedAt", "1970-01-01")), since, until)]
     df = deployment_frequency(prs, runs, args.workflow, args.deploy_mode, branch, since, until, days)
     df["releases"] = len(releases)
     return {
@@ -387,7 +402,7 @@ def compute(args):
         "lead_time_hours": lead_time(prs, first, since, until),
         "change_failure_rate": change_failure_rate(prs, runs, args.workflow, branch, causes, since, until),
         "restore_hours": restore_time(runs, args.workflow, branch, causes, since, until),
-        "rework_rate": rework_rate(prs, args.incidents, since, until),
+        "rework_rate": rework_rate(args.incidents, df["deploys"], since, until),
     }
 
 
@@ -479,12 +494,19 @@ def gather(args):
     out = Path(args.exports)
     out.mkdir(parents=True, exist_ok=True)
     short = args.repo.split("/")[-1]
-    prs = json.loads(sh(["gh", "pr", "list", "--repo", args.repo, "--state", "merged",
-                         "--limit", "500", "--json", "number,title,author,mergedAt,mergeCommit"]))
+    until = day(args.until) if args.until else datetime.now(timezone.utc).date()
+    since = day(args.since) if args.since else (until - timedelta(days=args.days))
+    branch = args.branch or None
+    # Narrow the fetch to the window and branch, so the 500-row limit does not drop in-window runs.
+    prs = json.loads(sh(["gh", "pr", "list", "--repo", args.repo, "--state", "merged", "--limit", "500",
+                         "--search", f"merged:{since.isoformat()}..{until.isoformat()}",
+                         "--json", "number,title,author,mergedAt,mergeCommit"]))
     (out / f"{short}-prs.json").write_text(json.dumps(prs, indent=1))
-    runs = json.loads(sh(["gh", "run", "list", "--repo", args.repo, "--workflow", args.workflow,
-                         "--limit", "500", "--json",
-                         "databaseId,name,event,status,conclusion,headBranch,headSha,createdAt,updatedAt"]))
+    run_args = ["gh", "run", "list", "--repo", args.repo, "--workflow", args.workflow, "--limit", "500",
+                "--json", "databaseId,name,event,status,conclusion,headBranch,headSha,createdAt,updatedAt"]
+    if branch:
+        run_args += ["--branch", branch]
+    runs = json.loads(sh(run_args))
     (out / f"{short}-runs.json").write_text(json.dumps(runs, indent=1))
     for what, rows in (("merged pull requests", prs), ("workflow runs", runs)):
         if len(rows) == 500:
@@ -493,18 +515,16 @@ def gather(args):
     rels = json.loads(sh(["gh", "release", "list", "--repo", args.repo, "--limit", "100",
                          "--json", "tagName,publishedAt"]) or "[]")
     (out / f"{short}-releases.json").write_text(json.dumps(rels, indent=1))
-    if args.deploy_mode == "merge":
-        since = day(args.since) if args.since else None
-        until = day(args.until) if args.until else None
-        lines = []
-        for p in prs:
-            if not p.get("mergedAt") or not in_window(p["mergedAt"], since, until):
-                continue
-            commits = json.loads(sh(["gh", "pr", "view", str(p["number"]), "--repo", args.repo,
-                                     "--json", "commits"]))["commits"]
-            if commits:
-                lines.append(f"{p['number']} {commits[0]['committedDate']}")
-        (out / f"{short}-first.txt").write_text("\n".join(lines) + "\n")
+    # Lead time reads pull requests in either deploy mode, so fetch first commits in both.
+    lines = []
+    for p in prs:
+        if not p.get("mergedAt") or not in_window(p["mergedAt"], since, until):
+            continue
+        commits = json.loads(sh(["gh", "pr", "view", str(p["number"]), "--repo", args.repo,
+                                 "--json", "commits"]))["commits"]
+        if commits:
+            lines.append(f"{p['number']} {commits[0]['committedDate']}")
+    (out / f"{short}-first.txt").write_text("\n".join(lines) + "\n")
     print(f"wrote exports for {short} to {out}")
 
 
@@ -512,7 +532,7 @@ def gather(args):
 
 def main():
     ap = argparse.ArgumentParser(description="DORA metrics (DevOps Research and Assessment): the four keys")
-    ap.add_argument("--exports", required=True, help="directory of git/gh exports (or where --gather writes them)")
+    ap.add_argument("--exports", required=True, help="directory of gh exports (or where --gather writes them)")
     ap.add_argument("--repo", required=True, help="repository short name for exports; owner/name for --gather")
     ap.add_argument("--workflow", required=True, help="the main CI workflow name, for runs")
     ap.add_argument("--branch", default="main", help="the branch runs count on; empty string for any branch")
