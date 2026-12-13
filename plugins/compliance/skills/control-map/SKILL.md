@@ -95,7 +95,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
    cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/cissp-coverage.md" docs/compliance/
    ```
 
-   Read `docs/fit.md`: a module whose row says `fitted` is fitted. Without that page, ask the user which modules are installed, or run `/fit:estate-assessment` first. Set `Fitted` to `yes` or `no` on every crosswalk row, fill the coverage table, and list the gaps of each domain that has `none` or `recorded`. The domain names on the page come from ISC2's public exam outline; write no subdomain text, course or exam material. The page says what the team has records for. It says nothing about whether a person meets the certification: that is the competence register's job, by role, with evidence.
+   Fill the front matter: `owner`, `reviewed` as today's date, `review_by` 180 days later, so `docs.review` reads the page. Read `docs/fit.md`: a module whose row says `fitted` is fitted. Without that page, ask the user which modules are installed, or run `/fit:estate-assessment` first. Set `Fitted` to `yes` or `no` on every crosswalk row, fill the coverage table, and list the gaps of each domain that has `none` or `recorded`. The domain names on the page come from ISC2's public exam outline; write no subdomain text, course or exam material. The page says what the team has records for. It says nothing about whether a person meets the certification: that is the competence register's job, by role, with evidence.
 
    ```bash
    python3 - docs/compliance/cissp-coverage.md <<'EOF'

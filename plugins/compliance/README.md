@@ -99,17 +99,17 @@ What the rule does not see: names of people, obfuscated email addresses (`name [
 |---|---|
 | `missing competence register`, `missing column: <column>` | No register at the path, or a required column missing |
 | `empty <column>` | `role`, `required_competence`, `evidence_kind` or `evidence` is empty |
-| `placeholder in <column>` | A cell in angle brackets, or `TBD`, `TODO`, `TBA`, `xxx`, `?`, `n/a`, `-` |
+| `placeholder in <column>` | A cell in angle brackets, or `TBD`, `TODO`, `TBA`, `xxx`, `?`, `n/a`, `-`. In `gap` only angle brackets count: `n/a` or `-` there means no gap |
 | `unknown evidence_kind: <kind>` | A kind outside `certification`, `training`, `experience`, `assessment`, `qualification`, `other` |
 | `malformed issued: want YYYY-MM-DD`, `malformed expires: want YYYY-MM-DD`, `issued is in the future` | A date that is no ISO date, or an issue date after the run |
 | `certification without an expires date` | Certifications renew; the row needs the date the current cycle ends |
 | `evidence past its expiry` | `expires` is before the day of the run. Evidence that ends today is still current |
-| `role without current evidence` | No row of the role passes every test above. One current row is enough; a role may have several |
-| `control-map owner has no row in the competence register` | An owner of an `implemented` or `partial` row of the control map (option `control_map`, default `compliance/control-map.csv`; several owners separated by `;`) is not a role in the register. Off with `roles_from_control_map: false` |
+| `role without current evidence` | No row of the role passes every test above. A role may have several rows, and one current row covers it, but an expired row still fails on its own: a renewal replaces its row |
+| `control-map owner has no row in the competence register` | An owner of an `implemented` or `partial` row of the control map (option `control_map`, default `compliance/control-map.csv`; several owners separated by `;`) is not a role in the register. Names match without regard to case, otherwise exactly. Off with `roles_from_control_map: false` |
 
 Evidence that expires within `warn_days` (default 60) is a `warn` when nothing fails, and is listed with the hits when something does. Experience, a qualification and a hiring assessment pass without an expiry date: a certification is one kind of evidence, never a requirement. The result is `fail` on any hit, `warn` on a coming expiry and `pass` otherwise; a missing register fails, so enable the rule once the register exists. ISO/IEC 27001:2022 clause 7.2 and A.6.3, numbers only. `tests/test_competence.py` checks the fixtures, the shipped template (it fails until filled) and the edge cases above.
 
-What the rule does not see: whether the linked record exists or says what the row claims, whether the required competence fits the role, and whether a person holds more roles than they can cover. A pass says every role has a current, filled row of evidence; an auditor still opens the records.
+What the rule does not see: a person's name in `holder` (the rule checks the column for placeholders only, and `compliance.personal-data` detects no names), whether the linked record exists or says what the row claims, whether the required competence fits the role, and whether a person holds more roles than they can cover. A pass says every role has a current, filled row of evidence; an auditor still opens the records.
 
 ### What the module does not check yet
 

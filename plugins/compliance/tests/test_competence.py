@@ -4,8 +4,10 @@
 - The fail fixture gives exactly its snippets; the pass fixture gives none.
 - The shipped template fails until it is filled.
 - Edge cases: evidence that expires within warn_days warns, a certification needs an expiry date and other kinds do
-  not, a role with one current row among stale ones passes, control-map owners split on ";", rows whose status is
-  not implemented or partial are skipped, the control-map lookup can be switched off, a missing register fails.
+  not, an expired row fails even beside a current row of the same role (a renewal replaces its row), control-map
+  owners split on ";" and match roles without regard to case, rows whose status is not implemented or partial are
+  skipped, the control-map lookup can be switched off, "n/a" and "-" in gap are no placeholder, a missing register
+  fails.
 Standard library only. Exit 0 when every test passes.
 
 Usage: python3 plugins/compliance/tests/test_competence.py
@@ -123,7 +125,7 @@ class Cases(unittest.TestCase):
                            "Security lead,x,c,assessment,hiring/debriefs/x.md,2026-01-01,,1,"])
         self.assertEqual(r["result"], "pass", r)
 
-    def test_one_current_row_covers_the_role(self):
+    def test_stale_row_fails_beside_a_current_one(self):
         r = self.run_rows(["R,x,c,certification,old.pdf,2018-01-01,2021-01-01,1,",
                            "R,x,c,certification,new.pdf,2024-01-01,2099-01-01,1,"])
         self.assertEqual(r["result"], "fail")
@@ -137,6 +139,13 @@ class Cases(unittest.TestCase):
         r = self.run_rows(["R,x,c,training,t.md,2098-01-01,2099-01-01,1,"])
         self.assertIn("issued is in the future", [h["snippet"] for h in r["hits"]])
 
+    def test_no_gap_words(self):
+        for word in ("n/a", "-", "none"):
+            r = self.run_rows([f"R,x,c,training,t.md,2025-01-01,2099-01-01,1,{word}"])
+            self.assertEqual(r["result"], "pass", word)
+        r = self.run_rows(["R,x,c,training,t.md,2025-01-01,2099-01-01,1,<gap or empty>"])
+        self.assertIn("placeholder in gap", [h["snippet"] for h in r["hits"]])
+
     def test_placeholder_words(self):
         for word in ("TBD", "todo", "?", "xxx"):
             r = self.run_rows([f"R,x,c,training,{word},2025-01-01,2099-01-01,1,"])
@@ -144,7 +153,7 @@ class Cases(unittest.TestCase):
 
     def test_control_map_owners(self):
         reg = ["Incident lead,x,c,training,t.md,2025-01-01,2099-01-01,7,"]
-        cm = ["ISO/IEC 27001:2022,A.5.24,,CTL-1,Incident lead; SOC,docs,implemented,",
+        cm = ["ISO/IEC 27001:2022,A.5.24,,CTL-1,incident LEAD; SOC,docs,implemented,",
               "ISO/IEC 27001:2022,A.5.25,,CTL-2,Nobody yet,docs,missing,gap",
               "ISO/IEC 27001:2022,A.5.26,,CTL-3,Legal,docs,to-confirm,"]
         r = self.run_rows(reg, cm)

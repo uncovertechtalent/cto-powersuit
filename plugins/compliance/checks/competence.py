@@ -23,6 +23,8 @@ REQUIRED = ("role", "required_competence", "evidence_kind", "evidence")
 KINDS = ("certification", "training", "experience", "assessment", "qualification", "other")
 # Angle brackets are the template's placeholder form; the words cover the hand-written ones.
 PLACEHOLDER = re.compile(r"<[^<>]*>|^\s*(tbd|todo|tba|xxx+|\?+|n/?a|-)\s*$", re.I)
+# In gap, "n/a" or "-" means "no gap": only the template's angle brackets count there.
+ANGLE = re.compile(r"<[^<>]*>")
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LIVE = ("implemented", "partial")
 
@@ -61,14 +63,14 @@ def check(ctx):
         r = {k: (v or "").strip() for k, v in r.items() if k is not None}
         role = r.get("role", "")
         if role and not PLACEHOLDER.search(role):
-            roles.setdefault(role, n)
+            roles.setdefault(role.casefold(), n)
 
         def hit(snippet):
             hits.append({"file": o["register"], "line": n, "snippet": snippet})
 
         row_ok = True
         for col in COLUMNS:
-            if col in r and r[col] and PLACEHOLDER.search(r[col]):
+            if col in r and r[col] and (ANGLE if col == "gap" else PLACEHOLDER).search(r[col]):
                 hit(f"placeholder in {col}")
                 row_ok = False
         for col in REQUIRED:
@@ -100,7 +102,7 @@ def check(ctx):
         elif expires and expires <= today + timedelta(days=int(o["warn_days"])):
             soon.append({"file": o["register"], "line": n, "snippet": f"evidence expires within {o['warn_days']} days"})
         if row_ok and role:
-            covered.add(role)
+            covered.add(role.casefold())
 
     for role, n in sorted(roles.items(), key=lambda x: x[1]):
         if role not in covered:
@@ -116,11 +118,11 @@ def check(ctx):
             if not owner or status not in LIVE or PLACEHOLDER.search(owner):
                 continue
             for name in (x.strip() for x in owner.split(";")):
-                if not name or name in seen:
+                if not name or name.casefold() in seen:
                     continue
-                seen.add(name)
+                seen.add(name.casefold())
                 owners += 1
-                if name not in roles:
+                if name.casefold() not in roles:
                     hits.append({"file": o["control_map"], "line": n,
                                  "snippet": "control-map owner has no row in the competence register"})
 
