@@ -176,3 +176,7 @@ The rule ships on the `warn` tier. Enable it with `/gate:add-rule` (path A: inst
 Run it on its own with `python3 .github/actions/gate/run.py --only reliability.security-clocks --dry-run`. `tests/test_security_clocks.py` tests the rule on its fixtures, on single changed rows, on each clock's deadline to the minute, and through the gate runner, and CI runs it.
 
 Demo: [machinebehavior.io/inside/status/](https://machinebehavior.io/inside/status/), the status page of the platform behind machinebehavior.io.
+
+## ITIL 4 practices crosswalk
+
+`templates/itil4-crosswalk.md` maps a set of ITIL 4 practices to the suite's skills, gate checks, and records, and names the gaps. The service-management practices (incident, problem, service level, monitoring and event, service continuity, service catalogue) live here in `reliability`; change enablement and release live in `sdlc` and the `gate` module. It names the practices only and carries no ITIL or Axelos text. Full on incident, service level, monitoring and event, change enablement, and release; partial on problem management (postmortem is the reactive half, no known-error database), service catalogue management (a technical catalogue, not a business or request catalogue), and service continuity management (backups and restore tests, not a full continuity plan). It is a crosswalk, not a claim of ITIL compliance.
