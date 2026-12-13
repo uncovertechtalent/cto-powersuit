@@ -1,6 +1,6 @@
 # compliance
 
-Compliance groundwork kept in the repository. A control map links the team's own controls and evidence to ISO/IEC 27001 Annex A, TISAX (VDA ISA), NIS2, GDPR, DORA and the EU AI Act by number, with rows for teams that let an agent test their own systems. An AI register triages every AI use under the EU AI Act and prepares the questions for legal review. A legal baseline gives a public website an Impressum, a privacy page, a security.txt and pages that load nothing from third parties. Three gate checks report an expired or incomplete security.txt, third-party loads in HTML, and personal data in text files.
+Compliance groundwork kept in the repository. A control map links the team's own controls and evidence to ISO/IEC 27001 Annex A, TISAX (VDA ISA), NIS2, GDPR, DORA and the EU AI Act by number, with rows for teams that let an agent test their own systems. An AI register triages every AI use under the EU AI Act and prepares the questions for legal review. A legal baseline gives a public website an Impressum, a privacy page, a security.txt and pages that load nothing from third parties. A competence register records, per security role, the evidence of the competence it needs, and a coverage page shows which modules of the suite give evidence for each of the eight CISSP domains. Four gate checks report an expired or incomplete security.txt, third-party loads in HTML, personal data in text files, and a security role without current evidence of competence.
 
 The module holds no text of any standard. Standards are licensed: under the terms of the standards publishers (for example DIN Media AGB 5.4), processing their text with AI tools needs a separate licence. The templates and skills use clause, control and question numbers only, and the client fills the titles from their own licensed copy. EU legal acts are cited by article number with a link to EUR-Lex.
 
@@ -16,7 +16,7 @@ claude plugin install compliance@cto-powersuit
 
 | Skill | What it does |
 |---|---|
-| `/compliance:control-map` | Copies the control map, sets the frameworks in scope, lists the team's controls with owners and evidence, proposes the requirement numbers each control covers for the owners to confirm, and reports the gaps. For agent-run testing it proposes the rows ISO/IEC 27001:2022 A.8.34, A.5.3, and A.8.15, DORA Art 26(2), DORA RTS (EU) 2025/1190 Art 9(6), and AI Act Art 4 and Art 26, each with the team's control and the evidence the security and reliability modules write. |
+| `/compliance:control-map` | Copies the control map, sets the frameworks in scope, lists the team's controls with owners and evidence, proposes the requirement numbers each control covers for the owners to confirm, and reports the gaps. For agent-run testing it proposes the rows ISO/IEC 27001:2022 A.8.34, A.5.3, and A.8.15, DORA Art 26(2), DORA RTS (EU) 2025/1190 Art 9(6), and AI Act Art 4 and Art 26, each with the team's control and the evidence the security and reliability modules write. Proposes the competence register as evidence for A.6.3, clause 7.2, NIS2 Art 20(2) and Art 21(2)(g), and AI Act Art 4. On request, fills the CISSP coverage page for the modules the team fitted. |
 | `/compliance:ai-act-triage` | Finds the AI uses in the repository and with the user, records the team's role, classifies each use as prohibited (Art 5), high-risk (Annex III or Annex I), transparency (Art 50) or minimal, adds provider obligations for general-purpose AI models, and writes the questions for legal review. Carries a row template for a pentest agent, with the facts that would change its class. |
 | `/compliance:legal-baseline` | Copies and fills the Impressum, the privacy page and security.txt, finds every third-party request on page load, replaces each one with a self-hosted file or a click-to-load embed, and sets up the two gate checks. |
 
@@ -29,6 +29,8 @@ The skills copy these files into the client repository on first use. An existing
 | File in the plugin | Lands at | What it is |
 |---|---|---|
 | `templates/compliance/control-map.csv` | `compliance/control-map.csv` | Columns `framework, number, title, control_id, owner, evidence, status, gap`. One row per ISO/IEC 27001:2022 Annex A control number, the NIS2 points of Art 20, Art 21(2) and Art 23, a set of GDPR articles, a placeholder row for VDA ISA, and the rows agent-run testing touches: DORA Art 26(2), DORA RTS (EU) 2025/1190 Art 9(6), AI Act Art 4 and Art 26. `title` stays empty for the client |
+| `templates/compliance/competence-register.csv` | `compliance/competence-register.csv` | Columns `role, holder, required_competence, evidence_kind, evidence, issued, expires, cissp_domains, gap`. One row per role and piece of evidence. Five example roles with placeholders, which `compliance.competence` fails until they are filled. `holder` is the team's reference for the person, never a name in a public repository; `evidence` is a link to the record |
+| `templates/compliance/cissp-coverage.md` | `docs/compliance/cissp-coverage.md` | The eight CISSP domains crosswalked to the modules, skills and gate checks that leave a record for each, a `Fitted` column, a coverage table per domain and the gaps no module covers. Domain numbers and names only, from ISC2's public exam outline |
 | `templates/compliance/ai-register.md` | `compliance/ai-register.md` | AI register with the docs front matter: AI uses, general-purpose AI models provided, the application dates and a change log |
 | `templates/.well-known/security.txt` | `<site root>/.well-known/security.txt` | RFC 9116 fields with placeholders: Contact, Expires, Preferred-Languages, Canonical, optional Policy, Encryption, Acknowledgments |
 | `templates/legal/impressum.md` | `legal/impressum.md` | Impressum skeleton under § 5 DDG with the docs front matter |
@@ -38,7 +40,7 @@ Check before use: the dates in the AI register against the consolidated text of 
 
 ## Gate checks
 
-Three rules for the deploy gate of the `gate` module.
+Four rules for the deploy gate of the `gate` module.
 
 ### compliance.security-txt
 
@@ -89,6 +91,26 @@ The option `allowed` lists values the controller publishes on purpose, such as i
 
 What the rule does not see: names of people, obfuscated email addresses (`name [at] domain`, `name&#64;domain`), dates of birth, health and other data of [Art 9](https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_9), identifiers in images and PDFs, postal addresses outside Germany, IBANs of countries outside the list above, IPv6 addresses, and personal data split across lines. Names need entity recognition, which a standard-library check cannot do; review those by hand or with a local model. A pass says the known patterns are absent, not that the files hold no personal data.
 
+### compliance.competence
+
+`checks/competence.py`. Reads the competence register (option `register`, default `compliance/competence-register.csv`) and reports:
+
+| Snippet | Problem |
+|---|---|
+| `missing competence register`, `missing column: <column>` | No register at the path, or a required column missing |
+| `empty <column>` | `role`, `required_competence`, `evidence_kind` or `evidence` is empty |
+| `placeholder in <column>` | A cell in angle brackets, or `TBD`, `TODO`, `TBA`, `xxx`, `?`, `n/a`, `-`. In `gap` only angle brackets count: `n/a` or `-` there means no gap |
+| `unknown evidence_kind: <kind>` | A kind outside `certification`, `training`, `experience`, `assessment`, `qualification`, `other` |
+| `malformed issued: want YYYY-MM-DD`, `malformed expires: want YYYY-MM-DD`, `issued is in the future` | A date that is no ISO date, or an issue date after the run |
+| `certification without an expires date` | Certifications renew; the row needs the date the current cycle ends |
+| `evidence past its expiry` | `expires` is before the day of the run. Evidence that ends today is still current |
+| `role without current evidence` | No row of the role passes every test above. A role may have several rows, and one current row covers it, but an expired row still fails on its own: a renewal replaces its row |
+| `control-map owner has no row in the competence register` | An owner of an `implemented` or `partial` row of the control map (option `control_map`, default `compliance/control-map.csv`; several owners separated by `;`) is not a role in the register. Names match without regard to case, otherwise exactly. Off with `roles_from_control_map: false` |
+
+Evidence that expires within `warn_days` (default 60) is a `warn` when nothing fails, and is listed with the hits when something does. Experience, a qualification and a hiring assessment pass without an expiry date: a certification is one kind of evidence, never a requirement. The result is `fail` on any hit, `warn` on a coming expiry and `pass` otherwise; a missing register fails, so enable the rule once the register exists. ISO/IEC 27001:2022 clause 7.2 and A.6.3, numbers only. `tests/test_competence.py` checks the fixtures, the shipped template (it fails until filled) and the edge cases above.
+
+What the rule does not see: a person's name in `holder` (the rule checks the column for placeholders only, and `compliance.personal-data` detects no names), whether the linked record exists or says what the row claims, whether the required competence fits the role, and whether a person holds more roles than they can cover. A pass says every role has a current, filled row of evidence; an auditor still opens the records.
+
 ### What the module does not check yet
 
 The module has no record or rule for the flows around personal data. For a flow such as a public site graph copied into an internal wiki, these stay with the team and its data protection officer:
@@ -105,19 +127,20 @@ The module has no record or rule for the flows around personal data. For a flow 
 
 Enable each rule with `/gate:add-rule` (path A: install a module's check). By hand, from a clone of this repository:
 
-1. Copy the rules into the gate's rules folder: `cp -n plugins/compliance/checks/security_txt.py plugins/compliance/checks/no_third_party.py plugins/compliance/checks/personal_data.py <repo>/.github/actions/gate/rules/`.
-2. Copy the fixtures: `mkdir -p <repo>/gate/fixtures && cp -Rn plugins/compliance/checks/fixtures/compliance.security-txt plugins/compliance/checks/fixtures/compliance.no-third-party plugins/compliance/checks/fixtures/compliance.personal-data <repo>/gate/fixtures/`.
+1. Copy the rules into the gate's rules folder: `cp -n plugins/compliance/checks/security_txt.py plugins/compliance/checks/no_third_party.py plugins/compliance/checks/personal_data.py plugins/compliance/checks/competence.py <repo>/.github/actions/gate/rules/`.
+2. Copy the fixtures: `mkdir -p <repo>/gate/fixtures && cp -Rn plugins/compliance/checks/fixtures/compliance.security-txt plugins/compliance/checks/fixtures/compliance.no-third-party plugins/compliance/checks/fixtures/compliance.personal-data plugins/compliance/checks/fixtures/compliance.competence <repo>/gate/fixtures/`.
 3. Add the rules to `gate/gate.json` in the `warn` tier first, with the folder the site is served from:
 
    ```json
    "compliance.security-txt": {"tier": "warn", "options": {"roots": ["<site root>"]}},
    "compliance.no-third-party": {"tier": "warn", "options": {"roots": ["<site root>"], "allowed_hosts": []}},
-   "compliance.personal-data": {"tier": "warn", "options": {"roots": ["<content root>"], "allowed": ["@<your domain>"]}}
+   "compliance.personal-data": {"tier": "warn", "options": {"roots": ["<content root>"], "allowed": ["@<your domain>"]}},
+   "compliance.competence": {"tier": "warn", "options": {"warn_days": 60}}
    ```
 
    The fixtures use the default root `.`. With another root, move the fixture files under the same folder in `gate/fixtures/<rule id>/pass/` and `fail/`, so `gate.rule-fixtures` runs them with your options.
 4. Move a rule to `"tier": "block"` once the fixtures are in place and a false-positive test over your own site is recorded under the rule as `"false_positive_test": {"date": ..., "corpus": ..., "hits": ..., "legitimate": ..., "decision": ...}`. The rule `gate.rule-fixtures`, which `/gate:gate-init` installs, checks both.
 
-Run them on their own with `python3 .github/actions/gate/run.py --only compliance.security-txt,compliance.no-third-party,compliance.personal-data --dry-run`.
+Run them on their own with `python3 .github/actions/gate/run.py --only compliance.security-txt,compliance.no-third-party,compliance.personal-data,compliance.competence --dry-run`.
 
 Demo: [machinebehavior.io/inside/docs/std/](https://machinebehavior.io/inside/docs/std/), the standards and compliance space of the platform behind machinebehavior.io.
