@@ -171,6 +171,34 @@ False-positive tests, 2026-10-11, over 16 local repositories, 2 of them third-pa
 
 For the hook, *Legitimate* counts hits on a value that is neither a secret nor a planted test value. The hook reads the added lines of a commit, so a scan of all history is the same read as every push that was ever made.
 
+## Pentest with ARTEX
+
+ARTEX is one of the three experimental agentic backends of `/security:pentest`. This is an index of the commands the skill already ships, not a second manual: `skills/pentest/SKILL.md` and `pentest.py --help` are the reference, and the adapter is `skills/pentest/backend_artex.py`. No ARTEX code is in this repository.
+
+### What you need
+
+- **An ARTEX server you run in isolation.** The adapter refuses to create a task unless the server's health call reports `isolated` mode, refuses while another task is active, and refuses a redirect, so the login token never moves on. You deploy and run ARTEX yourself; the adapter installs and configures nothing. Grade it with `/security:supply-chain` first.
+- **A model you control.** Where the model runs decides who else sees the test. Point the LLM profile at a model on your own estate (local) or on a GPU host you declare in the scope's `model_hosts` (rented); a third-party model API is refused unless the owner agrees and you pass `--allow-remote-model`. For running a self-hosted open-weight model as the driver, see ARTEX's own guide, [`docs/local-models.md`](https://github.com/BaaRai/ARTEX/blob/main/docs/local-models.md) (BaaRai/ARTEX PR 1110).
+- **The proof settings the pre-flight warns about.** Before it starts a task the adapter reads three settings that let a task run yet keep it from closing its goals by proof, and warns on each: traffic capture (`traffic_capture`) and Agent Auto Traffic Binding (`agent_traffic_binding`), both off on a fresh server, and the LLM profile's context window (`context_window_k` 0, which the server reads as a 200K window). Turn the first two on in the server's System Settings, and set the profile's context window a little below the window the model is served with. A setting the adapter cannot read is never taken as on.
+
+### The path
+
+Every command and flag below comes from `pentest.py --help`; read it for the full set.
+
+1. **Scope.** Fill `security/pentest/scope.json` (owner, the person who authorised the test in writing, targets, exclusions, the window, the noise level, any `model_hosts`, and an optional `retention_days`), then validate it: `pentest.py check-scope security/pentest/scope.json`.
+2. **Backends.** `pentest.py backends --artex-url <url> --artex-user <user> --llm-profile <id>` prints what the ARTEX backend is still missing; the password comes from `ARTEX_PASSWORD`. Add `--backend-version` and `--backend-commit` for the server as deployed.
+3. **Run.** `pentest.py run --backend artex --confirm <scope name> security/pentest/scope.json`, with `--artex-url`, `--artex-user`, `--llm-profile`, and optional `--target`, `--seconds`, `--operator` and `--approver`. The run writes a record under `security/pentest/runs/`, fetches the md-zip evidence export beside it with its sha256, and marks each finding `traffic_bound` or not.
+4. **Validate against a baseline.** `pentest.py validate --baseline security/pentest/baseline.json <record>` compares the run with the known findings the team supplies and records what it found and missed. A backend counts as trusted only after it reproduces the baseline.
+5. **Hand over.** `pentest.py handover <record>` sends the confirmed findings to `/security:vuln-intake`, refusing a record that fails the gate; from a backend not validated for the team an unbound confirmed web finding is dropped and listed as refused.
+6. **Purple review.** `purple.py review <record>` reads what the team's monitoring saw in the run's window against the detections it expected, and `purple.py gaps` lists the gaps still open for the next run's brief.
+7. **Retention and purge.** With a scope's `retention_days` set, `pentest.py purge` lists the raw artifacts of runs past retention (a dry run) and `pentest.py purge --apply` removes them, writing a deletion record and a purge marker and leaving the run record byte-for-byte unchanged.
+
+`pentest.py stop <record>` pauses an ARTEX task that outlived this side, reading the task id from the record and logging in again. `pentest.py gate` runs the `security.pentest-runs` check over the records.
+
+### Status
+
+The ARTEX adapter is **experimental**, and it stays so for a team until that team's own complete run reproduces the team's baseline through `pentest.py validate`: the suite's backend-validation rule. A validation holds only for the server version, the image digest, and the proof settings it was made against; when any of them changes, or a setting changes during a run, the run is not trusted and you rerun `pentest.py validate`. A timed-out or aborted run never validates. Until a backend is validated, its findings are confirmed by hand, an unbound confirmed web finding is refused at the hand-over, and its record is kept but not trusted. No run in this project is offered as a result; the baseline and the validated backends are each team's own.
+
 ## Compliance rows
 
 The skills produce evidence for these rows of `compliance/control-map.csv`. The numbers are proposals with status `to-confirm`: map them with `/compliance:control-map`, and the control owner confirms each one against the licensed text. No standard text is used here.
