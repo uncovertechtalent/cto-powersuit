@@ -162,7 +162,7 @@ A list of the suite's own gaps, not tied to numbers. Match each gap to a number 
 
 | Category | Name | Skills and checks | Record in the team's repository | What no module covers |
 |---|---|---|---|---|
-| RS.MA | Incident Management | `/reliability:incident`, `/reliability:on-call`, `reliability.security-clocks` | `incidents/incidents.json`, `incidents/log/<id>.md`, `docs/sre/on-call.md`, `incidents/security/*.md` || Covers the incidents someone declares; no incident response plan document. |
+| RS.MA | Incident Management | `/reliability:incident`, `/reliability:on-call`, `reliability.security-clocks` | `incidents/incidents.json`, `incidents/log/<id>.md`, `docs/sre/on-call.md`, `incidents/security/*.md` | Covers the incidents someone declares; no incident response plan document. |
 | RS.AN | Incident Analysis | `/reliability:incident`, `/reliability:postmortem` | `incidents/incidents.json`, `incidents/log/<id>.md`, `docs/sre/postmortem-<incident id>.md` | No forensic evidence handling record. |
 | RS.CO | Incident Response Reporting and Communication | `reliability.security-clocks`, `/reliability:status-page`, `/reliability:incident` | `incidents/security/*.md`, the status page | The reporting clocks are EU law only; no US notification duties. |
 | RS.MI | Incident Mitigation | `/reliability:incident`, `/docs:runbook` | `incidents/incidents.json`, `incidents/log/<id>.md`, `docs/<space>/runbook-<slug>.md` | No containment playbook per incident type. |
