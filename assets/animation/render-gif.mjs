@@ -2,6 +2,7 @@
 // Runs the page's own script against a tiny software canvas (fillRect, translate, clip, alpha),
 // steps the clock frame by frame, writes raw RGB frames, then ffmpeg makes the GIF in two passes.
 // Usage: node render-gif.mjs <page.html> <out.gif> [fps=12] [scale=3]. Paths are relative to the current folder.
+// Writes <out.gif> and <out>-still.png, the last frame, for readers who prefer reduced motion.
 // The page must define ANIM_END (seconds). Needs ffmpeg on the PATH. A developer tool for the README assets, untested on purpose.
 import { readFileSync, writeFileSync, rmSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -50,6 +51,8 @@ vm.createContext(sandbox);
 vm.runInContext(code, sandbox);
 const end = sandbox.__END, frames = Math.ceil(end * FPS);
 
+try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); }
+catch { console.error('ffmpeg not found on the PATH; install it (for example brew install ffmpeg)'); process.exit(1); }
 const dir = mkdtempSync(join(tmpdir(), 'anim-gif-'));
 const raw = join(dir, 'frames.rgb'), pal = join(dir, 'palette.png');
 try {
@@ -57,15 +60,12 @@ try {
   for (let f = 0; f < frames; f++) { now = (f / FPS) * 1000; const cb = rafCb; cb(now); out.set(buf, f * W * H * 3); }
   writeFileSync(raw, out);
   const input = ['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', String(FPS), '-i', raw];
-  try {
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...input, '-vf', 'palettegen=stats_mode=full:max_colors=256:reserve_transparent=0', pal]);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...input, '-i', pal, '-lavfi',
-      `[0:v]scale=${W * SCALE}:${H * SCALE}:flags=neighbor[s];[s][1:v]paletteuse=dither=none:diff_mode=rectangle`,
-      '-loop', '0', resolve(OUT)]);
-  } catch (e) {
-    if (e.code === 'ENOENT') { console.error('ffmpeg not found on the PATH; install it (for example brew install ffmpeg)'); process.exit(1); }
-    throw e;
-  }
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...input, '-vf', 'palettegen=stats_mode=full:max_colors=256:reserve_transparent=0', pal]);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...input, '-i', pal, '-lavfi',
+    `[0:v]scale=${W * SCALE}:${H * SCALE}:flags=neighbor[s];[s][1:v]paletteuse=dither=none:diff_mode=rectangle`,
+    '-loop', '0', resolve(OUT)]);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-sseof', '-0.5', '-i', resolve(OUT), '-frames:v', '1', '-update', '1',
+    resolve(OUT).replace(/\.gif$/i, '-still.png')]);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
