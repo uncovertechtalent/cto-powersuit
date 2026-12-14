@@ -175,10 +175,11 @@
     {
       "name": "sdlc",
       "source": "./plugins/sdlc",
-      "description": "Software delivery lifecycle: an audit for repositories built without one, the lifecycle map, tickets, review, test strategy and release, with gate checks for traceability and for a person's Reviewed-by on every agent-written change.",
+      "description": "Software delivery lifecycle: an audit for repositories built without one, the lifecycle map, tickets, review, test strategy, release, and the DORA (DevOps Research and Assessment) four keys, with gate checks for traceability, for a person's Reviewed-by on every agent-written change, and for the four keys against the team's targets.",
       "category": "development",
       "skills": [
         "./skills/change-review",
+        "./skills/dora-metrics",
         "./skills/pre-push",
         "./skills/release",
         "./skills/sdlc-audit",

@@ -43,7 +43,8 @@
             }
           }
         },
-        "postmortem": {"type": "string", "description": "doc:<space>/<slug> or URL of the postmortem"}
+        "postmortem": {"type": "string", "description": "doc:<space>/<slug> or URL of the postmortem"},
+        "rework_deploy": {"type": "boolean", "description": "True when this incident caused an unplanned redeploy. Read by the sdlc DORA metrics skill for the deployment rework rate, DORA's fifth metric. Optional; absent means not a rework deploy."}
       }
     }
   },
