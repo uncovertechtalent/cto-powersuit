@@ -88,6 +88,7 @@ const SUIT = [
 const SUIT_MAP = { S:'#64748B', G:'#22C55E', V:'#5fd3f3', L:'#ffe066', M:'#64748B', N:'#94a3b8', B:'#334155' };
 
 // The modules, as listed in the README, and the order the suit installs them in (fit first, handover last).
+// Counts and timing follow INSTALL.length; when a module is added to the README, add it to both lists and re-render.
 const MODULES = ['AI-OPS','AIEO','COMPLIANCE','DECISIONS','DIRECTION','DOCS','FINOPS','FIT','GATE','HANDOVER','HIRING','OBSERVABILITY','RED-TEAM','RELIABILITY','SDLC','SECURITY'];
 const INSTALL = ['FIT','SDLC','GATE','SECURITY','OBSERVABILITY','RELIABILITY','FINOPS','AI-OPS','RED-TEAM','COMPLIANCE','DECISIONS','DOCS','HIRING','DIRECTION','AIEO','HANDOVER'];
 const FIRES = [
@@ -99,7 +100,7 @@ FIRES.forEach((f, i) => { f.spawn = 1.6 + i * 0.7; });
 
 // Timeline in seconds
 const T_TRY1 = 2.4, T_SINGE1 = 4.6, T_TRY2 = 5.4, T_SINGE2 = 7.6, T_HOME = 8.4, T_CRATE = 9.0, T_INSTALL = 10.0, MOD_STEP = 0.5;
-const T_SUITED = T_INSTALL + 16 * MOD_STEP, T_CLEAR = T_SUITED + 0.6, CLEAR_STEP = 1.5, T_DONE = T_CLEAR + 6 * CLEAR_STEP;
+const T_SUITED = T_INSTALL + INSTALL.length * MOD_STEP, T_CLEAR = T_SUITED + 0.6, CLEAR_STEP = 1.5, T_DONE = T_CLEAR + 6 * CLEAR_STEP;
 const T_SHIP = T_DONE + 0.6, ANIM_END = T_SHIP + 5;
 const clearStart = j => T_CLEAR + j * CLEAR_STEP;
 const HOME = [132, 225];
@@ -199,7 +200,7 @@ function crate(t) {
   text('SUIT', x + 7, y + 5, '#FACC15', { shadow: false });
 }
 function parts(t, p) {
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < INSTALL.length; i++) {
     const t0 = T_INSTALL + i * MOD_STEP, f = (t - t0) / 0.35;
     if (f < 0 || f >= 1) continue;
     const x = 186 + (p.x + 8 - 186) * f, y = 212 + (p.y + 6 - 212) * f - Math.sin(f * Math.PI) * 16;
@@ -212,7 +213,7 @@ function canary(t, p, face) {
   let x = Math.round(p.x), y = Math.round(p.y);
   if (charred) x += Math.floor(t * 20) % 2;
   spr(frame, charred ? CHARRED : CANARY_MAP, x, y, face < 0);
-  const stage = Math.floor(installed(t) / 4);
+  const stage = Math.floor(installed(t) * SUIT.length / INSTALL.length);
   for (let s = 0; s < stage; s++) {
     const rows = []; for (let r = 0; r < 13; r++) rows.push(SUIT[s].rows[r] || '................');
     spr(rows, SUIT_MAP, x, y, face < 0);
@@ -233,7 +234,7 @@ function spray(t, p, face) {
 }
 function moduleList(t) {
   const n = installed(t), j = target(t), busy = j >= 0 && t >= T_CLEAR ? FIRES[j].mod : null;
-  const now = t >= T_INSTALL && t < T_SUITED ? INSTALL[Math.min(15, Math.floor((t - T_INSTALL) / MOD_STEP))] : null;
+  const now = t >= T_INSTALL && t < T_SUITED ? INSTALL[Math.min(INSTALL.length - 1, Math.floor((t - T_INSTALL) / MOD_STEP))] : null;
   const blink = Math.floor(t * 4) % 2 === 0;
   MODULES.forEach((m, i) => {
     const y = 38 + i * 9, on = INSTALL.indexOf(m) < n;
@@ -249,17 +250,17 @@ function caption(t) {
     : t < T_TRY2 ? ['OUCH.']
     : t < T_CRATE ? ['OUCH AGAIN.', '1 LIFE LEFT.']
     : t < T_INSTALL ? ['SUIT UP.']
-    : t < T_SUITED ? ['INSTALLING:', INSTALL[Math.min(15, Math.floor((t - T_INSTALL) / MOD_STEP))], Math.min(16, Math.floor((t - T_INSTALL) / MOD_STEP) + 1) + ' OF 16']
+    : t < T_SUITED ? ['INSTALLING:', INSTALL[Math.min(INSTALL.length - 1, Math.floor((t - T_INSTALL) / MOD_STEP))], Math.min(INSTALL.length, Math.floor((t - T_INSTALL) / MOD_STEP) + 1) + ' OF ' + INSTALL.length]
     : t < T_CLEAR ? ['SUITED.', 'LIVES: 3.']
     : j >= 0 ? ['FIRE: ' + FIRES[j].tag + '.', 'MODULE:', FIRES[j].mod + '.']
-    : ['FIRES: 0.', 'ONE PERSON.', '16 MODULES.'];
+    : ['FIRES: 0.', 'ONE PERSON.', INSTALL.length + ' MODULES.'];
   R(3, 184, 83, 31, '#0f172a'); R(3, 184, 83, 1, '#475569');
   lines.forEach((l, i) => text(l, 6, 187 + i * 9, '#e2e8f0', { shadow: false }));
 }
 function hud(t) {
   const lv = lives(t), n = FIRES.filter((f, i) => t >= f.spawn && t < clearedAt(i)).length;
   const parts = [['LIVES ', '#e2e8f0'], ['*'.repeat(lv), '#ef4444'], ['*'.repeat(3 - lv), '#475569'],
-                 ['  FIRES ' + n, n ? '#fca5a5' : '#86efac'], ['  MODULES ' + String(installed(t)).padStart(2, '0') + '/16', '#e2e8f0']];
+                 ['  FIRES ' + n, n ? '#fca5a5' : '#86efac'], ['  MODULES ' + String(installed(t)).padStart(2, '0') + '/' + INSTALL.length, '#e2e8f0']];
   let x = Math.floor((W - tw(parts.map(p => p[0]).join(''))) / 2);
   for (const [s, c] of parts) { text(s, x, 25, c); x += s.length * 6; }
   center('CTO POWERSUIT', 6, '#FDE047', { sc: 2, outline: '#3b2a00', two: '#EAB308' });
