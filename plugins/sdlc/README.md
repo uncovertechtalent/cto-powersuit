@@ -22,6 +22,7 @@ claude plugin install sdlc@cto-powersuit
 | `/sdlc:pre-push` | Runs the check jobs of the repository's own workflows locally in a microVM with preloop before a push; deploy jobs never run, and a red run stops the push |
 | `/sdlc:test-strategy` | Sets test levels, the one pre-PR command, the flaky-test rule and the agent rule |
 | `/sdlc:release` | Drafts the changelog entry, writes the rollback plan, lists feature flags, records the release |
+| `/sdlc:dora-metrics` | Measures the DORA (DevOps Research and Assessment) four keys from a repository's merged pull requests and CI runs (through `gh`) and the reliability incidents: deployment frequency, change lead time, change failure rate, and failed deployment recovery time. Classifies failures by cause and counts idle red time apart. Writes a metrics record and a report; its compute engine is `skills/dora-metrics/dora.py`. Not DORA (EU) 2022/2554 |
 
 ## Lifecycle and modules
 
@@ -36,6 +37,7 @@ claude plugin install sdlc@cto-powersuit
 | Gate | `gate` |
 | Release | `sdlc:release` |
 | Observe | `observability`, `reliability:slo`, `finops` |
+| Delivery metrics | `sdlc:dora-metrics` (the DORA four keys), gate `sdlc.dora-metrics` |
 | Incident | `reliability` |
 | Docs, every stage | `docs` |
 
@@ -66,7 +68,7 @@ How to run them, and the results: [Evals](../../README.md#evals) and [EVALS.md](
 
 ## Gate checks
 
-Two checks, each with pass and fail fixtures in `checks/fixtures/`.
+Three checks, each with pass and fail fixtures in `checks/fixtures/`.
 
 ### `sdlc.traceability`
 
@@ -107,3 +109,30 @@ The gate workflow checks out the full history (`fetch-depth: 0`), which this rul
 Commits by the skipped authors and `[skip ci]` commits and reverts are skipped, as in `sdlc.traceability`. The result is `n/a` with no history, and `pass` when no agent-written commit is in range. Options: `range`, `max_commits`, `since` (set it to the adoption date), `first_parent`, `agent_authors`, `agent_markers`, `agent_names`, `review_trailer`, `skip_authors`, `skip_subject`, `commits_file`. A trailer is a name in a commit message: it shows that the person who merged put a reviewer on record, and the pull request's approval shows the review. `/sdlc:change-review` ends its review with the line to add and never writes it. Enable it with `/gate:add-rule` (path A) on `warn`, with the adoption date in `since`.
 
 Demo: [machinebehavior.io/inside/board/](https://machinebehavior.io/inside/board/), the ticket board of the platform behind machinebehavior.io, with its [changelog](https://machinebehavior.io/inside/docs/eng/changelog/), [decision records](https://machinebehavior.io/inside/docs/eng/decision-log/), [gate](https://machinebehavior.io/inside/docs/eng/conformity-gate/) and deploy feed on [Inside](https://machinebehavior.io/inside/).
+
+### `sdlc.dora-metrics`
+
+`checks/dora_metrics.py` defines the rule `sdlc.dora-metrics`: the DORA metrics (DevOps Research and Assessment) four keys meet the team's stated targets. It is not DORA (EU) 2022/2554. The rule reads the metrics record `/sdlc:dora-metrics` writes (`dora/metrics.json` by default) and compares each key against a target from its options:
+
+| Option | Default | Key it gates |
+|---|---|---|
+| `min_deploys_per_week` | 1.0 | deployment frequency, a week |
+| `max_lead_time_median_hours` | 168 | change lead time, median hours |
+| `max_change_failure_pct` | 15 | change failure rate, the change-caused share |
+| `max_restore_median_hours` | 24 | failed deployment recovery time, change-caused median hours |
+
+A key with no value in the record is skipped, unless `require_all` is true. It reports:
+
+| Result | When |
+|---|---|
+| `fail` | A key misses its target, or the record is malformed. Snippet: `<key>: <value> misses target <target>` |
+| `n/a` | No metrics record at `metrics_file`, or the record carries no value for any key |
+| `pass` | Every key in the record meets its target |
+
+Other options: `metrics_file` (the record's path from the root), `max_age_days` (0 = do not check the record's age; set it so a stale record fails). The gate does not fetch anything, so a scheduled job runs `dora.py --out dora/metrics.json` before the gate reads it. The metric names and the five-metric model follow DORA's own page ([dora.dev/guides/dora-metrics-four-keys](https://dora.dev/guides/dora-metrics-four-keys/), Google Cloud, CC BY 4.0); performance bands come from the annual DORA report, so the gate checks the team's targets, not a band.
+
+Enable it with `/gate:add-rule` (path A) on `warn`, with the team's targets under `options`.
+
+### Dashboard export
+
+`dora.py --export csv|json [--export-out <file>]` writes a per-period time series for a dashboard: one row per weekly period per metric, with `repo, metric, period_start, period_end, value, target, band, cause`. The `band` is the team's target band (`meets`, `misses`, `n/a`), not a DORA published cluster; `--targets <file>` overrides the band targets. `skills/dora-metrics/grafana-dashboard.json` is a four-tile Grafana dashboard (one trend line and target band per key) that reads the export through the Grafana Infinity datasource (`grafana-infinity-datasource`); set its `datasource` and `dora_url` variables. It holds no secrets or hosts. Each panel's band is drawn at the gate's default target; a team that sets its own targets with `--targets` edits the matching panel threshold by hand (the export carries the chosen target in its `target` column).

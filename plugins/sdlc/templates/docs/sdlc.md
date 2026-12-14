@@ -22,6 +22,7 @@ Every change moves through the stages below, in this order. A stage is done when
 | Gate | Merge to main | Gate run passes | <owner> | Gate run record | `gate` |
 | Release | Gate passed | Deployed, changelog entry written, rollback path known | <owner> | Deploy run, `CHANGELOG.md` | `sdlc:release` |
 | Observe | Deployed | SLO and cost within target after the release | <owner> | Dashboard, SLO report | `observability`, `reliability:slo`, `finops` |
+| Delivery metrics | A window to measure | The DORA four keys meet the team's targets | <owner> | `dora/metrics.json`, gate run record | `sdlc:dora-metrics`, gate `sdlc.dora-metrics` |
 | Incident | A user-facing symptom | Service restored, postmortem written, action items ticketed | <owner> | Incident log, postmortem | `reliability:incident`, `reliability:postmortem` |
 
 Action items from a postmortem go back to Request as tickets.
