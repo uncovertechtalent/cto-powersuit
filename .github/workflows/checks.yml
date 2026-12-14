@@ -37,6 +37,8 @@ jobs:
         run: python plugins/compliance/tests/test_personal_data.py
       - name: Compliance competence check tests
         run: python plugins/compliance/tests/test_competence.py
+      - name: Compliance control map tests
+        run: python plugins/compliance/tests/test_control_map.py
       - name: Hiring rubric anchor check tests
         run: python plugins/hiring/tests/test_rubric_anchors.py
       - name: FinOps module tests (focus_export.py and the synthetic example)
