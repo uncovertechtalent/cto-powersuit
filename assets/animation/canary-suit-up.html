@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CTO powersuit: the canary suits up</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1220; display: flex; align-items: center; justify-content: center; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; cursor: pointer; }
+</style>
+</head>
+<body>
+<canvas id="c" width="216" height="270" aria-label="Pixel-art animation: the CTO powersuit canary runs a whole engineering platform alone, gets burned by six fires, suits up with sixteen modules, and puts every fire out"></canvas>
+<script>
+// The CTO powersuit canary suits up. Pixel scene on a 216 x 270 canvas (4:5), scaled up with crisp pixels.
+// Story: one canary, one platform, no suit. Six fires break out; flapping at them costs two lives.
+// The powersuit arrives, the sixteen modules snap on one by one, and the suited canary puts out
+// each fire with the module made for it. Click, Space or R replays. ?t=SECONDS freezes a frame.
+// Only fillRect, translate, clip and globalAlpha are used, so render-gif.mjs can draw it without a browser.
+const W = 216, H = 270;
+const cv = document.getElementById('c');
+const g = cv.getContext('2d');
+function fit() {
+  const s = Math.max(1, Math.floor(Math.min(innerWidth / W, innerHeight / H)));
+  cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
+}
+addEventListener('resize', fit); fit();
+const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
+
+// 5 x 7 bitmap font, bit 4 = leftmost pixel. '*' is a heart.
+const FONT = {
+  A:[14,17,17,31,17,17,17], B:[30,17,17,30,17,17,30], C:[14,17,16,16,16,17,14], D:[30,17,17,17,17,17,30],
+  E:[31,16,16,30,16,16,31], F:[31,16,16,30,16,16,16], G:[14,17,16,23,17,17,15], H:[17,17,17,31,17,17,17],
+  I:[14,4,4,4,4,4,14], J:[7,2,2,2,2,18,12], K:[17,18,20,24,20,18,17], L:[16,16,16,16,16,16,31],
+  M:[17,27,21,21,17,17,17], N:[17,17,25,21,19,17,17], O:[14,17,17,17,17,17,14], P:[30,17,17,30,16,16,16],
+  Q:[14,17,17,17,21,18,13], R:[30,17,17,30,20,18,17], S:[15,16,16,14,1,1,30], T:[31,4,4,4,4,4,4],
+  U:[17,17,17,17,17,17,14], V:[17,17,17,17,17,10,4], W:[17,17,17,21,21,21,10], X:[17,17,10,4,10,17,17],
+  Y:[17,17,10,4,4,4,4], Z:[31,1,2,4,8,16,31],
+  '0':[14,17,19,21,25,17,14], '1':[4,12,4,4,4,4,14], '2':[14,17,1,2,4,8,31], '3':[31,2,4,2,1,17,14],
+  '4':[2,6,10,18,31,2,2], '5':[31,16,30,1,1,17,14], '6':[6,8,16,30,17,17,14], '7':[31,1,2,4,8,8,8],
+  '8':[14,17,17,14,17,17,14], '9':[14,17,17,15,1,2,12],
+  ' ':[0,0,0,0,0,0,0], ':':[0,12,12,0,12,12,0], '-':[0,0,0,31,0,0,0], '.':[0,0,0,0,0,12,12],
+  '/':[0,1,2,4,8,16,0], '!':[4,4,4,4,4,0,4], ',':[0,0,0,0,12,4,8], '+':[0,4,4,31,4,4,0],
+  '*':[10,31,31,14,4,0,0]
+};
+const tw = (s, sc = 1) => s.length * 6 * sc - sc;
+function glyphs(s, x, y, sc, fn) {
+  for (let i = 0; i < s.length; i++) {
+    const gl = FONT[s[i]] || FONT[' '];
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if ((gl[r] >> (4 - c)) & 1) fn(x + (i * 6 + c) * sc, y + r * sc);
+  }
+}
+function text(s, x, y, col, o = {}) {
+  const sc = o.sc || 1;
+  if (o.outline) {
+    for (const [dx, dy] of [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1],[0,2],[1,2],[2,2]])
+      glyphs(s, x + dx, y + dy, sc, (px, py) => R(px, py, sc, sc, o.outline));
+  } else if (o.shadow !== false) {
+    glyphs(s, x + 1, y + 1, sc, (px, py) => R(px, py, sc, sc, o.shadow || '#0b1220'));
+  }
+  glyphs(s, x, y, sc, (px, py) => { R(px, py, sc, sc, col); if (o.two) R(px, py + sc / 2, sc, sc / 2, o.two); });
+}
+const center = (s, y, col, o) => text(s, Math.floor((W - tw(s, (o && o.sc) || 1)) / 2), y, col, o);
+function spr(rows, map, x, y, flip = false) {
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[flip ? row.length - 1 - c : c];
+      if (ch !== '.') R(x + c, y + r, 1, 1, map[ch]);
+    }
+  }
+}
+const rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+
+// The canary, after the README mascot: yellow, white hard hat, orange beak; the steel plate comes with the suit.
+const CANARY = ["........HHHH....",".......HHHHHH...","......HHHHHHHH..",".......YYYYKYY..",".......YYYYYYYOO",
+                "....YYYYYYYYYO..","TT.YYYYYYYYYY...",".TTYWWYYYYYYYY..","..TYWWYYYYYYYY..","...YWWYYYYYYYY..",
+                "....YYYYYYYYY...",".....YYYYYYY....","......O....O...."];
+const FLAP = { 5:"....YWWYYYYYYO..", 6:"TT.YWWYYYYYYY...", 7:".TTYYYYYYYYYYY..", 8:"..TYYYYYYYYYYY..", 9:"...YYYYYYYYYYY.." };
+const CANARY_MAP = { H:'#F8FAFC', Y:'#FACC15', W:'#E0B000', K:'#1E293B', O:'#F97316', T:'#E0B000' };
+const CHARRED = { H:'#6b7280', Y:'#3f3f46', W:'#27272a', K:'#ef4444', O:'#52525b', T:'#27272a' };
+// Suit layers, one per four modules: chest plate, visor and lamp, nozzle arm and shoulder pad, boots.
+const SUIT = [
+  { rows: { 6:"........SSSSS...", 7:"........SGGSS...", 8:"........SGGSS...", 9:"........SSSSS..." } },
+  { rows: { 1:"............L...", 3:".........VVVVV.." } },
+  { rows: { 6:"...MMMM.........", 8:"..............NN", 9:".............NNN" } },
+  { rows: { 12:".....BB...BB...." } }
+];
+const SUIT_MAP = { S:'#64748B', G:'#22C55E', V:'#5fd3f3', L:'#ffe066', M:'#64748B', N:'#94a3b8', B:'#334155' };
+
+// The modules, as listed in the README, and the order the suit installs them in (fit first, handover last).
+const MODULES = ['AI-OPS','AIEO','COMPLIANCE','DECISIONS','DIRECTION','DOCS','FINOPS','FIT','GATE','HANDOVER','HIRING','OBSERVABILITY','RED-TEAM','RELIABILITY','SDLC','SECURITY'];
+const INSTALL = ['FIT','SDLC','GATE','SECURITY','OBSERVABILITY','RELIABILITY','FINOPS','AI-OPS','RED-TEAM','COMPLIANCE','DECISIONS','DOCS','HIRING','DIRECTION','AIEO','HANDOVER'];
+const FIRES = [
+  { tag:'DOWN',  x:111, y:96,  mod:'RELIABILITY' }, { tag:'BILL',  x:151, y:150, mod:'FINOPS' },
+  { tag:'AUDIT', x:191, y:108, mod:'COMPLIANCE' },  { tag:'CVE',   x:111, y:176, mod:'SECURITY' },
+  { tag:'AGENT', x:191, y:186, mod:'AI-OPS' },      { tag:'DOCS',  x:151, y:92,  mod:'DOCS' }
+];
+FIRES.forEach((f, i) => { f.spawn = 1.6 + i * 0.7; });
+
+// Timeline in seconds
+const T_TRY1 = 2.4, T_SINGE1 = 4.6, T_TRY2 = 5.4, T_SINGE2 = 7.6, T_HOME = 8.4, T_CRATE = 9.0, T_INSTALL = 10.0, MOD_STEP = 0.5;
+const T_SUITED = T_INSTALL + 16 * MOD_STEP, T_CLEAR = T_SUITED + 0.6, CLEAR_STEP = 1.5, T_DONE = T_CLEAR + 6 * CLEAR_STEP;
+const T_SHIP = T_DONE + 0.6, ANIM_END = T_SHIP + 5;
+const clearStart = j => T_CLEAR + j * CLEAR_STEP;
+const HOME = [132, 225];
+const spot = f => f.x < 130 ? [f.x + 10, f.y - 8] : [f.x - 26, f.y - 8];
+const KEYS = (() => {
+  const k = [[0, ...HOME], [T_TRY1, ...HOME], [T_TRY1 + 0.8, ...spot(FIRES[0])], [T_TRY2, ...spot(FIRES[0])],
+             [T_TRY2 + 0.8, ...spot(FIRES[1])], [T_HOME, ...spot(FIRES[1])], [T_HOME + 0.6, ...HOME], [T_CLEAR, ...HOME]];
+  FIRES.forEach((f, j) => { k.push([clearStart(j) + 0.6, ...spot(f)]); k.push([clearStart(j) + CLEAR_STEP, ...spot(f)]); });
+  k.push([T_DONE + 0.6, ...HOME]); k.push([1e9, ...HOME]);
+  return k;
+})();
+function canaryPos(t) {
+  for (let i = 0; i < KEYS.length - 1; i++) {
+    const [t0, x0, y0] = KEYS[i], [t1, x1, y1] = KEYS[i + 1];
+    if (t >= t0 && t < t1) {
+      const f = (t - t0) / (t1 - t0), e = f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f);
+      return { x: x0 + (x1 - x0) * e, y: y0 + (y1 - y0) * e, moving: x0 !== x1 || y0 !== y1, dx: x1 - x0 };
+    }
+  }
+  return { x: HOME[0], y: HOME[1], moving: false, dx: 0 };
+}
+const installed = t => INSTALL.filter((m, i) => t >= T_INSTALL + i * MOD_STEP + 0.35).length;
+const lives = t => t < T_SINGE1 ? 3 : t < T_SINGE2 ? 2 : t < T_SUITED + 0.3 ? 1 : 3;
+const singed = t => (t >= T_SINGE1 && t < T_SINGE1 + 0.8) || (t >= T_SINGE2 && t < T_SINGE2 + 0.8);
+// Which fire the canary is busy with, if any
+function target(t) {
+  if (t >= T_TRY1 && t < T_TRY2) return 0;
+  if (t >= T_TRY2 && t < T_HOME) return 1;
+  for (let j = 0; j < FIRES.length; j++) if (t >= clearStart(j) && t < clearStart(j) + CLEAR_STEP) return j;
+  return -1;
+}
+// Fire size at t: grows while it burns, flares while the canary flaps at it, shrinks under the spray
+function fireScale(f, j, t) {
+  if (t < f.spawn) return 0;
+  let s = Math.min(1.3, 0.5 + 0.12 * (t - f.spawn));
+  if ((j === 0 && t >= T_TRY1 + 0.8 && t < T_TRY2) || (j === 1 && t >= T_TRY2 + 0.8 && t < T_HOME)) s *= 1.25;
+  const sprayAt = clearStart(j) + 0.6;
+  if (t >= sprayAt) s *= Math.max(0, 1 - (t - sprayAt) / 0.7);
+  return s;
+}
+const clearedAt = j => clearStart(j) + 1.3;
+
+function background(t) {
+  R(0, 0, W, H, '#1e293b');
+  for (let x = 92; x < W; x += 20) R(x, 36, 1, 190, '#223047');
+  R(0, 34, 91, 194, '#172033');
+}
+function racks(t) {
+  for (const x of [94, 134, 174]) {
+    R(x, 70, 34, 156, '#475569'); R(x + 1, 71, 32, 154, '#0f172a');
+    for (let i = 0; i < 15; i++) {
+      const y = 74 + i * 10;
+      R(x + 3, y, 28, 8, '#1e293b'); R(x + 3, y, 28, 1, '#334155');
+      const on = rnd(x + i, Math.floor(t * 3 + i)) > 0.35;
+      R(x + 25, y + 3, 2, 2, on ? '#22C55E' : '#14532d'); R(x + 21, y + 3, 2, 2, rnd(i, x) > 0.8 && on ? '#F59E0B' : '#1f2937');
+    }
+  }
+}
+function floor(t) {
+  R(0, 226, W, 22, '#334155'); R(0, 226, W, 1, '#475569');
+  R(4, 238, 208, 1, '#94a3b8');
+  [[24, '#22C55E'], [70, '#22C55E'], [116, '#22C55E'], [196, '#F59E0B']].forEach(([x, c], i) => {
+    const col = i === 3 && t >= T_DONE ? '#22C55E' : c;
+    R(x - 1, 236, 3, 5, col); R(x - 2, 237, 5, 3, col);
+  });
+  if (t >= T_SHIP) for (let k = 0; k < 2; k++) {
+    const x = 4 + ((t - T_SHIP) * 50 + k * 104) % 208;
+    R(x, 232, 7, 5, '#b07a42'); R(x, 232, 7, 1, '#d9a86c'); R(x + 3, 232, 1, 5, '#6b4220');
+  }
+}
+function fire(f, j, t) {
+  const s = fireScale(f, j, t);
+  if (s > 0.05) {
+    const w = Math.round(10 * s), h = 13 * s;
+    for (let dx = -w; dx <= w; dx++) {
+      const k = 1 - Math.abs(dx) / (w + 1), hh = h * Math.pow(k, 0.7) * (0.8 + 0.2 * Math.sin(t * 12 + dx * 1.7));
+      R(f.x + dx, f.y - hh, 1, hh, '#ef4444');
+      if (k > 0.35) R(f.x + dx, f.y - hh * 0.7, 1, hh * 0.7, '#F97316');
+      if (k > 0.65) R(f.x + dx, f.y - hh * 0.4, 1, hh * 0.4, '#FACC15');
+    }
+  }
+  const done = t >= clearedAt(j), d = t - clearedAt(j);
+  if (done && d < 0.9) for (let k = 0; k < 4; k++) R(f.x - 6 + k * 4, f.y - 6 - d * 18 - k * 2, 3, 2, '#94a3b8');
+  if (done) spr([".......G","......GG","G....GG.","GG..GG..",".GGGG...","..GG...."], { G:'#22C55E' }, f.x - 4, f.y - 7);
+  if (t >= f.spawn) {
+    const x = f.x - Math.floor(tw(f.tag) / 2), y = f.y - 26;
+    R(x - 2, y - 2, tw(f.tag) + 4, 11, done ? '#14532d' : '#450a0a');
+    text(f.tag, x, y, done ? '#22C55E' : '#fca5a5', { shadow: false });
+  }
+}
+function crate(t) {
+  if (t < T_CRATE || t >= T_SUITED + 0.6) return;
+  const f = Math.min(1, (t - T_CRATE) / 0.6), y = -20 + (210 + 20) * f * f, x = 168;
+  R(x, y, 36, 16, '#1e293b'); R(x + 1, y + 1, 34, 14, '#64748B');
+  for (let k = 0; k < 9; k++) R(x + 1 + k * 4, y + 1, 2, 2, k % 2 ? '#1e293b' : '#FACC15');
+  if (t < T_INSTALL - 0.2) R(x - 1, y - 2, 38, 3, '#475569');
+  text('SUIT', x + 7, y + 5, '#FACC15', { shadow: false });
+}
+function parts(t, p) {
+  for (let i = 0; i < 16; i++) {
+    const t0 = T_INSTALL + i * MOD_STEP, f = (t - t0) / 0.35;
+    if (f < 0 || f >= 1) continue;
+    const x = 186 + (p.x + 8 - 186) * f, y = 212 + (p.y + 6 - 212) * f - Math.sin(f * Math.PI) * 16;
+    R(x - 1, y - 1, 3, 3, '#22C55E'); R(x, y, 1, 1, '#ffffff');
+  }
+}
+function canary(t, p, face) {
+  const charred = singed(t), flapping = p.moving || (target(t) >= 0 && !charred);
+  const frame = flapping && Math.floor(t * 10) % 2 ? CANARY.map((r, i) => FLAP[i] || r) : CANARY;
+  let x = Math.round(p.x), y = Math.round(p.y);
+  if (charred) x += Math.floor(t * 20) % 2;
+  spr(frame, charred ? CHARRED : CANARY_MAP, x, y, face < 0);
+  const stage = Math.floor(installed(t) / 4);
+  for (let s = 0; s < stage; s++) {
+    const rows = []; for (let r = 0; r < 13; r++) rows.push(SUIT[s].rows[r] || '................');
+    spr(rows, SUIT_MAP, x, y, face < 0);
+  }
+  if (stage >= 4 && p.moving) for (const bx of [6, 11]) {
+    const fx = face < 0 ? x + 15 - bx - 1 : x + bx;
+    R(fx, y + 13, 2, 2, '#F97316'); if (Math.floor(t * 16) % 2) R(fx, y + 15, 2, 1, '#FACC15');
+  }
+  if (charred) for (let k = 0; k < 3; k++) R(x + 4 + k * 4, y - 3 - ((t * 20 + k * 5) % 8), 2, 2, '#9ca3af');
+}
+function spray(t, p, face) {
+  const j = target(t); if (j < 0 || t < clearStart(j) + 0.6 || t >= clearedAt(j)) return;
+  const f = FIRES[j], nx = face < 0 ? p.x - 1 : p.x + 16, ny = p.y + 8, tx = f.x + (face < 0 ? 4 : -4), ty = f.y - 4;
+  for (let k = 0; k < 10; k++) {
+    const u = ((t * 3 + k / 10) % 1);
+    R(nx + (tx - nx) * u, ny + (ty - ny) * u, 2, 1, k % 2 ? '#5fd3f3' : '#e0f7ff');
+  }
+}
+function moduleList(t) {
+  const n = installed(t), j = target(t), busy = j >= 0 && t >= T_CLEAR ? FIRES[j].mod : null;
+  const now = t >= T_INSTALL && t < T_SUITED ? INSTALL[Math.min(15, Math.floor((t - T_INSTALL) / MOD_STEP))] : null;
+  const blink = Math.floor(t * 4) % 2 === 0;
+  MODULES.forEach((m, i) => {
+    const y = 38 + i * 9, on = INSTALL.indexOf(m) < n;
+    R(4, y + 1, 5, 5, on ? '#22C55E' : '#334155'); if (!on) R(5, y + 2, 3, 3, '#172033');
+    const col = (m === busy || m === now) && blink ? '#FACC15' : on ? '#e2e8f0' : '#475569';
+    text(m, 11, y, col, { shadow: false });
+  });
+}
+function caption(t) {
+  const j = target(t), n = FIRES.filter((f, i) => t >= f.spawn && t < clearedAt(i)).length;
+  const lines = t < T_TRY1 ? ['ONE CANARY.', 'ONE PLATFORM.', 'NO SUIT.']
+    : t < T_SINGE1 || (t >= T_TRY2 && t < T_SINGE2) ? ['FIRES: ' + n + '.', 'WINGS: 2.']
+    : t < T_TRY2 ? ['OUCH.']
+    : t < T_CRATE ? ['OUCH AGAIN.', '1 LIFE LEFT.']
+    : t < T_INSTALL ? ['SUIT UP.']
+    : t < T_SUITED ? ['INSTALLING:', INSTALL[Math.min(15, Math.floor((t - T_INSTALL) / MOD_STEP))], Math.min(16, Math.floor((t - T_INSTALL) / MOD_STEP) + 1) + ' OF 16']
+    : t < T_CLEAR ? ['SUITED.', 'LIVES: 3.']
+    : j >= 0 ? ['FIRE: ' + FIRES[j].tag + '.', 'MODULE:', FIRES[j].mod + '.']
+    : ['FIRES: 0.', 'ONE PERSON.', '16 MODULES.'];
+  R(3, 184, 83, 31, '#0f172a'); R(3, 184, 83, 1, '#475569');
+  lines.forEach((l, i) => text(l, 6, 187 + i * 9, '#e2e8f0', { shadow: false }));
+}
+function hud(t) {
+  const lv = lives(t), n = FIRES.filter((f, i) => t >= f.spawn && t < clearedAt(i)).length;
+  const parts = [['LIVES ', '#e2e8f0'], ['*'.repeat(lv), '#ef4444'], ['*'.repeat(3 - lv), '#475569'],
+                 ['  FIRES ' + n, n ? '#fca5a5' : '#86efac'], ['  MODULES ' + String(installed(t)).padStart(2, '0') + '/16', '#e2e8f0']];
+  let x = Math.floor((W - tw(parts.map(p => p[0]).join(''))) / 2);
+  for (const [s, c] of parts) { text(s, x, 25, c); x += s.length * 6; }
+  center('CTO POWERSUIT', 6, '#FDE047', { sc: 2, outline: '#3b2a00', two: '#EAB308' });
+}
+function footer() {
+  R(0, 248, W, 22, '#0f172a');
+  center('CTO-POWERSUIT ON GITHUB', 251, '#e2e8f0');
+  center('MACHINEBEHAVIOR.IO', 261, '#94a3b8');
+}
+
+const qs = new URLSearchParams(location.search);
+const fixedT = qs.has('t') ? parseFloat(qs.get('t')) : null;
+let t0 = performance.now();
+function frame(now) {
+  const t = fixedT !== null ? fixedT : (now - t0) / 1000;
+  const p = canaryPos(t), j = target(t);
+  const face = p.moving ? (p.dx < 0 ? -1 : 1) : j >= 0 ? (FIRES[j].x < p.x + 8 ? -1 : 1) : 1;
+  background(t); racks(t); floor(t);
+  FIRES.forEach((f, i) => fire(f, i, t));
+  crate(t); parts(t, p); spray(t, p, face); canary(t, p, face);
+  moduleList(t); caption(t); hud(t); footer();
+  requestAnimationFrame(frame);
+}
+const replay = () => { t0 = performance.now(); };
+cv.addEventListener('click', replay);
+addEventListener('keydown', e => { if (e.key === 'r' || e.key === 'R' || e.key === ' ') replay(); });
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
