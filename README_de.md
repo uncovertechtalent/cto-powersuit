@@ -12,6 +12,8 @@
 
 von [Stefan Coetzee](https://machinebehavior.io/your-next-cto/)
 
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/canary-suit-up-still.png"><img src="assets/canary-suit-up.gif" width="324" alt="Animierte Pixelgrafik: Der CTO-Powersuit-Kanarienvogel betreibt allein eine ganze Engineering-Plattform, verbrennt sich an sechs Bränden, legt die sechzehn Module als Anzug an und löscht jedes Feuer"></picture></p>
+
 Die Module kommen als ein Plugin-Marketplace für Claude Code, ein Plugin pro Funktion, und lassen sich auch mit der skills CLI installieren. Ein Team installiert die Module, die es braucht, und betreibt sie mit allgemeinen Standardwerten.
 
 Jeder Skill liest außerdem ein privates Overlay, wenn es eines gibt: deine eigenen Daten für dieses Modul, außerhalb des Repositorys gespeichert. Siehe [Overlay](#overlay-deine-private-ebene).

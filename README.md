@@ -10,6 +10,8 @@
 
 by [Stefan Coetzee](https://machinebehavior.io/your-next-cto/)
 
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/canary-suit-up-still.png"><img src="assets/canary-suit-up.gif" width="324" alt="Animated pixel art: the CTO powersuit canary runs a whole engineering platform alone, gets burned by six fires, suits up with the sixteen modules, and puts every fire out"></picture></p>
+
 The modules ship as one Claude Code plugin marketplace, one plugin per function, and also install with the skills CLI. A team installs the modules it needs and runs them on generic defaults.
 
 Each skill also reads a private overlay when one exists: your own data for that module, kept outside the repository. See [Overlay](#overlay-your-private-layer).
