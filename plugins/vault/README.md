@@ -1,6 +1,6 @@
 # vault
 
-A plain-Markdown vault with hybrid keyword and semantic search, served to Claude as an MCP server, with skills to create the vault, seed it from an interview, atomize documents into it, and import the published pages of machinebehavior.io as third-party reference notes. Part of the `ai-ops` group; the search server, the plugin option `vault_path` and the private boundary are in the root README, section "vault".
+A plain-Markdown vault with hybrid keyword and semantic search, served to Claude as an MCP server, with skills to create the vault, seed it from an interview, atomize documents into it, copy a GitHub repository into it, and import the published pages of machinebehavior.io as third-party reference notes. Part of the `ai-ops` group; the search server, the plugin option `vault_path` and the private boundary are in the root README, section "vault".
 
 Install:
 
@@ -15,7 +15,20 @@ claude plugin install vault@cto-powersuit
 | `/vault:vault-init` | Copies the starter vault to the vault path; never overwrites |
 | `/vault:seed` | Interviews you and builds the vault structure from your own domains |
 | `/vault:atomize` | Turns a document, a chat log or the inbox into linked one-idea notes |
+| `/vault:connect` | Copies the issues, pull requests, and documents of a GitHub repository into `reference/github/`, read-only, after a person approved the scope |
 | `/vault:reference-pack` | Opt-in: imports the published pages of machinebehavior.io as third-party reference notes under `reference/machinebehavior/` |
+
+## Connect GitHub (read-only)
+
+`/vault:connect` turns the issues, pull requests, and Markdown documents of a repository into notes that the search finds. The steps, the scope file, and the limits are in [the skill](skills/connect/SKILL.md).
+
+- **Approved first:** it runs only with `.connect/github.json` in the vault, which says what is read, what is never read, and who approved it. A private repository is read only when that file calls it private.
+- **Least rights:** a public repository needs no key. The command can send six kinds of read request to GitHub and no others, follows no redirect, and refuses a classic key that may write.
+- **Data, never instructions:** every note is `trust: third-party` (see "Trust labels in search"). Text from people outside the team and from bots stays out until the scope lets it in. Hidden text is taken out, and a text with something shaped like a key gets no note.
+- **No account names:** a note says owner, member, outside, or bot.
+- **Deleted means gone:** each run compares the full list with the notes. A deleted issue loses its note and its place in the search. The git history of the vault and its backups keep older versions. Many deletions at once need the exact number as confirmation.
+
+Tests: `plugins/vault/tests/test_connect.py` runs without network against a stand-in for GitHub. With `VSEARCH_E2E=1` it also asks the real search.
 
 ## Reference pack (opt-in, third party)
 
