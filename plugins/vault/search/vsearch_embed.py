@@ -26,9 +26,11 @@ BATCH_CHARS = 64_000  # and at most this much text, counted as the longest secti
 MAX_CHARS = 8000      # of one section, the cap of vsearch.py's chunks
 
 
-def space_of(model: str, ollama_url: str = "") -> str:
+def space_of(model: str, ollama_url: str = "", ollama_model: str = "nomic-embed-text") -> str:
     """The vector space a model writes into. Vectors of one space can be compared; vectors of two cannot. nomic through
-    Ollama, nomic in process, and its -Q file share one space."""
+    Ollama, nomic in process, and its -Q file share one space. Another model behind Ollama has its own."""
+    if ollama_url and ollama_model.split(":")[0] != "nomic-embed-text":
+        return "ollama/" + ollama_model
     if ollama_url or model.startswith("nomic-ai/" + NOMIC):
         return NOMIC
     return model
@@ -55,7 +57,7 @@ def text_of(title: str, body: str) -> str:
 
 
 def order(rows: list[tuple]) -> list[tuple]:
-    """(rowid, title, body, tags) rows in the order to embed: the owner's notes before third-party reference, and short
+    """(rowid, title, body, tags, ...) rows in the order to embed: the owner's notes before third-party reference, and short
     before long, so that search by meaning covers the owner's notes first and the first batches are quick."""
     return sorted(rows, key=lambda r: ("trust/third-party" in (r[3] or "").split(), len(text_of(r[1], r[2]))))
 

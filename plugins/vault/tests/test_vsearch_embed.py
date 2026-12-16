@@ -12,7 +12,7 @@
 
 Python 3.9+. Usage: python3 plugins/vault/tests/test_vsearch_embed.py [-v]
 """
-import contextlib, importlib.util, io, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, types, unittest
+import contextlib, importlib.util, io, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, types, unittest
 from unittest import mock
 from pathlib import Path
 
@@ -38,6 +38,8 @@ class Rules(unittest.TestCase):
         self.assertEqual((ve.known_dim(ve.DEFAULT_MODEL), ve.known_dim("nomic-ai/nomic-embed-text-v1.5")), (384, 768))
         self.assertEqual(ve.known_dim(ve.DEFAULT_MODEL, "http://127.0.0.1:11434"), 768)
         self.assertIsNone(ve.known_dim("some/other-model"))
+        self.assertEqual(ve.space_of(ve.DEFAULT_MODEL, "http://127.0.0.1:11434", "nomic-embed-text:latest"), nomic)
+        self.assertEqual(ve.space_of(ve.DEFAULT_MODEL, "http://127.0.0.1:11434", "bge-m3"), "ollama/bge-m3")
 
     def test_prefixes(self):
         self.assertEqual((ve.prefix(ve.DEFAULT_MODEL, True), ve.prefix(ve.DEFAULT_MODEL, False)), ("query: ", "passage: "))
@@ -200,6 +202,36 @@ class Build(unittest.TestCase):
         self.assertNotIn(rowid, stored)  # after the first batch the new text still waited
         self.assertEqual((len(calls), len(calls[1]), self.progress()), (2, 1, (3, 3)))
 
+    def test_a_note_made_private_before_the_session_start_never_reaches_the_model(self):
+        real, sent = self.v._embed_many, []
+        self.v._embed_many = lambda texts, q=False: (sent.extend(texts), real(texts, q))[1]
+        self.v.parse_atom_real = self.v.parse_atom
+        self.v.index_vault(embed=False)
+        (self.vault / ".vsearchignore").write_text("one.md\n", encoding="utf-8")  # by path
+        self.v._EXCLUDE_CACHE["mtime"] = None
+        self.v.parse_atom = lambda p: (lambda fm, title, tags, body: (  # by tag: the file changed, the index did not yet
+            fm, title, "private" if p.stem == "two" else tags, body))(*self.v.parse_atom_real(p))
+        os.utime(self.vault / "two.md", (4e9, 4e9))
+        self.assertTrue(self.v.embed_in_background(index_first=True))
+        self.join()
+        self.assertEqual(len(sent), 1, sent)
+        self.assertIn("three", sent[0])
+        self.assertEqual(self.progress(), (1, 1))
+
+    def test_nothing_is_embedded_when_the_index_run_at_the_start_fails(self):
+        self.v.index_vault(embed=False)
+        self.v._embed_many = mock.Mock(side_effect=AssertionError("the model was called"))
+        self.v.index_vault = mock.Mock(side_effect=OSError("disk"))
+        self.v.embed_in_background(index_first=True)
+        self.join()
+        self.v._embed_many.assert_not_called()
+
+    def test_an_excluded_path_is_skipped_without_an_index_run_too(self):
+        self.v.index_vault(embed=False)
+        (self.vault / ".vsearchignore").write_text("one.md\n", encoding="utf-8")
+        self.v._EXCLUDE_CACHE["mtime"] = None
+        self.assertEqual(self.v.embed_missing()["embedded"], 2)
+
     def test_one_bad_text_costs_only_itself(self):
         real = self.v._embed_many
 
@@ -274,9 +306,8 @@ class Text(unittest.TestCase):
 @unittest.skipUnless(E2E, "set VSEARCH_E2E=1 to run the script itself")
 class Script(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix="vsearch-embed-", ignore_cleanup_errors=True)
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tempfile.mkdtemp(prefix="vsearch-embed-"))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
         self.vault, self.db = self.root / "vault", self.root / "db"
         self.vault.mkdir()
         for name, body in {
@@ -345,6 +376,27 @@ class Script(unittest.TestCase):
         lines = out.splitlines()
         self.assertIn("running_elsewhere", lines[0])
         self.assertEqual(lines[1:], ["(1, 3)", "(3, 3)"])
+
+    def test_watch_takes_an_edited_note(self):
+        self.script("index")
+        with open(self.root / "log", "w") as log:
+            p = subprocess.Popen(["uv", "run", "-q", "--script", str(SEARCH / "vsearch.py"), "watch", "-v"], env=self.env,
+                                 stdout=log, stderr=log)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.terminate)
+        log = lambda: (self.root / "log").read_text(encoding="utf-8")  # noqa: E731
+        self.wait(lambda: "watching" in log())
+        (self.vault / "Bread.md").write_text("# Bread\n\nSourdough needs a starter.\n", encoding="utf-8")
+        self.wait(lambda: "Bread.md" in log())
+        self.assertNotIn("Error", log())
+        self.assertEqual(self.hits("sourdough", "--mode", "fts")[0]["path"], "Bread.md")
+
+    def wait(self, done):
+        for _ in range(100):
+            if done():
+                return
+            time.sleep(0.3)
+        self.fail("waited 30 seconds")
 
     def test_an_index_from_before_0_4_0(self):
         self.python(

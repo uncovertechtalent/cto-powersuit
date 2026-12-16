@@ -217,10 +217,14 @@ def embed_dim() -> int | None:
     return _DIM
 
 
+def _space() -> str:
+    return ve.space_of(EMBED_MODEL, OLLAMA_URL, OLLAMA_EMBED_MODEL)
+
+
 def _new_vec_table(conn: sqlite3.Connection) -> None:
     """An empty table for the configured model. With an unknown model the table stays empty and belongs to none."""
     dim = embed_dim()
-    space = ve.space_of(EMBED_MODEL, OLLAMA_URL) if dim else "none"
+    space = _space() if dim else "none"
     conn.execute("DROP TABLE IF EXISTS section_vecs")
     conn.execute("CREATE VIRTUAL TABLE section_vecs USING vec0("
                  f"rowid INTEGER PRIMARY KEY, embedding FLOAT[{dim or ve.NOMIC_DIM}])")
@@ -232,7 +236,7 @@ def _space_matches(conn: sqlite3.Connection) -> bool:
     """True when the stored vectors come from the configured model. An index from before vault 0.4.0 names no model;
     its vectors are nomic's, the only model it could store."""
     row = conn.execute("SELECT v FROM _meta WHERE k='embed_space'").fetchone()
-    return (row[0] if row else ve.NOMIC) == ve.space_of(EMBED_MODEL, OLLAMA_URL)
+    return (row[0] if row else ve.NOMIC) == _space()
 
 
 def _use_configured_model(conn: sqlite3.Connection) -> bool:
@@ -245,7 +249,7 @@ def _use_configured_model(conn: sqlite3.Connection) -> bool:
     n = conn.execute("SELECT count(*) FROM section_vecs").fetchone()[0]
     _new_vec_table(conn)
     if n:
-        print(f"embedding model changed to {ve.space_of(EMBED_MODEL, OLLAMA_URL)}: {n} sections get a new vector; "
+        print(f"embedding model changed to {_space()}: {n} sections get a new vector; "
               "keyword search works meanwhile", file=sys.stderr)
     return True
 
@@ -773,7 +777,7 @@ def _store(conn: sqlite3.Connection, batch: list[tuple], vectors: list) -> int:
     SQLite can give a freed rowid to another section, so a vector is stored only where the text is still the same."""
     n = 0
     conn.execute("BEGIN IMMEDIATE")
-    for (rowid, title, body, _), emb in zip(batch, vectors):
+    for (rowid, title, body, *_), emb in zip(batch, vectors):
         now = conn.execute("SELECT section_title, body FROM sections_fts WHERE rowid=?", (rowid,)).fetchone()
         if not emb or now is None or tuple(now) != (title, body):
             continue
@@ -818,11 +822,12 @@ def embed_missing(verbose: bool = False) -> dict:
         while True:
             missing = [r for r in conn.execute(
                 """
-                SELECT s.rowid, s.section_title, s.body, s.tags FROM sections_fts s
+                SELECT s.rowid, s.section_title, s.body, s.tags, s.path FROM sections_fts s
                 WHERE s.rowid NOT IN (SELECT rowid FROM section_vecs)
                   AND length(trim(s.body)) > 0
                 """
-            ).fetchall() if _content_hash(r[1], r[2]) not in failed]
+            ).fetchall() if _content_hash(r[1], r[2]) not in failed
+                and not is_excluded_path(r[4]) and not has_excluded_tag(r[3] or "")]
             if not missing:
                 break
             total = len(missing)
@@ -870,8 +875,10 @@ _BUILD_AGAIN = False
 _BUILD_LOCK = threading.Lock()
 
 
-def embed_in_background() -> bool:
-    """Build the missing vectors in a thread of the server. True when a build runs after the call."""
+def embed_in_background(index_first: bool = False) -> bool:
+    """Build the missing vectors in a thread of the server. True when a build runs after the call. A session start has
+    no index run before it, so it asks for one: a note that was made private meanwhile leaves the index before any
+    text goes to the model, which may run on another host (VSEARCH_OLLAMA_URL)."""
     global _BUILD, _BUILD_AGAIN
     conn = get_db()
     try:
@@ -883,8 +890,18 @@ def embed_in_background() -> bool:
 
     def work():
         global _BUILD, _BUILD_AGAIN
+        ready = True
+        if index_first:
+            try:
+                index_vault(embed=False)
+            except Exception as e:
+                ready = False
+                print(f"vault-search: index run at the session start failed, so nothing is embedded: {type(e).__name__}: {e}",
+                      file=sys.stderr)
         while True:
-            _try_embed_missing()
+            if ready:
+                _try_embed_missing()
+            ready = True  # a later round was asked for by vault_reindex, right after its own index run
             with _BUILD_LOCK:
                 if not _BUILD_AGAIN:
                     _BUILD = None
@@ -1525,7 +1542,7 @@ def index(verbose: bool, force: bool, background: bool) -> None:
     index_vault(verbose=verbose, force=force, embed=not background)
     if background:
         log = str(DB) + ".embed.log"
-        with open(log, "w") as out:
+        with open(log, "a") as out:
             subprocess.Popen([sys.executable, os.path.abspath(__file__), "embed"], stdin=subprocess.DEVNULL, stdout=out,
                              stderr=out, start_new_session=True)
         click.echo(f"keyword search is ready; search by meaning is being built in the background (progress: {log})", err=True)
@@ -1666,7 +1683,7 @@ def watch(verbose: bool, initial_index: bool) -> None:
             if should_skip(rel_path):
                 return
             rel = str(rel_path)
-            conn = sqlite3.connect(DB)
+            conn = get_db()
             try:
                 if event_type == "deleted":
                     delete_one(conn, rel)
@@ -1717,7 +1734,7 @@ def serve() -> None:
     """Run as an MCP server (stdio)."""
     mcp = FastMCP("vault-search")
     if DB.is_file():
-        embed_in_background()  # finish a build that an earlier session left incomplete
+        embed_in_background(index_first=True)  # finish a build that an earlier session left incomplete
 
     @mcp.tool()
     def vault_search(
