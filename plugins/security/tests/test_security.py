@@ -3917,6 +3917,45 @@ def pentest_cmd_run_writes_a_whole_record_despite_a_ctrl_c_in_the_write_stretch(
 
 
 @test
+def pentest_artex_task_read_answering_with_a_list_still_writes_aborted_with_the_server_ref():
+    """A server that answers the task read with a non-object (a list) must not escape run() and drop the server ref.
+    The poll loop breaks on it, the task is paused, and the aborted record still names the server task."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    fake = FakeArtex()
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=lambda _: None)
+        real_call = b.call
+
+        def call(method, path, *a, **k):
+            if method == "GET" and path == "/api/tasks/7":
+                return ["not", "an", "object"]  # a malformed task read
+            return real_call(method, path, *a, **k)
+
+        b.call = call
+        if b.preflight(ARTEX_PLAN):
+            return ["pre-flight refused"]
+        try:
+            res = b.run(ARTEX_PLAN)
+        except BaseException as e:
+            return [f"a list task-read answer escaped run(): {type(e).__name__}"]
+        if res.get("state") != "aborted":
+            bad.append(f"a malformed task read must end aborted: {res.get('state')}")
+        if res.get("server") != {"backend": "artex", "ref": "7"}:
+            bad.append(f"the server task must still be recorded: {res.get('server')}")
+        if (res.get("stop") or {}).get("action") != "pause":
+            bad.append(f"the task must still be paused: {res.get('stop')}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
+    return bad
+
+
+@test
 def pentest_artex_ctrl_c_during_the_timeout_pause_is_aborted_not_timeout():
     """Gap: a Ctrl-C during the pause call on the timeout path is not swallowed. The operator asked to stop, so the run
     is recorded aborted, the result fetch is skipped, and the failed pause stays in the record (without the internal
