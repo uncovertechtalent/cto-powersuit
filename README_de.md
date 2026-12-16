@@ -32,7 +32,7 @@ Der CTO-Powersuit ist das Open-Source-Werkzeug hinter CAITO, der Rolle des Fract
 
 Für den zweiten und dritten Weg: [machinebehavior.io/your-next-cto/](https://machinebehavior.io/your-next-cto/).
 
-Fragen, Erfahrungen und Ideen für neue Module: [r/ctopowersuit](https://www.reddit.com/r/ctopowersuit/) auf Reddit. Fehler gehören in die [Issues](https://github.com/uncovertechtalent/cto-powersuit/issues).
+Fragen, Setups und Ideen für neue Module: [r/ctopowersuit](https://www.reddit.com/r/ctopowersuit/) auf Reddit. Fehler gehören in die [Issues](https://github.com/uncovertechtalent/cto-powersuit/issues).
 
 ## Module
 

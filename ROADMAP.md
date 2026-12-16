@@ -56,4 +56,4 @@ From 1.0 on, a team can pin the suite and upgrade without breakage until 2.0. As
 
 ## Suggest a function
 
-[Open an issue](https://github.com/uncovertechtalent/cto-powersuit/issues/new) that says what you could not do and which module you expected to do it, or ask in [r/ctopowersuit](https://www.reddit.com/r/ctopowersuit/) on Reddit. When a function ships, it moves from this page to the changelog.
+[Open an issue](https://github.com/uncovertechtalent/cto-powersuit/issues/new) that says what you could not do and which module you expected to do it. You can also ask in [r/ctopowersuit](https://www.reddit.com/r/ctopowersuit/) on Reddit first; a suggestion we take up gets an issue. When a function ships, it moves from this page to the changelog.
