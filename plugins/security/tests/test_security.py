@@ -4022,6 +4022,20 @@ def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
                 bad.append(f"hand-over must read the sidecar's stop: {out}")
             if not pentest.stopped_by_sidecar(str(rec_path), json.loads(rec_path.read_text())):
                 bad.append("stopped_by_sidecar must see a well-formed sidecar")
+            # validate is a reader too: with the sidecar it must not list "records no stop"
+            baseline = runs / "baseline.json"
+            baseline.write_text(json.dumps({"schema": "pentest-baseline/1", "name": "b",
+                                            "findings": [{"id": "CVE-2026-0001"}]}))
+            code, out = pt_main("validate", str(rec_path), "--baseline", str(baseline))
+            if "records no stop" in out:
+                bad.append(f"validate must read the sidecar's stop: {out}")
+            # a sidecar whose inner run_id does not match the record is not counted by stopped_by_sidecar
+            other = runs / f"{run_id}.stopped.json"
+            other.write_text(json.dumps({"schema": "pentest-stop-marker/1", "run_id": "some-other-run",
+                                         "at": "2026-12-01T09:00:00Z",
+                                         "stops": [{"reason": "manual", "action": "pause", "requested": True, "outcome": "ok"}]}))
+            if pentest.stopped_by_sidecar(str(rec_path), json.loads(rec_path.read_text())):
+                bad.append("a sidecar whose run_id does not match the record must not count")
     finally:
         fake.close()
         os.environ.clear()
@@ -4041,11 +4055,11 @@ def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
 
 
 @test
-def pentest_purple_loop_skips_the_stop_sidecar():
-    """The purple loop reads run records, not the stop sidecar. A `<run_id>.stopped.json` beside a reviewed run must
-    not be parsed as a run record, which would shadow the record's own hash under the same run_id and read as the run
-    'changed after the review'. Copies the passing fixture, drops a sidecar beside the reviewed run, and asserts the
-    loop still passes (without the skip in purple_loop the review of that run would fail on its hash)."""
+def pentest_purple_loop_skips_the_sidecars():
+    """The purple loop reads run records, not the sidecars. A `<run_id>.stopped.json` or `<run_id>.purged.json` beside
+    a reviewed run must not be parsed as a run record: both carry the run's run_id, so without the skip they shadow the
+    record's hash and state under the same key and the review reads as 'changed after the review' / 'ended None'.
+    Copies the passing fixture, drops both sidecars beside the reviewed run, and asserts the loop still passes."""
     import shutil
     bad = []
     src = MODULE / "checks/fixtures/security.purple-loop/pass"
@@ -4053,12 +4067,16 @@ def pentest_purple_loop_skips_the_stop_sidecar():
         root = Path(tmp)
         shutil.copytree(src, root, dirs_exist_ok=True)
         reviewed = "office-tools-20261201T100000Z-aa01"
-        (root / "security/pentest/runs" / f"{reviewed}.stopped.json").write_text(json.dumps(
+        runs = root / "security/pentest/runs"
+        (runs / f"{reviewed}.stopped.json").write_text(json.dumps(
             {"schema": "pentest-stop-marker/1", "run_id": reviewed, "at": "2026-12-01T11:30:00Z",
              "stops": [{"reason": "manual", "action": "pause", "requested": True, "outcome": "ok"}]}))
+        (runs / f"{reviewed}.purged.json").write_text(json.dumps(
+            {"schema": "pentest-purge-marker/1", "run_id": reviewed, "at": "2026-12-05T02:00:00Z",
+             "record": "purge-x.json", "files": []}))
         r = check_rule(purple_check, str(root))
         if r.get("result") != "pass":
-            bad.append(f"the stop sidecar must not break the purple loop: {r.get('result')}: "
+            bad.append(f"the sidecars must not break the purple loop: {r.get('result')}: "
                        f"{[h.get('snippet') for h in r.get('hits', [])]}")
     return bad
 
