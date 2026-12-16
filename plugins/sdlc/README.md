@@ -136,3 +136,7 @@ Enable it with `/gate:add-rule` (path A) on `warn`, with the team's targets unde
 ### Dashboard export
 
 `dora.py --export csv|json [--export-out <file>]` writes a per-period time series for a dashboard: one row per weekly period per metric, with `repo, metric, period_start, period_end, value, target, band, cause`. The `band` is the team's target band (`meets`, `misses`, `n/a`), not a DORA published cluster; `--targets <file>` overrides the band targets. `skills/dora-metrics/grafana-dashboard.json` is a four-tile Grafana dashboard (one trend line and target band per key) that reads the export through the Grafana Infinity datasource (`grafana-infinity-datasource`); set its `datasource` and `dora_url` variables. It holds no secrets or hosts. Each panel's band is drawn at the gate's default target; a team that sets its own targets with `--targets` edits the matching panel threshold by hand (the export carries the chosen target in its `target` column).
+
+## Scrum and Kanban
+
+`scrum-kanban.md` shows how the lifecycle fits a Scrum sprint or a Kanban board: tickets and work items as the backlog, change review and the gate as the Definition of Done, and the DORA metrics as the flow measure. It names what the suite does not provide (sprint ceremonies and estimation for Scrum, WIP limits and per-work-item flow metrics for Kanban) and adds no gate check. Scrum and Kanban are ways of working, not controls.
