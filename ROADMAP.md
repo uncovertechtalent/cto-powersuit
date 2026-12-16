@@ -11,7 +11,6 @@ This release also ships everything under Unreleased in the [changelog](CHANGELOG
 | Function | Module | What it adds |
 |---|---|---|
 | Validated ARTEX run | `security` | A complete `/security:pentest` run on the ARTEX backend that reproduces its baseline through `pentest.py validate`. The adapter is labelled experimental until then. The result holds for the versions and settings we tested, so each team still validates its own setup. |
-| ISO 22301 | `compliance` | Control-map rows for business continuity, with a page that shows which module covers what. |
 
 ## 0.10: data sovereignty, first version
 
