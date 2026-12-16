@@ -246,7 +246,7 @@ def vsearch_applies_the_labels_where_text_leaves_it():
     for fn, names in (("search", ["apply_to_hits"]), ("read_atom", ["with_trust_tags", "fence", "trust_of"]),
                       ("index_one", ["with_trust_tags", "derived_tags"]),
                       ("_ask", ["ask_context", "label_sources", "trust_note", "fence", "note_name", "is_excluded_path", "_frontmatters"]),
-                      ("index_vault", ["trust_of"])):
+                      ("index_vault", ["_index_files"]), ("_index_files", ["trust_of"])):
         for name in names:
             assert called(fns[fn], name), f"{fn} does not call {name}"
     ask_labels = [n for n in ast.walk(fns["_ask"]) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "label_sources"]
