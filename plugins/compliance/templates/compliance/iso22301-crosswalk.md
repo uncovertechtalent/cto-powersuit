@@ -31,14 +31,14 @@ The `reliability` module covers service continuity for the data half only. This 
 | 5.3 | `/reliability:incident`, `/reliability:on-call` | `incidents/log/<id>.md`, `docs/sre/on-call.md` | Incident roles and the on-call rotation only. |
 | 6.1.1 | none | none | No module leaves a record. |
 | 6.1.2 | none | none | No module leaves a record. |
-| 6.2.1 | `/reliability:slo`, `/reliability:nines-per-service`, `/reliability:backup-inventory` | `services/<id>.yml`, `docs/sre/slo-<id>.md`, `docs/sre/backups.md` | An availability target and a restore time target per service or data store; no objectives for the business. |
+| 6.2.1 | `/reliability:slo`, `/reliability:nines-per-service`, `/reliability:backup-inventory` | `services/<id>.yml`, `docs/sre/slo-<id>.md`, `docs/sre/backups.md` | An availability target and a restore time target per service or data store. |
 | 6.2.2 | none | none | No module leaves a record. |
 | 6.3 | none | none | No module leaves a record. |
 | 7.1 | none | none | No module leaves a record. |
-| 7.2 | `compliance.competence` | `compliance/competence-register.csv` | Security roles by default; the team adds continuity roles. |
+| 7.2 | `compliance.competence` | `compliance/competence-register.csv` | Security roles by default; the team adds other roles. |
 | 7.3 | none | none | No module leaves a record. |
-| 7.4 | `/reliability:incident`, `/reliability:status-page` | `incidents/incidents.json`, the status page | Updates about an incident to users; no plan for staff, suppliers, or authorities. |
-| 7.5 | `docs.review` | `docs/` | Pages with an owner and review dates; no document control beyond git. |
+| 7.4 | `/reliability:incident`, `/reliability:status-page` | `incidents/incidents.json`, the status page | Updates about an incident to users. |
+| 7.5 | `docs.review` | `docs/` | Pages with an owner and review dates. |
 | 8.1 | none | none | No module leaves a record. |
 | 8.2.1 | none | none | No module leaves a record. |
 | 8.2.2 | none | none | No module leaves a record. |
@@ -47,23 +47,23 @@ The `reliability` module covers service continuity for the data half only. This 
 | 8.3.2 | none | none | No module leaves a record. |
 | 8.3.3 | none | none | No module leaves a record. |
 | 8.3.4 | none | none | No module leaves a record. |
-| 8.3.5 | `/reliability:backup-inventory`, `reliability.backup-inventory` | `docs/sre/backups.md` | Backups of data stores only; no solution for a lost site, supplier, or team. |
+| 8.3.5 | `/reliability:backup-inventory`, `reliability.backup-inventory` | `docs/sre/backups.md` | Backups of data stores only. |
 | 8.4.1 | none | none | No module leaves a record. |
 | 8.4.2 | `/reliability:incident`, `/reliability:on-call` | `incidents/log/<id>.md`, `docs/sre/on-call.md` | Severity levels, incident roles, and escalation for services in the catalogue. |
-| 8.4.3 | `observability.alert-routes`, `/reliability:on-call`, `/reliability:status-page` | `observability/prometheus/rules/`, `docs/sre/on-call.md`, the status page | Alerts and pages for user-facing symptoms; no warning from outside the systems. |
-| 8.4.4 | `/docs:runbook`, `/reliability:backup-inventory` | `docs/<space>/runbook-<slug>.md`, `docs/sre/runbook-restore-<store id>.md` | One runbook per symptom or restore; no plan per business activity. |
+| 8.4.3 | `observability.alert-routes`, `/reliability:on-call`, `/reliability:status-page` | `observability/prometheus/rules/`, `docs/sre/on-call.md`, the status page | Alerts and pages for user-facing symptoms. |
+| 8.4.4 | `/docs:runbook`, `/reliability:backup-inventory` | `docs/<space>/runbook-<slug>.md`, `docs/sre/runbook-restore-<store id>.md` | One runbook per symptom or restore. |
 | 8.4.5 | `/reliability:backup-inventory`, `reliability.backup-inventory` | `docs/sre/backups.md`, `docs/sre/runbook-restore-<store id>.md` | Restoring data stores only. |
-| 8.5 | `/handover:runs-without-me`, `/reliability:backup-inventory` | `docs/handover.md`, the restore test log in `docs/sre/backups.md` | Staged incident and restore runs for a handover, and restore tests per store; no exercise schedule and no scenario of a lost site, supplier, or team. |
+| 8.5 | `/handover:runs-without-me`, `/reliability:backup-inventory` | `docs/handover.md`, the restore test log in `docs/sre/backups.md` | Staged incident and restore runs for a handover, and restore tests per store. |
 | 8.6 | `reliability.backup-inventory`, `/docs:review-sweep`, `docs.review` | `docs/sre/backups.md`, `docs/` | Restore tests that are recent, passed, and within target; pages checked against the system they describe. |
-| 9.1.1 | `/reliability:slo`, `observability.alert-routes` | `docs/sre/slo-<id>.md`, `observability/prometheus/rules/` | Service availability; no measure of recovery against a continuity objective. |
+| 9.1.1 | `/reliability:slo`, `observability.alert-routes` | `docs/sre/slo-<id>.md`, `observability/prometheus/rules/` | Service availability. |
 | 9.1.2 | `/reliability:postmortem`, `reliability.backup-inventory` | `docs/sre/postmortem-<incident id>.md`, `docs/sre/backups.md` | Per incident and per data store. |
 | 9.2.1 | none | none | No module leaves a record. |
 | 9.2.2 | none | none | No module leaves a record. |
 | 9.3.1 | none | none | No module leaves a record. |
 | 9.3.2 | none | none | No module leaves a record. |
 | 9.3.3 | none | none | No module leaves a record. |
-| 10.1 | `/reliability:postmortem`, `/reliability:incident` | `docs/sre/postmortem-<incident id>.md`, `incidents/log/<id>.md` | Action items per incident; no record of a nonconformity with the management system. |
-| 10.2 | `/reliability:postmortem` | `docs/sre/postmortem-<incident id>.md` | Action items per incident, and the error-budget policy; no improvement plan. |
+| 10.1 | `/reliability:postmortem`, `/reliability:incident` | `docs/sre/postmortem-<incident id>.md`, `incidents/log/<id>.md` | Action items per incident. |
+| 10.2 | `/reliability:postmortem` | `docs/sre/postmortem-<incident id>.md` | Action items per incident, and the error-budget policy. |
 
 ## What no module records
 
