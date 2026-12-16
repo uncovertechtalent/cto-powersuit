@@ -4,6 +4,7 @@
 - every plugin folder has a marketplace entry, and every entry's skills array matches its skills folders;
 - every plugin has a table row and an install line in README.md and README_de.md;
 - the code blocks of README.md and README_de.md are identical;
+- the MODULES and INSTALL lists of assets/animation/canary-suit-up.html match the Modules table of README.md;
 - every plugin README has exactly one line that starts with "Demo:";
 - every SKILL.md (and the vestige output-filter template) ends with the overlay section;
 - no __pycache__ folder sits in the tree.
@@ -44,6 +45,19 @@ def main():
     blocks = {f: re.findall(r"```.*?```", t, re.S) for f, t in readmes.items()}
     if blocks["README.md"] != blocks["README_de.md"]:
         problems.append("README.md and README_de.md: code blocks differ")
+    anim = REPO / "assets/animation/canary-suit-up.html"
+    if anim.is_file():
+        page = anim.read_text()
+        section = re.search(r"^## Modules\n(.*?)^## ", readmes["README.md"], re.S | re.M)
+        table = set(re.findall(r"^\| `([a-z-]+)` \|", section.group(1), re.M)) if section else set()
+        for key in ("MODULES", "INSTALL"):
+            m = re.search(rf"const {key} = \[([^\]]*)\]", page)
+            if not m:
+                problems.append(f"{anim.relative_to(REPO)}: no {key} list")
+                continue
+            names = {n.lower() for n in re.findall(r"'([^']+)'", m.group(1))}
+            if names != table:
+                problems.append(f"{anim.relative_to(REPO)}: {key} differs from the README Modules table: {sorted(names ^ table)}")
     for name in folders:
         rd = REPO / "plugins" / name / "README.md"
         n = len(re.findall(r"^Demo:", rd.read_text(), re.M)) if rd.is_file() else 0
