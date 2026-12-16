@@ -613,6 +613,11 @@ def text(rel):
     return (REPO / rel).read_text()
 
 
+def waiting():
+    """The entries that wait for a release: one file per pull request in changelog.d/, whose README is not one."""
+    return "".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "changelog.d").glob("*.md")) if p.name != "README.md")
+
+
 @test
 def docs_say_what_the_importer_does():
     skill = text("plugins/vault/skills/reference-pack/SKILL.md")
@@ -649,9 +654,9 @@ def skill_is_listed_and_versioned():
     assert "./skills/reference-pack" in vault["skills"], vault["skills"]
     version = json.loads(text("plugins/vault/.claude-plugin/plugin.json"))["version"]
     assert tuple(int(x) for x in version.split(".")) > (0, 1, 0), version
-    # The entry that introduced the skill names it; it sits under Unreleased until a release moves it under
-    # a version heading, and later vault versions need no entry of their own for it.
-    entries = [l for l in text("CHANGELOG.md").splitlines() if l.startswith("- `vault` ") and "reference-pack" in l]
+    # The entry that introduced the skill names it; it waits in changelog.d/ until a release moves it under
+    # a version heading in CHANGELOG.md, and later vault versions need no entry of their own for it.
+    entries = [l for l in (text("CHANGELOG.md") + waiting()).splitlines() if l.startswith("- `vault` ") and "reference-pack" in l]
     assert entries, "a CHANGELOG entry of the vault plugin names reference-pack"
     logged = max(tuple(int(x) for x in l.split("`vault` ", 1)[1].split(":", 1)[0].split(".")) for l in entries)
     assert tuple(int(x) for x in version.split(".")) >= logged, (version, logged)

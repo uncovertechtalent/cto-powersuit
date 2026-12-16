@@ -12,4 +12,4 @@ A pull request that a user of the suite will notice adds one file here and leave
 - `vault` 0.3.2: what was wrong, and what happens now.
 ```
 
-`python3 scripts/changelog.py show` prints what the next release would say. At the release, `python3 scripts/changelog.py assemble --version x.y.z` moves every entry into `CHANGELOG.md` and deletes the files. CI ([`scripts/check_release.py`](../scripts/check_release.py)) fails a file in another form, entries under `## Unreleased` in `CHANGELOG.md`, and a release that leaves files here.
+`python3 scripts/changelog.py show` prints what the next release would say. At the release, `python3 scripts/changelog.py assemble --version x.y.z` moves every entry into `CHANGELOG.md` and deletes the files. Push the tag right after the release is merged: between the two, CI fails every pull request that has a file here. CI ([`scripts/check_release.py`](../scripts/check_release.py)) fails a file in another form, entries under `## Unreleased` in `CHANGELOG.md`, and a release that leaves files here.

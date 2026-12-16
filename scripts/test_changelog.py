@@ -64,10 +64,17 @@ class Form(Case):
         self.write("changelog.d/notes.txt", "x")
         self.assertEqual(len(changelog.read(self.root)[1]), 2)
 
+    def test_stray_local_files_are_not_entries(self):
+        self.write("changelog.d/.DS_Store", "x")
+        self.write("changelog.d/a.md~", "x")
+        self.assertEqual((changelog.fragments(self.root), changelog.read(self.root)[1]), ([], []))
+
     def test_unreleased_entries(self):
         self.assertFalse(changelog.unreleased_entries(HEAD + OLD))
         self.assertTrue(changelog.unreleased_entries("## Unreleased\n\n### Added\n\n- x\n\n" + OLD))
-        self.assertTrue(changelog.unreleased_entries("## Unreleased\n\n- x\n"))
+        for line in ("- x", "+ x", "1. x", "A sentence on its own.", "- see changelog.d/"):
+            self.assertTrue(changelog.unreleased_entries(f"## Unreleased\n\n{line}\n"), line)
+        self.assertTrue(changelog.unreleased_entries("## Unreleased\n\nSee changelog.d/.\nAnd more.\n"))
 
 
 class Release(Case):
@@ -90,6 +97,12 @@ class Release(Case):
             self.assertTrue(changelog.assemble(self.root, version, date))
             self.assertEqual(self.read(), HEAD + OLD)
             self.assertTrue((self.root / "changelog.d/good.md").is_file())
+
+    def test_a_plugin_without_a_version_is_a_fault(self):
+        self.write("plugins/a/.claude-plugin/plugin.json", json.dumps({"name": "a"}))
+        self.write("changelog.d/a.md", "### Added\n\n- x\n")
+        self.assertIn("no version", changelog.assemble(self.root, "0.2.0", "2026-12-16")[0])
+        self.assertEqual(self.read(), HEAD + OLD)
 
     def test_nothing_to_release(self):
         self.assertIn("no entry to release", changelog.assemble(self.root, "0.2.0", "2026-12-16")[0])

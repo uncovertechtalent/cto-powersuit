@@ -26,9 +26,12 @@ VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 
 def fragments(repo):
-    """The changelog files, sorted by name. The README explains the folder and is not one of them."""
+    """The changelog files, sorted by name. The README explains the folder and is not one of them; hidden files and
+    editor backups (.DS_Store, x.md~) are nobody's entry."""
     folder = Path(repo) / FOLDER
-    return sorted(p for p in folder.iterdir() if p.name != "README.md") if folder.is_dir() else []
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.iterdir() if p.name != "README.md" and not p.name.startswith(".") and not p.name.endswith("~"))
 
 
 def parse(text):
@@ -76,9 +79,10 @@ def read(repo):
 
 
 def unreleased_entries(text):
-    """True when '## Unreleased' of CHANGELOG.md holds a heading or an entry; a line that points here is fine."""
+    """True when '## Unreleased' of CHANGELOG.md holds more than the one line that points to changelog.d/."""
     m = UNRELEASED.search(text)
-    return bool(m and re.search(r"^(#|[-*] )", m.group(1), re.M))
+    lines = [l for l in m.group(1).splitlines() if l.strip()] if m else []
+    return bool(lines) and not (len(lines) == 1 and FOLDER + "/" in lines[0] and lines[0][0].isalpha())
 
 
 def body(merged):
@@ -88,7 +92,7 @@ def body(merged):
 def versions(repo):
     out = []
     for pj in sorted(Path(repo).glob("plugins/*/.claude-plugin/plugin.json")):
-        out.append(f"{pj.parent.parent.name} {json.loads(pj.read_text(encoding='utf-8'))['version']}")
+        out.append(f"{pj.parent.parent.name} {json.loads(pj.read_text(encoding='utf-8')).get('version', '?')}")
     return "Plugin versions: " + ", ".join(out) + "." if out else ""
 
 
@@ -113,9 +117,12 @@ def assemble(repo, version, date):
         problems.append(f"CHANGELOG.md: {version} is already there")
     if not any(merged.values()) and not problems:
         problems.append(f"{FOLDER}/ has no entry to release")
+    line = versions(repo)
+    if "?" in line:
+        problems.append("a plugin.json has no version; scripts/check_release.py names it")
     if problems:
         return problems
-    parts = [f"## [{version}] - {date}", versions(repo), body(merged)]
+    parts = [f"## [{version}] - {date}", line, body(merged)]
     cl.write_text(text[:m.end()] + "\n\n".join(p for p in parts if p) + "\n\n" + text[m.end():], encoding="utf-8")
     for p in fragments(repo):
         p.unlink()
