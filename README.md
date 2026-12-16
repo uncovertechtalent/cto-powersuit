@@ -28,6 +28,8 @@ The CTO powersuit is the open-source toolkit behind CAITO, the fractional Chief 
 
 For the second and third way: [machinebehavior.io/your-next-cto/](https://machinebehavior.io/your-next-cto/).
 
+Questions, setups, and ideas for new modules: [r/ctopowersuit](https://www.reddit.com/r/ctopowersuit/) on Reddit. Bugs go to the [issues](https://github.com/uncovertechtalent/cto-powersuit/issues).
+
 ## Modules
 
 | Plugin | What it does | Needs |
