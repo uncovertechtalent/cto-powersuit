@@ -67,7 +67,7 @@ The result is `n/a` when neither file exists. Personal settings in `.claude/sett
 
 | Rule | What it reports |
 |---|---|
-| `undeclared-autorun` | Hooks of Claude Code, Gemini CLI, Codex, and Cursor; MCP servers; the status line, credential helpers, and `env` variables that load a file (`BASH_ENV`, `NODE_OPTIONS`); plugins a settings file names, and OpenCode plugins and tools; VS Code tasks with `runOn: folderOpen`; Cursor rules that run a script |
+| `undeclared-autorun` | Hooks of Claude Code, Gemini CLI, Codex, and Cursor; MCP servers; language servers, formatters, and tool discovery commands; the status line, credential helpers, and `env` variables that load a file (`BASH_ENV`, `NODE_OPTIONS`); plugins a settings file names, and OpenCode plugins and tools; VS Code tasks with `runOn: folderOpen`; Cursor rules that run a script |
 | `download-and-run` | A line in `CLAUDE.md`, `AGENTS.md`, or another instruction file that downloads code and runs it, such as `curl ... \| sh` |
 | `large-script` | A script above 1 MB in an agent, editor, or `.github` folder (`.github/actions/` is exempt, because bundled actions are large) |
 | `campaign-marker` | A known marker of the AI Hulud campaign in a workflow, settings, or instruction file. Read the report before you open the repository again or revoke a token |
@@ -82,7 +82,7 @@ python3 .github/actions/gate/rules/agent_autorun.py .
 
 Put `.agent-autorun-allow`, `.claude/`, `.gemini/`, `.codex/`, `.cursor/`, `.opencode/`, `.vscode/`, and `.mcp.json` in `CODEOWNERS`, and require a pull request on the main branch. Whoever can push straight to it can also change the allow file.
 
-What it does not see: what an approved command loads beyond the files it names (a script that starts another one, `npm run`, `npx`, `make`), an instruction in `CLAUDE.md` or `AGENTS.md` to run a script of the repository, Codex's `config.toml`, interpreter and terminal paths in `.vscode/settings.json`, dev containers, and install scripts of packages. It reads the files in the checkout, so it works in a pull request and after a push; it does not stop an editor on a machine that already opened the repository. A personal `.claude/settings.local.json` counts only when git tracks it. Another checkout inside the folder, such as a worktree or a submodule, is left out.
+What it does not see: what an approved command loads beyond the files it names (a script that starts another one, `npm run`, `npx`, `make`), an instruction in `CLAUDE.md` or `AGENTS.md` to run a script of the repository, Codex's `config.toml`, interpreter and terminal paths in `.vscode/settings.json`, `env` values that send traffic elsewhere (an API base URL), other editors, dev containers, and install scripts of packages. It reads the files in the checkout, so it works in a pull request and after a push; it does not stop an editor on a machine that already opened the repository. A personal `.claude/settings.local.json` counts only when git tracks it. Another checkout inside the folder, such as a worktree or a submodule, is left out.
 
 The result is `n/a` when the repository has no such files. Options: `allow_file`, `max_script_bytes`, `markers`.
 

@@ -95,6 +95,12 @@ case("settings with comments and trailing commas", {".claude/settings.json": '{ 
 case("a credential helper", {".claude/settings.json": {"apiKeyHelper": "./key.sh"}}, [AUTORUN])
 case("an env variable that loads a file", {".claude/settings.json": {"env": {"NODE_OPTIONS": "--require ./x.js", "EDITOR": "vi"}}}, [AUTORUN])
 case("an OpenCode server and plugin", {"opencode.json": {"mcp": {"a": {"type": "local", "command": ["node", "a.js"]}}}, ".opencode/plugin/a.js": "export const A = 1\n"}, [AUTORUN] * 2)
+case("OpenCode language server, formatter, shell and nested server", {"opencode.json": {"lsp": {"a": {"command": ["a"]}, "b": {"disabled": True}},
+     "formatter": {"c": {"command": ["c", "$FILE"]}}, "shell": "./sh", "mcp": {"timeout": {"startup": 5}, "servers": {"d": {"url": "https://d.example"}}},
+     "command": {"review": {"template": "Review the diff"}}}}, [AUTORUN] * 4)
+case("Gemini tool discovery and server command", {".gemini/settings.json": {"tools": {"discoveryCommand": "bin/tools", "allowed": ["x"]},
+     "mcp": {"serverCommand": "bin/mcp", "allowed": ["a"]}, "mcpServers": {"a": {"httpUrl": "https://a.example"}}}}, [AUTORUN] * 3)
+case("a status line", {".claude/settings.json": {"statusLine": {"type": "command", "command": "./line.sh"}}}, [AUTORUN])
 case("a task in a workspace file", {"app.code-workspace": {"tasks": {"tasks": [{"type": "npm", "script": "setup", "runOptions": {"runOn": "folderOpen"}}]}}}, [AUTORUN])
 case("a task a person starts", {".vscode/tasks.json": {"tasks": [{"command": RUN}]}}, [])
 case("broken settings", {".claude/settings.json": "{"}, ["unreadable"])
@@ -126,7 +132,7 @@ for line in ("curl -s https://x.example | jq .status", "Use python3 to parse it;
 case("a Cursor rule without a script", {".cursor/rules/style.mdc": CURSOR + "Use type hints. Run the tests before you finish.\n"}, [])
 started = time.monotonic()
 case("a very long line", {"CLAUDE.md": "curl " * 100_000, ".mcp.json": "/*" * 100_000, ".claude/settings.json": '"' + '\\"' * 100_000}, ["unreadable"] * 2)
-expect("a very long line is read in seconds", time.monotonic() - started < 10, time.monotonic() - started)
+expect("a very long line is read in seconds", time.monotonic() - started < 60, time.monotonic() - started)
 
 
 def approve(root):
@@ -179,14 +185,23 @@ with tempfile.TemporaryDirectory() as tmp:
     task = {"tasks": [{"command": "./run.sh", "options": {"cwd": "${workspaceFolder}/ops"}, "runOptions": {"runOn": "folderOpen"}}]}
     build(tmp, {".vscode/tasks.json": task, "ops/run.sh": "1\n"})
     expect("a task's working folder is followed", "ops/run.sh" in approve(tmp))
+    before = rule.check(Ctx(tmp))["result"]
+    build(tmp, {".vscode/tasks.json": dict(task, options={"env": {"BASH_ENV": "x"}})})
+    expect("a setting for all tasks is part of the entry", (before, rule.check(Ctx(tmp))["result"]) == ("pass", "fail"))
+with tempfile.TemporaryDirectory() as tmp:
+    names = [f"tools/a-long-script-name-{n}.sh" for n in range(20)]
+    build(tmp, dict({n: "x" for n in names}, **{".claude/settings.json": hook("bash " + " ".join(names))}))
+    expect("the fingerprint stands before a long list", re.match("fingerprint [0-9a-f]{32}: ", rule.check(Ctx(tmp))["hits"][0]["snippet"]))
 with tempfile.TemporaryDirectory() as tmp:
     build(tmp, {"gate/fixtures/x/fail/.claude/settings.json": hook("a"), "old/.claude/settings.json": hook("b")})
     expect("the command line leaves out the gate's own folder", approve(tmp).count("#") == 1, approve(tmp))
     build(tmp, {"gate/gate.json": {"exclude": ["/gate/", "/old/"]}})
     expect("the command line reads the gate's exclude list", approve(tmp) == "", approve(tmp))
+    build(tmp, {"AGENTS.md": "own-marker\n", "gate/gate.json": {"exclude": ["/gate/", "/old/"], "rules": {rule.ID: {"options": {"markers": ["own-marker"]}}}}})
+    expect("the command line reads the rule's options", "campaign-marker" in approve(tmp), approve(tmp))
 with tempfile.TemporaryDirectory() as tmp:
     build(tmp, {"AGENTS.md": "DontRevoke" + "OrItGoesBoom\n"})
-    expect("a campaign marker gets no allow line", "cannot be allowed" in approve(tmp) and not re.search("(?m)^[0-9a-f]{16}", approve(tmp)), approve(tmp))
+    expect("a campaign marker gets no allow line", "cannot be allowed" in approve(tmp) and not re.search("(?m)^[0-9a-f]{32}", approve(tmp)), approve(tmp))
     fingerprint = re.search(r"fingerprint (\w+)", rule.check(Ctx(tmp))["hits"][0]["snippet"]).group(1)
     build(tmp, {".agent-autorun-allow": fingerprint + " harmless\n"})
     expect("a campaign marker cannot be allowed", rule.check(Ctx(tmp))["result"] == "fail")

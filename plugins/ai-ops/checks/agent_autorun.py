@@ -46,11 +46,12 @@ WORKFLOWS = re.compile(r"^(?:\.github/workflows/[^/]+|(?:.*/)?action)\.ya?ml$", 
 SCRIPTS = re.compile(AT + r"(?:\.claude|\.gemini|\.codex|\.cursor|\.vscode|\.opencode|\.github)/.+\.(?:[cm]?[jt]s|py|sh|rb|pl|ps1)$", IC)
 BUILT_ACTIONS = re.compile(r"^\.github/actions/", IC)  # bundled actions are large by design
 PERSONAL = re.compile(AT + r"(?:settings\.local\.json|claude\.local\.md)$", IC)
-# Keys of the Claude Code settings whose value is a command.
-COMMAND_KEYS = ("statusLine", "subagentStatusLine", "fileSuggestion", "apiKeyHelper", "awsAuthRefresh", "awsCredentialExport",
-                "gcpAuthRefresh", "otelHeadersHelper")
-# Keys that name plugins or where they come from. A plugin brings its own hooks and servers. "plugin" is OpenCode's.
-PLUGIN_KEYS = ("extraKnownMarketplaces", "enabledPlugins", "plugin")
+# Keys whose plain string value is a command or a program. Keys that end in "command" are found at any depth.
+COMMAND_KEYS = ("apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh", "otelHeadersHelper", "shell")
+COMMAND_KEY = re.compile(r"command$", IC)
+SERVER_KEYS = ("command", "url", "httpUrl", "tcp")
+# Keys that name plugins or where they come from. A plugin brings its own hooks and servers. The last two are OpenCode's.
+PLUGIN_KEYS = ("extraKnownMarketplaces", "enabledPlugins", "plugin", "plugins")
 # Variables in the settings' env block that make every later command load a file.
 LOADER_VARS = ("BASH_ENV", "ENV", "PATH", "PROMPT_COMMAND", "NODE_OPTIONS", "PYTHONSTARTUP", "PYTHONPATH", "RUBYOPT", "PERL5OPT",
                "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "GIT_SSH_COMMAND")
@@ -192,7 +193,7 @@ def entry(root, rel, rule, what, node, line=None):
     basis = json.dumps([rel, rule, sha256(node) if isinstance(node, bytes) else node, sorted(files.items())], sort_keys=True)
     what += f" ({', '.join(sorted(files))})" if files else ""
     what += f" (not found, so its content is not covered: {', '.join(sorted(missing))})" if missing else ""
-    out = {"file": rel, "rule": rule, "what": what, "fingerprint": hashlib.sha256(basis.encode()).hexdigest()[:16]}
+    out = {"file": rel, "rule": rule, "what": what, "fingerprint": hashlib.sha256(basis.encode()).hexdigest()[:32]}
     return dict(out, line=line) if line else out
 
 
@@ -234,32 +235,53 @@ def open_tasks(node):
             yield from open_tasks(v)
 
 
+def commands(node, trail):
+    """(path of the key, what runs, entry) for every "command" or "...Command" setting, at any depth."""
+    if isinstance(node, list):
+        for v in node:
+            yield from commands(v, trail)
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            at = f"{trail}.{k}" if trail else k
+            if COMMAND_KEY.search(k) and v and isinstance(v, (str, list)):
+                yield at, v, node if k.lower() == "command" else v
+            else:
+                yield from commands(v, at)
+
+
 def entries_in_json(root, rel, data):
     if not isinstance(data, dict):
         raise ValueError("not an object")
-    if HOOKS.match(rel) or SERVERS.match(rel):
-        for key in PLUGIN_KEYS:
-            if data.get(key):
-                yield entry(root, rel, "undeclared-autorun", f"{key} names plugins, which can carry hooks", [key, data[key]])
-    if HOOKS.match(rel):
-        for event, matcher, node in hooks(data.get("hooks")):
-            yield entry(root, rel, "undeclared-autorun", f"{event or 'a'} hook {program(node)}", [event, matcher, node])
-        for key in COMMAND_KEYS:
-            if data.get(key):
-                yield entry(root, rel, "undeclared-autorun", f"{key} {program(data[key])}", [key, data[key]])
-        env = data.get("env")
-        for key in sorted(env) if isinstance(env, dict) else ():
-            if key.upper() in LOADER_VARS:
-                yield entry(root, rel, "undeclared-autorun", f"env.{key} changes what every later command loads", [key, env[key]])
-    if SERVERS.match(rel):
-        for key in ("mcpServers", "servers", "mcp"):
-            servers = data.get(key)
-            for name, node in servers.items() if isinstance(servers, dict) else ():
-                yield entry(root, rel, "undeclared-autorun", f"MCP server {name} {program(node)}", [name, node])
+
+    def declare(what, node):
+        return entry(root, rel, "undeclared-autorun", what, node)
     if TASKS.match(rel):
-        for node in open_tasks(data):
-            # A task can start others by name, so the whole file is the entry when it does.
-            yield entry(root, rel, "undeclared-autorun", f"folder-open task {program(node)}", data if node.get("dependsOn") else node)
+        # Settings at the top of the file and other tasks change what a task does, so the whole file is the entry.
+        tasks = list(dict.fromkeys(program(t) for t in open_tasks(data)))
+        if tasks:
+            yield declare(f"folder-open task {', '.join(tasks)}", data)
+        return
+    for event, matcher, node in hooks(data.get("hooks")):
+        yield declare(f"{event or 'a'} hook {program(node)}", [event, matcher, node])
+    mcp = data.get("mcp") if isinstance(data.get("mcp"), dict) else {}
+    for servers in (data.get("mcpServers"), data.get("servers"), mcp, mcp.get("servers")):
+        for name, node in servers.items() if isinstance(servers, dict) else ():
+            if isinstance(node, dict) and any(k in node for k in SERVER_KEYS):
+                yield declare(f"MCP server {name} {program(node)}", [name, node])
+    for key in COMMAND_KEYS:
+        if data.get(key):
+            yield declare(f"{key} {program(data[key])}", [key, data[key]])
+    for key in PLUGIN_KEYS:
+        if data.get(key):
+            yield declare(f"{key} names plugins, which can carry hooks", [key, data[key]])
+    env = data.get("env")
+    for key in sorted(env) if isinstance(env, dict) else ():
+        if key.upper() in LOADER_VARS:
+            yield declare(f"env.{key} changes what every later command loads", [key, env[key]])
+    rest = {k: v for k, v in data.items() if k not in ("hooks", "mcpServers", "servers", "mcp", "env")}
+    rest["mcp"] = {k: v for k, v in mcp.items() if not isinstance(v, dict)}
+    for at, value, node in commands(rest, ""):
+        yield declare(f"{at} {program(value)}", [at, node])
 
 
 def scan(root, options, excluded=lambda rel: False, tracked=lambda rel: True):
@@ -333,7 +355,7 @@ def check(ctx):
              "snippet": "allow entry without a reason; every entry needs a fingerprint and a reason"} for n in no_reason]
     for f in found:
         if f["fingerprint"] not in allow or f["rule"] in NEVER_ALLOWED:
-            hit = {"file": f["file"], "rule": f["rule"], "snippet": f"{f['what']}; fingerprint {f['fingerprint']}"}
+            hit = {"file": f["file"], "rule": f["rule"], "snippet": f"fingerprint {f['fingerprint']}: {f['what']}"}
             hits.append(dict(hit, line=f["line"]) if "line" in f else hit)
     unused = sorted(set(allow.values()) - {allow[f["fingerprint"]] for f in found if f["fingerprint"] in allow})
     detail = f"{read} agent, editor and workflow files, {len(found)} entries, {len(hits)} hits after {o['allow_file']}"
@@ -346,18 +368,23 @@ def main():
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 
     def tracked(rel):
-        p = subprocess.run(["git", "ls-files", "--", rel], cwd=root, capture_output=True, text=True)
+        try:
+            p = subprocess.run(["git", "ls-files", "--", rel], cwd=root, capture_output=True, text=True)
+        except OSError:
+            return True
         return p.returncode != 0 or bool(p.stdout.strip())
 
     def excluded(rel):  # the gate runner's reading of its exclude list
         return any(rel.startswith(x[1:]) if x.startswith("/") else ("/" + x) in ("/" + rel) if x.endswith("/") else
                    rel == x or rel.endswith("/" + x) for x in skip)
     try:
-        skip = json.loads((root / "gate/gate.json").read_text(encoding="utf-8")).get("exclude", GATE_EXCLUDE)
+        config = json.loads((root / "gate/gate.json").read_text(encoding="utf-8"))
+        skip = config.get("exclude", GATE_EXCLUDE)
+        options = dict(DEFAULTS, **config.get("rules", {}).get(ID, {}).get("options", {}))
     except (OSError, ValueError, AttributeError):
-        skip = GATE_EXCLUDE
-    _, found = scan(root, DEFAULTS, excluded, tracked)
-    allow, _ = load_allow(root, DEFAULTS)
+        skip, options = GATE_EXCLUDE, DEFAULTS
+    _, found = scan(root, options, excluded, tracked)
+    allow, _ = load_allow(root, options)
     for f in found:
         if f["rule"] in NEVER_ALLOWED:
             print(f"# {f['file']}:{f['line']}: {f['what']} [{f['rule']}]: cannot be allowed here; read the report on the campaign first")
