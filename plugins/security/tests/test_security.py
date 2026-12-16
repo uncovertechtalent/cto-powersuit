@@ -4007,6 +4007,10 @@ def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
                 bad.append(f"the gate must read the sidecar's stop: {out}")
             if "ended timeout" not in out:
                 bad.append(f"a timed-out run must still fail the gate on its state: {out}")
+            # gate on the single record file also pulls in its sibling sidecar
+            code, out = pt_main("gate", str(rec_path))
+            if "records no stop" in out:
+                bad.append(f"gate on a single record file must read the sidecar: {out}")
             # running stop again accumulates a second entry and still leaves the record unchanged
             code, out = pt_main("stop", str(rec_path), "--artex-url", fake.url, "--artex-user", "tester")
             if rec_path.read_bytes() != rec_bytes:
@@ -4036,6 +4040,12 @@ def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
                                          "stops": [{"reason": "manual", "action": "pause", "requested": True, "outcome": "ok"}]}))
             if pentest.stopped_by_sidecar(str(rec_path), json.loads(rec_path.read_text())):
                 bad.append("a sidecar whose run_id does not match the record must not count")
+            # stop refuses to adopt that foreign sidecar rather than relabel it with this run's id
+            code, out = pt_main("stop", str(rec_path), "--artex-url", fake.url, "--artex-user", "tester")
+            if code == 0 or "not this run's stop marker" not in out:
+                bad.append(f"stop must refuse a foreign sidecar: exit {code}: {out}")
+            if json.loads(other.read_text()).get("run_id") != "some-other-run":
+                bad.append("stop must not rewrite the foreign sidecar")
     finally:
         fake.close()
         os.environ.clear()
