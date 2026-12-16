@@ -3853,9 +3853,9 @@ def pentest_cmd_run_writes_a_record_when_a_backend_interrupt_escapes():
 @test
 def pentest_cmd_run_writes_a_whole_record_despite_a_ctrl_c_in_the_write_stretch():
     """Gap: a Ctrl-C after backend.run() returns — in the backstop, the scrub, the artifact writes, trust_of, or the
-    final write — must leave a whole record, not none and not half. cmd_run defers SIGINT over that stretch and writes
-    the record atomically, delivering the interrupt only once the record is on disk. Here run() escapes with one
-    interrupt (the backstop builds the record) and a real SIGINT lands during the build (in describe)."""
+    final write — must leave a whole record, not none and not half. cmd_run defers SIGINT over that stretch, writes the
+    record atomically, and once it is on disk prints where it is and exits 130. Here run() escapes with one interrupt
+    (the backstop builds the record) and a real SIGINT lands during the build, inside the guard (in sha256_file)."""
     import signal as _sig
     bad = []
 
@@ -3876,19 +3876,27 @@ def pentest_cmd_run_writes_a_whole_record_despite_a_ctrl_c_in_the_write_stretch(
             raise KeyboardInterrupt  # the first Ctrl-C: escapes run(), caught by the backstop
 
         def describe(self):
-            os.kill(os.getpid(), _sig.SIGINT)  # a second Ctrl-C lands while the record is being built
             return {"version": "x", "commit": "", "tools": [], "model": {"route": "none", "name": ""}}
 
-    orig = pentest.backend_class
+    def sha_boom(_):
+        os.kill(os.getpid(), _sig.SIGINT)  # a Ctrl-C lands while the record is being built, inside the guard
+        return ""
+
+    orig_bc, orig_sha = pentest.backend_class, pentest.sha256_file
     pentest.backend_class = lambda name: _Escaping
+    pentest.sha256_file = sha_boom
     try:
         with tempfile.TemporaryDirectory() as tmp:
             sc = pt_write_scope(tmp, pt_scope())
             runs = Path(tmp) / "runs"
             try:
-                pt_main("run", sc, "--backend", "tools", "--confirm", "office", "--runs", runs, "--seconds", "600")
-            except KeyboardInterrupt:
-                pass  # the deferred SIGINT is delivered after the record is on disk: expected
+                code, out = pt_main("run", sc, "--backend", "tools", "--confirm", "office", "--runs", runs, "--seconds", "600")
+            except BaseException as e:  # the gap: an unhandled deferred interrupt would escape cmd_run
+                return [f"cmd_run did not handle the deferred interrupt: {type(e).__name__}"]
+            if code != 130:
+                bad.append(f"an interrupt during the build must exit 130: {code}")
+            if "record:" not in out:
+                bad.append(f"the operator must be told where the record is: {out!r}")
             recs = [p for p in (runs.glob("*.json") if runs.is_dir() else [])
                     if not p.name.endswith((".validation.json", ".purged.json", ".stopped.json"))]
             if len(recs) != 1:
@@ -3903,7 +3911,7 @@ def pentest_cmd_run_writes_a_whole_record_despite_a_ctrl_c_in_the_write_stretch(
             if runs.is_dir() and any(".tmp-" in p.name for p in runs.iterdir()):
                 bad.append("a temp file from the atomic write was left behind")
     finally:
-        pentest.backend_class = orig
+        pentest.backend_class, pentest.sha256_file = orig_bc, orig_sha
         _sig.signal(_sig.SIGINT, _sig.default_int_handler)  # restore, in case a handler leaked
     return bad
 
