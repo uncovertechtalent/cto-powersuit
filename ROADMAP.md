@@ -6,6 +6,8 @@ The order is a plan, not a promise. There are no dates: a release ships when its
 
 ## 0.9: a proven pentest function
 
+This release also ships everything under Unreleased in the [changelog](CHANGELOG.md#unreleased).
+
 | Function | Module | What it adds |
 |---|---|---|
 | Validated ARTEX run | `security` | A complete `/security:pentest` run on the ARTEX backend that reproduces its baseline through `pentest.py validate`. The adapter is labelled experimental until then. The result holds for the versions and settings we tested, so each team still validates its own setup. |
@@ -14,7 +16,9 @@ The order is a plan, not a promise. There are no dates: a release ships when its
 
 ## 0.10: data sovereignty, first version
 
-| Function | What it adds |
+A new module with three parts.
+
+| Part | What it adds |
 |---|---|
 | Assess | For each tool: the company behind it, where that company stores the data, and which law applies to it. The team then decides to keep the tool, change its settings, or move. |
 | Build | Reference setups for self-hosted files and mail, code hosting, local AI models, and network access. Each one ships only after a restore from its backup has worked. |
