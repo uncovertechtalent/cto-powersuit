@@ -83,7 +83,7 @@ This is a check of the `vault` search model, not a run of `claude plugin eval`. 
 | AMD EPYC 9V45, AVX-512 VNNI | 1 | 0.9955 | 0.9969 | 0.9981 | 88.3% |
 | AMD EPYC 9V74, AVX-512 VNNI | 2 | 0.9955 | 0.9969 | 0.9981 | 88.3% |
 
-Every vector from the Mac found its own section first, 120 of 120 on each runner. `VSEARCH_E2E=1 python plugins/vault/tests/test_vsearch_embed.py` passed on all six, the German question over English notes among its tests. An index should still be built and searched on the same kind of machine: the five nearest neighbours differ a little between processors.
+Every vector from the Mac found its own section first, 120 of 120 on each runner. `VSEARCH_E2E=1 python plugins/vault/tests/test_vsearch_embed.py` passed on all six, the German question over English notes among its tests. The order of results can differ a little between processors, as the last column shows.
 
 ## Why not in CI
 
