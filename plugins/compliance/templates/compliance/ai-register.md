@@ -11,6 +11,8 @@ One row per AI use. A use is one AI system in one purpose: the same model in two
 
 References are article and annex numbers of Regulation (EU) 2024/1689 (AI Act) as amended. Read the text on EUR-Lex: <https://eur-lex.europa.eu/eli/reg/2024/1689/oj>. This page holds no text of the regulation.
 
+For an AI management system under ISO/IEC 42001, this register is one of the records. The control map (`compliance/control-map.csv`) holds the rows by number, and `/compliance:control-map` copies a crosswalk of the records to `docs/compliance/iso42001-crosswalk.md`.
+
 This triage prepares the question for legal review. A lawyer confirms the classification.
 
 ## AI uses
