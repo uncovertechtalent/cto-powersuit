@@ -4,6 +4,9 @@
 - metadata.version in the marketplace manifest and every plugin.json version read x.y.z;
 - CHANGELOG.md starts with '## Unreleased', its release headings read '## [x.y.z] - YYYY-MM-DD', newest
   first, and the newest one equals metadata.version;
+- entries that wait for a release sit in changelog.d/, one file per pull request in the form scripts/changelog.py
+  reads, never under '## Unreleased' (changelog.d/README.md); a release leaves no file there, which means a commit
+  whose metadata.version is above the newest v* tag, or one that carries a v* tag;
 - metadata.version is not lower than the newest v* tag, and a commit that carries a v* tag carries
   that version in metadata.version;
 - since the newest v* tag, every plugin whose shipped files changed has a higher version than at that
@@ -21,6 +24,9 @@ import argparse, json, re, subprocess, sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import changelog  # noqa: E402
+
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 HEADING = re.compile(r"^## (.+)$", re.M)
 RELEASE = re.compile(r"^\[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})$")
@@ -73,7 +79,10 @@ def check(repo):
     if not cl.is_file():
         problems.append("CHANGELOG.md: missing")
     else:
-        heads = HEADING.findall(cl.read_text())
+        text = cl.read_text(encoding="utf-8")
+        if changelog.unreleased_entries(text):
+            problems.append(f"CHANGELOG.md: entries under '## Unreleased'; a pull request adds a file to {changelog.FOLDER}/ instead")
+        heads = HEADING.findall(text)
         if not heads or heads[0] != "Unreleased":
             problems.append("CHANGELOG.md: the first section is not '## Unreleased'")
         releases = []
@@ -89,6 +98,7 @@ def check(repo):
             problems.append(f"CHANGELOG.md: newest release {releases[0]}, metadata.version {suit}")
         if suit and not releases:
             problems.append(f"CHANGELOG.md: no release heading for metadata.version {suit}")
+    problems += changelog.read(repo)[1]
 
     if git(repo, "rev-parse", "HEAD") is None:
         notes.append("not a git repository: tag and version-bump checks skipped")
@@ -100,9 +110,14 @@ def check(repo):
     last = max(tags, key=lambda t: key(t[1:]))
     if suit and key(suit) < key(last[1:]):
         problems.append(f"marketplace.json: metadata.version {suit} is lower than the newest tag {last}")
-    for t in (git(repo, "tag", "--points-at", "HEAD") or "").split():
-        if t in tags and suit and t[1:] != suit:
+    here = [t for t in (git(repo, "tag", "--points-at", "HEAD") or "").split() if t in tags]
+    for t in here:
+        if suit and t[1:] != suit:
             problems.append(f"tag {t} points at HEAD, metadata.version is {suit}")
+    left = changelog.fragments(repo)
+    if left and suit and (here or key(suit) > key(last[1:])):
+        problems.append(f"{changelog.FOLDER}/: release {suit} leaves {len(left)} files (first: {left[0].name}); "
+                        f"run python3 scripts/changelog.py assemble --version {suit}")
     changed = (git(repo, "diff", "--name-only", f"{last}..HEAD", "--", "plugins") or "").splitlines()
     touched = {}
     for path in changed:

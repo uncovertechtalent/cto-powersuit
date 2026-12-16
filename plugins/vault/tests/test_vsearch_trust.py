@@ -276,6 +276,11 @@ def text(rel):
     return (REPO / rel).read_text(encoding="utf-8")
 
 
+def waiting():
+    """The entries that wait for a release: one file per pull request in changelog.d/, whose README is not one."""
+    return "".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "changelog.d").glob("*.md")) if p.name != "README.md")
+
+
 @test
 def docs_and_version_say_what_the_search_does_now():
     skill = text("plugins/vault/skills/reference-pack/SKILL.md")
@@ -287,18 +292,17 @@ def docs_and_version_say_what_the_search_does_now():
     assert "BEGIN THIRD-PARTY TEXT" in readme and "trust: external" in readme
     version = json.loads(text("plugins/vault/.claude-plugin/plugin.json"))["version"]
     assert tuple(int(x) for x in version.split(".")) >= (0, 3, 0), version
-    # The entry that introduced the trust rules names the module; it sits under Unreleased until a release
-    # moves it under a version heading, and later vault versions need no entry of their own for it.
-    entries = [l for l in text("CHANGELOG.md").splitlines() if l.startswith("- `vault` ") and "vsearch_trust.py" in l]
+    # The entry that introduced the trust rules names the module; it waits in changelog.d/ until a release
+    # moves it under a version heading in CHANGELOG.md, and later vault versions need no entry of their own for it.
+    entries = [l for l in (text("CHANGELOG.md") + waiting()).splitlines() if l.startswith("- `vault` ") and "vsearch_trust.py" in l]
     assert entries, "a CHANGELOG entry of the vault plugin names vsearch_trust.py"
     logged = max(tuple(int(x) for x in l.split("`vault` ", 1)[1].split(":", 1)[0].split(".")) for l in entries)
     assert tuple(int(x) for x in version.split(".")) >= logged, (version, logged)
     assert "plugins/vault/tests/test_vsearch_trust.py" in text(".github/workflows/checks.yml")
-    # The published text: the Unreleased section plus the newest release section, read as release.yml reads it.
+    # The published text: the entries that wait, plus the newest release section, read as release.yml reads it.
     log = text("CHANGELOG.md")
-    unreleased = log.split("## Unreleased", 1)[1].split("\n## [", 1)[0]
     newest = re.search(r"^## \[\d+\.\d+\.\d+\] - .*?$\n(.*?)(?=^## |\Z)", log, re.M | re.S)
-    published = unreleased + (newest.group(1) if newest else "")
+    published = waiting() + (newest.group(1) if newest else "")
     assert not any(c in published + skill + readme for c in "—–"), "dashes in the text"
 
 

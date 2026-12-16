@@ -166,6 +166,36 @@ def case_next_release(r):
 
 
 
+def case_changelog_file(r):
+    r.commit("v0.1.0")
+    r.write("changelog.d/README.md", "# About\n")
+    r.write("changelog.d/a-0.2.0.md", "### Added\n\n- x\n")
+    r.commit()
+
+
+def case_changelog_file_bad_form(r):
+    r.write("changelog.d/a-0.2.0.md", "- x\n")
+    r.commit()
+
+
+def case_entries_under_unreleased(r):
+    r.write("CHANGELOG.md", "# Changelog\n\n## Unreleased\n\n### Added\n\n- x\n\n## [0.1.0] - 2026-10-12\n\n- x\n")
+    r.commit()
+
+
+def case_release_leaves_files(r):
+    r.commit("v0.1.0")
+    r.write("changelog.d/a-0.2.0.md", "### Added\n\n- x\n")
+    r.suit("0.2.0")
+    r.changelog("0.2.0", "0.1.0")
+    r.commit()
+
+
+def case_tag_leaves_files(r):
+    r.write("changelog.d/a-0.2.0.md", "### Added\n\n- x\n")
+    r.commit("v0.1.0")
+
+
 def case_tags_sort_by_number(r):
     r.suit("0.9.0")
     r.changelog("0.9.0")
@@ -194,6 +224,11 @@ CASES = [  # (case, want exit code, text the output must contain)
     (case_suit_below_tag, 1, "is lower than the newest tag v0.2.0"),
     (case_tag_on_wrong_version, 1, "FAIL tag v0.2.0 points at HEAD, metadata.version is 0.3.0"),
     (case_next_release, 0, "0 problems"),
+    (case_changelog_file, 0, "0 problems"),
+    (case_changelog_file_bad_form, 1, "FAIL changelog.d/a-0.2.0.md: line 1: an entry above the first heading"),
+    (case_entries_under_unreleased, 1, "FAIL CHANGELOG.md: entries under '## Unreleased'"),
+    (case_release_leaves_files, 1, "FAIL changelog.d/: release 0.2.0 leaves 1 files"),
+    (case_tag_leaves_files, 1, "FAIL changelog.d/: release 0.1.0 leaves 1 files"),
     (case_tags_sort_by_number, 0, "compared with v0.10.0"),
 ]
 

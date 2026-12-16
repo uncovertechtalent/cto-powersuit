@@ -109,7 +109,7 @@ jobs:
             Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}. The merge result of the pull request is checked out in the working directory. The pull request itself is in ${{ runner.temp }}/pr: pr.json (title, body, commits, files, size, linked issues), pr.diff (the diff), and issue-<n>.json for each linked issue. Use those files wherever the skill says `gh pr view`, `gh pr diff` or `gh issue view`.
 
             Context first. Before the diff, read this repository's own record of its decisions and conventions:
-            - CHANGELOG.md, and the README.md sections the change touches: "Versions and rollback", "Module layout", "Check a change", "Overlay".
+            - CHANGELOG.md, changelog.d/ (what waits for the next release), and the README.md sections the change touches: "Versions and rollback", "Module layout", "Check a change", "Overlay".
             - The docstrings of scripts/check_repo.py and scripts/check_release.py: the conventions CI enforces (overlay section in every SKILL.md, identical code blocks in README.md and README_de.md, a version bump for every changed plugin).
             - The README.md of each plugin the change touches, and EVALS.md when evals change.
             - The linked issues in ${{ runner.temp }}/pr.
