@@ -69,7 +69,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 5. **Confirm with the owners.** Group the `to-confirm` rows by owner. Each owner checks the mapping against their licensed copy and sets `implemented`, `partial` or `missing`. Change a status only on the owner's word.
 6. **Check the evidence.** Every `implemented` and `partial` row has an evidence link that resolves: a path that exists (`test -e <path>`) or a URL the user confirms. Evidence older than one year gets a note in `gap`.
 
-   **Competence.** For ISO/IEC 27001:2022 `A.6.3` and clause `7.2` (add a row for the clause when the map covers clauses), NIS2 `Art 20(2)` and `Art 21(2)(g)`, and AI Act `Art 4`, propose `compliance/competence-register.csv` as the evidence, as `to-confirm`. Copy it without overwriting:
+   **Competence.** For ISO/IEC 27001:2022 `A.6.3` and clause `7.2` (add a row for the clause when the map covers clauses), NIS2 `Art 20(2)` and `Art 21(2)(g)`, and AI Act `Art 4`, and, when it is in scope, the ISO/IEC 42001 numbers that the crosswalk page of step 8 gives for `compliance.competence`, propose `compliance/competence-register.csv` as the evidence, as `to-confirm`. Copy it without overwriting:
 
    ```bash
    cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/competence-register.csv" compliance/
