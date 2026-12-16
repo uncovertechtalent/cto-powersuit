@@ -87,8 +87,8 @@ class ControlMapTest(unittest.TestCase):
         self.assertEqual(collections.Counter(r[1].split(".")[0] for r in rows), collections.Counter(BCM_GROUPS))
         self.assertEqual([r[1] for r in rows if any(r[2:])], [])
 
-    def test_business_impact_analysis_has_no_record(self):
-        """The suite has no business impact analysis; the page must say so, not claim a record."""
+    def test_pinned_rows_have_no_record(self):
+        """No module of the suite leaves a record for this number; the page must say so, not claim one."""
         rows = {n: (e, rec) for n, e, rec, _ in crosswalk_rows("iso22301-crosswalk.md")}
         self.assertEqual(rows["8.2.2"], ("none", "none"))
 

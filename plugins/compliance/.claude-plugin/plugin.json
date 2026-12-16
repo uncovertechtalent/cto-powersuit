@@ -1,7 +1,7 @@
 {
   "name": "compliance",
   "version": "0.7.0",
-  "description": "Compliance groundwork for a repository: a control map to ISO 27001, TISAX, NIS2, GDPR, DORA, the AI Act, SOC 2, NIST CSF 2.0 and ISO 42001, ISO 22301 by number, with rows for agent-run testing, an EU AI Act triage of every AI use with a row template for a pentest agent, a legal baseline for websites, a competence register for security roles with a CISSP domain coverage map of the suite, and gate checks for security.txt, third-party requests on page load, personal data in text files and current evidence of competence.",
+  "description": "Compliance groundwork for a repository: a control map to ISO 27001, TISAX, NIS2, GDPR, DORA, the AI Act, SOC 2, NIST CSF 2.0, ISO 42001 and ISO 22301 by number, with rows for agent-run testing, an EU AI Act triage of every AI use with a row template for a pentest agent, a legal baseline for websites, a competence register for security roles with a CISSP domain coverage map of the suite, and gate checks for security.txt, third-party requests on page load, personal data in text files and current evidence of competence.",
   "author": { "name": "Stefan Coetzee", "url": "https://github.com/uncovertechtalent" },
   "homepage": "https://github.com/uncovertechtalent/cto-powersuit",
   "license": "MIT",

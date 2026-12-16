@@ -9,11 +9,11 @@ type: reference
 ---
 This page is a proposal for the control map (`compliance/control-map.csv`). A row says which record the suite can leave for a number. It does not say that a business continuity management system exists, works, or conforms. A certification body decides that.
 
-The numbers are clause numbers of ISO 22301:2019, as listed in public secondary sources: a Finnish national requirements listing, two guides to the clause 8 subclauses, and per-clause pages. They were not checked against the standard. The sources disagree on a few subclause numbers, and `6.3` appears in listings of the amended text only. The standard is licensed, so this page holds numbers and the suite's own words only, and no title or text of it. Read it in your own copy. Each assignment of a record to a number is a proposal to confirm against that copy. The last column says where the named record stops, never what a number asks.
+The numbers are clause numbers of ISO 22301:2019, as listed in public secondary sources: a Finnish national requirements listing, two guides to the clause 8 subclauses, and per-clause pages. They were not checked against the standard. The sources disagree on a few subclause numbers. `9.1.2` and `9.2.2` were not seen in any listing, and `6.3` was seen in two listings and may belong to the amended text only. Confirm those three first. The standard is licensed, so this page holds numbers and the suite's own words only, and no title or text of it. Read it in your own copy. Each assignment of a record to a number is a proposal to confirm against that copy. The last column says where the named record stops, never what a number asks.
 
 `/name:skill` is a skill that writes a record. `module.check` is a gate check that reads a record and fails when it is missing or wrong, the stronger evidence. `none` means no module leaves a record.
 
-The `reliability` module covers service continuity for the data half only. This page and `plugins/reliability/itil4-crosswalk.md` (service continuity management) rest on the same records: the backup inventory with its restore tests, the incident path, and on-call.
+The `reliability` module covers service continuity for the data half only. This page is consistent with the service continuity row of the ITIL 4 crosswalk of the `reliability` module, which names the backup inventory with its restore tests. This page also cites the incident path, on-call, the data loss target of the inventory, and the handover runs, which that row does not yet name.
 
 ## Clauses
 
