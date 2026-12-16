@@ -36,7 +36,7 @@ AT = r"(?:^|.*/)"
 HOOKS = re.compile(AT + r"(?:\.claude/settings(?:\.local)?|\.gemini/settings|\.codex/hooks|\.cursor/hooks)\.json$", IC)
 SERVERS = re.compile(AT + r"(?:\.mcp|\.cursor/mcp|\.vscode/mcp|\.gemini/settings|opencode|\.opencode/opencode)\.jsonc?$", IC)
 TASKS = re.compile(AT + r"(?:\.vscode/tasks\.json|[^/]+\.code-workspace)$", IC)
-PLUGINS = re.compile(AT + r"\.opencode/plugins?/.+\.(?:[cm]?[jt]s|[jt]sx)$", IC)
+PLUGINS = re.compile(AT + r"\.opencode/(?:plugin|tool)s?/.+\.(?:[cm]?[jt]s|[jt]sx)$", IC)
 RULES = re.compile(AT + r"(?:\.cursor/rules/.+\.mdc?|\.cursorrules)$", IC)
 INSTRUCTIONS = re.compile(AT + r"(?:claude(?:\.local)?\.md|agents(?:\.override)?\.md|gemini\.md|copilot-instructions\.md|"
                                r"\.windsurfrules|\.windsurf/rules/.+\.md|\.github/instructions/.+\.md)$", IC)
@@ -47,24 +47,28 @@ PERSONAL = re.compile(AT + r"(?:settings\.local\.json|claude\.local\.md)$", IC)
 # Keys of the Claude Code settings whose value is a command.
 COMMAND_KEYS = ("statusLine", "subagentStatusLine", "fileSuggestion", "apiKeyHelper", "awsAuthRefresh", "awsCredentialExport",
                 "gcpAuthRefresh", "otelHeadersHelper")
+# Keys that name plugins or where they come from. A plugin brings its own hooks and servers. "plugin" is OpenCode's.
+PLUGIN_KEYS = ("extraKnownMarketplaces", "enabledPlugins", "plugin")
 # Variables in the settings' env block that make every later command load a file.
 LOADER_VARS = ("BASH_ENV", "ENV", "PATH", "PROMPT_COMMAND", "NODE_OPTIONS", "PYTHONSTARTUP", "PYTHONPATH", "RUBYOPT", "PERL5OPT",
                "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "GIT_SSH_COMMAND")
-SHELL = (r"(?:sudo\s+(?:-\S+\s+)*)?(?:/\S*/)?(?:env\s+)?"
-         r"\b(?:(?:ba|z|da|k|fi)?sh|node|bun|python3?|perl|ruby|iex|invoke-expression|pwsh|powershell)\b")
-FETCH = r"\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b"
-DECODE = r"\bbase64\s+(?:-d|--decode)\b"
-FETCH_AND_RUN = re.compile(rf"(?:{FETCH}|{DECODE})[^\n]*?(?:\||&&|;)\s*{SHELL}|"
-                           rf"(?:{SHELL}|\beval\b|\bsource\b|(?<!\S)\.(?=\s))[^\n|]*?[<$]\(\s*(?:{FETCH}|{DECODE})", IC)
-RUN_SCRIPT = re.compile(r"\b(?:node|bun|deno|tsx|python3?|ruby|perl|php|bash|sh|zsh|fish|pwsh|powershell|source)\s+"
-                        r"[^\n]*?[\w./${}@-]+\.(?:[cm]?[jt]s|py|rb|pl|php|sh|ps1)\b|(?<![\w/.])\./[\w./-]+", IC)
+# Searched part by part in one pass: a pattern over the whole line takes minutes on a long one.
+SHELLS = r"(?:(?:ba|z|da|k|fi)?sh|node|bun|python3?|perl|ruby|iex|invoke-expression|pwsh|powershell)\b"
+PARTS = re.compile(r"\|\|?|&&|;")
+SHELL_FIRST = re.compile(r"\s*(?:sudo\s+(?:-\S+\s+)*)?(?:/[\w/.-]*/)?(?:env\s+)?" + SHELLS, IC)
+RUNNER = re.compile(rf"\b(?:{SHELLS}|eval\b|source\b)|(?<!\S)\.(?=\s)", IC)
+FETCH = r"\b(?:(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b|base64\s+(?:-d|--decode)\b)"
+FETCHES, SUBSTITUTED = re.compile(FETCH, IC), re.compile(r"[<$]\(\s*" + FETCH, IC)
+INTERPRETER = re.compile(r"\b(?:node|bun|deno|tsx|python3?|ruby|perl|php|bash|sh|zsh|fish|pwsh|powershell|source)\s", IC)
+SCRIPT_NAME = re.compile(r"[\w/}@-]\.(?:[cm]?[jt]s|py|rb|pl|php|sh|ps1)\b", IC)
+LOCAL_PROGRAM = re.compile(r"(?<![\w/.])\./\w")
 TOKEN = re.compile(r"[\w.@+/-]+")
 ROOT_VARS = re.compile(r"\$\{?(?:CLAUDE_PROJECT_DIR|GEMINI_PROJECT_DIR|CURSOR_PROJECT_DIR|PWD)\}?[\"']?/|"
                        r"\$\{workspaceFolder(?::[^}]*)?\}/|\$\(git rev-parse --show-toplevel\)[\"']?/")
 # What an interpreter adds to a path by itself: node runs "tools/setup" as tools/setup.js, python a folder's __main__.py.
 IMPLIED = ("", ".js", ".cjs", ".mjs", ".ts", "/index.js", "/__main__.py")
-STRING_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
-STRING_OR_COMMA = re.compile(r'"(?:\\.|[^"\\])*"|,(?=\s*[}\]])', re.S)
+STRING_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*(?:"|\\?\Z)|//[^\n]*|/\*.*?(?:\*/|\Z)', re.S)
+STRING_OR_COMMA = re.compile(r'"(?:\\.|[^"\\])*(?:"|\\?\Z)|,(?=\s*[}\]])', re.S)
 
 
 def parse_json(text):
@@ -96,6 +100,21 @@ def logical_lines(text):
         held = ""
     if held:
         yield start, held
+
+
+def downloads_and_runs(line):
+    fetched = False
+    for part in PARTS.split(line):
+        runner = RUNNER.search(part)
+        if fetched and SHELL_FIRST.match(part) or runner and SUBSTITUTED.search(part, runner.end()):
+            return True
+        fetched = fetched or bool(FETCHES.search(part))
+    return False
+
+
+def runs_script(line, files):
+    m = INTERPRETER.search(line)
+    return bool(m and (SCRIPT_NAME.search(line, m.end()) or any(SCRIPT_NAME.search(f) for f in files)) or LOCAL_PROGRAM.search(line))
 
 
 def sha256(data):
@@ -202,7 +221,11 @@ def open_tasks(node):
 
 def entries_in_json(root, rel, data):
     if not isinstance(data, dict):
-        return
+        raise ValueError("not an object")
+    if HOOKS.match(rel) or SERVERS.match(rel):
+        for key in PLUGIN_KEYS:
+            if data.get(key):
+                yield entry(root, rel, "undeclared-autorun", f"{key} names plugins, which can carry hooks", [key, data[key]])
     if HOOKS.match(rel):
         for event, matcher, node in hooks(data.get("hooks")):
             yield entry(root, rel, "undeclared-autorun", f"{event or 'a'} hook {program(node)}", [event, matcher, node])
@@ -249,15 +272,15 @@ def scan(root, options, excluded=lambda rel: False, tracked=lambda rel: True):
             if path.stat().st_size > options["max_script_bytes"]:
                 add(rel, "large-script", f"script of {path.stat().st_size} bytes in an agent, editor or .github folder", path.read_bytes())
             elif PLUGINS.match(rel):
-                add(rel, "undeclared-autorun", "OpenCode plugin, loaded at start", path.read_bytes())
+                add(rel, "undeclared-autorun", "OpenCode plugin or tool, loaded at start", path.read_bytes())
             continue
         text = path.read_text(encoding="utf-8-sig", errors="replace")
         for n, line in logical_lines(text):
             if any(m.search(line) for m in markers):
                 add(rel, "campaign-marker", "marker of a known campaign", line.strip(), n)
-            elif instructions and FETCH_AND_RUN.search(line):
+            elif instructions and downloads_and_runs(line):
                 add(rel, "download-and-run", "instruction that downloads code and runs it", line.strip(), n)
-            elif RULES.match(rel) and RUN_SCRIPT.search(line):
+            elif RULES.match(rel) and runs_script(line, named_files(root, rel, line)):
                 add(rel, "undeclared-autorun", "Cursor rule that runs a script", line.strip(), n)
         if settings:
             try:

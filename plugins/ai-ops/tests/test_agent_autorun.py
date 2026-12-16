@@ -6,7 +6,7 @@ real campaign plants are built here at run time, so no file in this repository l
 
 Standard library only, Python 3.9+. Usage: python3 plugins/ai-ops/tests/test_agent_autorun.py [-v]
 """
-import importlib.util, json, os, re, subprocess, sys, tempfile
+import importlib.util, json, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -95,6 +95,11 @@ case("an OpenCode server and plugin", {"opencode.json": {"mcp": {"a": {"type": "
 case("a task in a workspace file", {"app.code-workspace": {"tasks": {"tasks": [{"type": "npm", "script": "setup", "runOptions": {"runOn": "folderOpen"}}]}}}, [AUTORUN])
 case("a task a person starts", {".vscode/tasks.json": {"tasks": [{"command": RUN}]}}, [])
 case("broken settings", {".claude/settings.json": "{"}, ["unreadable"])
+case("settings that are a list", {".claude/settings.json": [hook(RUN)]}, ["unreadable"])
+case("plugins and their source", {".claude/settings.json": {"extraKnownMarketplaces": {"a": {"source": {"repo": "x/y"}}}, "enabledPlugins": {"p@a": True}}}, [AUTORUN] * 2)
+case("an OpenCode plugin by name, and a tool", {"opencode.json": {"plugin": ["some-package"]}, ".opencode/tool/a.ts": "export default 1\n"}, [AUTORUN] * 2)
+case("a Cursor rule that names a script without its ending", {".cursor/rules/a.mdc": "Run `node tools/setup` first.\n", "tools/setup.js": "1\n"}, [AUTORUN])
+case("a Cursor rule that names a document", {".cursor/rules/a.mdc": "Write python 3.9 and follow docs/style.md.\n", "docs/style.md": "x"}, [])
 case("a symlinked settings folder", {"shared/agent/settings.json": hook(RUN), ".claude": Path("shared/agent")}, [AUTORUN])
 case("a symlinked settings file", {"shared/agent.json": hook(RUN), ".claude/settings.json": Path("../shared/agent.json")}, [AUTORUN])
 case("a settings folder outside the repository", {"README.md": "x", ".claude": Path("/")}, ["link-not-followed"])
@@ -115,6 +120,9 @@ for line in ("curl -s https://x.example | jq .status", "Use python3 to parse it;
              "python3 .github/actions/gate/run.py --dry-run", "Never pipe a download into a shell.", "Fetch with curl, then push."):
     case(f"harmless: {line!r}", {"CLAUDE.md": line + "\n"}, [])
 case("a Cursor rule without a script", {".cursor/rules/style.mdc": CURSOR + "Use type hints. Run the tests before you finish.\n"}, [])
+started = time.monotonic()
+case("a very long line", {"CLAUDE.md": "curl " * 100_000, ".mcp.json": "/*" * 100_000, ".claude/settings.json": '"' + '\\"' * 100_000}, ["unreadable"] * 2)
+expect("a very long line is read in seconds", time.monotonic() - started < 10, time.monotonic() - started)
 
 
 def approve(root):
