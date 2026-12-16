@@ -1,7 +1,7 @@
 {
   "name": "vault",
-  "version": "0.4.0",
-  "description": "Plain-Markdown vault for Claude Code: a starter vault, seed and atomize skills, and hybrid keyword plus semantic search as an MCP server, with a private boundary that keeps listed folders out of the index.",
+  "version": "0.5.0",
+  "description": "Plain-Markdown vault for Claude Code: a starter vault, seed and atomize skills, a read-only GitHub connector, and hybrid keyword plus semantic search as an MCP server, with a private boundary that keeps listed folders out of the index.",
   "author": { "name": "Stefan Coetzee", "url": "https://github.com/uncovertechtalent" },
   "homepage": "https://github.com/uncovertechtalent/vault-kit",
   "license": "MIT",

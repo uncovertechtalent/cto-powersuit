@@ -36,7 +36,7 @@ From 1.0 on, a team can pin the suite and upgrade without breakage until 2.0. As
 | Function | Module | What it adds | Issue |
 |---|---|---|---|
 | Audit builder | `fit` | Helps a team build and run one audit per tool it uses, then ranks the findings across all of them. | |
-| Connectors | `vault` | Read-only access to the tools a team already uses, such as its tracker, wiki, and chat, with their content turned into notes the agent can search. | |
+| More connectors | `vault` | `/vault:connect` reads GitHub. Next come other tools a team already uses, such as its tracker, wiki, and chat. | |
 | Detection review, next steps | `security`, `red-team` | Extends `/security:purple`: harm caused by a test must open an incident, and AI pressure tests get a check of which guard caught what. | [#85](https://github.com/uncovertechtalent/cto-powersuit/issues/85) |
 | Email authentication check | `security` | SPF, DKIM, and DMARC for each domain. | [#54](https://github.com/uncovertechtalent/cto-powersuit/issues/54) |
 | Security headers check | `security` | HTTP security headers, and version numbers a server gives away. | [#55](https://github.com/uncovertechtalent/cto-powersuit/issues/55) |

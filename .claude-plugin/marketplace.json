@@ -223,10 +223,11 @@
     {
       "name": "vault",
       "source": "./plugins/vault",
-      "description": "Plain-Markdown vault with hybrid local search as an MCP server, plus seed and atomize skills and an opt-in third-party reference pack.",
+      "description": "Plain-Markdown vault with hybrid local search as an MCP server, plus seed and atomize skills, a read-only GitHub connector, and an opt-in third-party reference pack.",
       "category": "productivity",
       "skills": [
         "./skills/atomize",
+        "./skills/connect",
         "./skills/reference-pack",
         "./skills/seed",
         "./skills/vault-init"

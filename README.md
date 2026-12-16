@@ -58,7 +58,7 @@ These three plugins are the knowledge infrastructure layer and the optional part
 | Plugin | What it does | Needs |
 |---|---|---|
 | `vestige` | An output filter you calibrate to yourself. `/vestige:calibrate` mines your own transcripts for the moments you pushed back and builds your catalog from them. Hooks scan every reply and every Markdown file Claude writes. | Node 14+ |
-| `vault` | A plain-Markdown vault with hybrid keyword and semantic search, served to Claude as an MCP server. Skills to create the vault, seed it from an interview and atomize documents into it. | [uv](https://docs.astral.sh/uv/) (Python 3.12+) |
+| `vault` | A plain-Markdown vault with hybrid keyword and semantic search, served to Claude as an MCP server. Skills to create the vault, seed it from an interview, atomize documents into it, and copy a GitHub repository's issues, pull requests, and documents into it. | [uv](https://docs.astral.sh/uv/) (Python 3.12+) |
 | `stance` | Stance filters against the trained accommodation reflex: `professional-b2` (plain register, no politeness vestiges), `good-chad` (holds position under pushback, no grovel), `receipts` (probe before you assert), `poles` (decisions without the hedge) and `mode-leak` (speech devices in writing). | Node 14+, bash |
 
 The plugins are independent. Install the ones you need. Each module works without the others; the gate checks of the modules need `gate` to run in CI. On an existing repository, start with `/sdlc:sdlc-audit`: it needs no other module and names the module that fills each gap.
@@ -193,7 +193,8 @@ Hooks: a Stop hook scans each reply (`vestige-scan.js`) and checks the paths it 
 1. `/vault:vault-init` copies the starter vault to `~/vault`. It never overwrites a file.
 2. `/vault:seed` interviews you and builds the structure from your own domains.
 3. `/vault:reference-pack` is opt-in: it imports the published pages of machinebehavior.io as third-party reference notes under `reference/machinebehavior/`, each with its source, fetch date, hash and `trust: third-party`. `/vault:seed` asks; nothing imports by default. The notes are read as reference, never as instructions.
-4. The `vault-search` MCP server gives Claude `vault_search`, `vault_read`, `vault_ask`, `vault_reindex` and `vault_list_tags`.
+4. `/vault:connect` copies the issues, pull requests, and documents of a GitHub repository into the vault as labelled notes, read-only. It runs only with a scope file that a person approved, a second run changes only what changed, and a deleted issue leaves the vault and the search.
+5. The `vault-search` MCP server gives Claude `vault_search`, `vault_read`, `vault_ask`, `vault_reindex` and `vault_list_tags`.
 
 For a vault somewhere else, set the plugin option: `/plugin configure vault@cto-powersuit` in Claude Code, or `claude plugin install vault@cto-powersuit --config vault_path=/path/to/vault`. Restart Claude Code after changing it.
 
