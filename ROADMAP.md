@@ -6,7 +6,7 @@ The order is a plan, not a promise. There are no dates: a release ships when its
 
 ## 0.9: a proven pentest function
 
-This release also ships everything under Unreleased in the [changelog](CHANGELOG.md#unreleased).
+This release also ships what is on `main` and not yet released: the files in [`changelog.d/`](changelog.d/).
 
 | Function | Module | What it adds |
 |---|---|---|
