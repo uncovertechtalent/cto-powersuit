@@ -24,7 +24,7 @@ Keeps one table, `compliance/control-map.csv`, that links each requirement numbe
 
 Standards are licensed texts. Under the terms of the standards publishers, processing their text with AI tools needs a separate licence (for example DIN Media AGB 5.4).
 
-- Write numbers only: ISO/IEC 27001:2022 Annex A control numbers (`A.5.1` to `A.8.34`), VDA ISA question numbers, article numbers, SOC 2 trust services criterion numbers (`CC1.1` to `P8.1`), ISO/IEC 42001:2023 clause numbers (`4.1` to `10.2`) and Annex A control numbers (`A.2.2` to `A.10.4`), ISO 22301:2019 clause numbers (`4.1` to `10.2`).
+- Write numbers only: ISO/IEC 27001:2022 Annex A control numbers (`A.5.1` to `A.8.34`), VDA ISA question numbers, article numbers, SOC 2 trust services criterion numbers (`CC1.1` to `P8.1`), ISO/IEC 42001:2023 clause numbers (`4.1` to `10.2`), its Annex A control numbers (`A.2.2` to `A.10.4`), and ISO 22301:2019 clause numbers (`4.1` to `10.2`).
 - The `title` column is for the client, filled by hand from their licensed copy. The one exception is NIST CSF 2.0, below. Never fill it, quote it, summarise it or use it as input.
 - Never write a title, requirement text or paraphrase of ISO 27001, VDA ISA, ISO/IEC 42001, ISO 22301, the AICPA trust services criteria or any other licensed standard into any file, commit message or chat reply.
 - If the user pastes standards text, do not process it. Ask for the number and the team's own one-line description of what their control does.
@@ -107,8 +107,15 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
    ```
 
    Fill the front matter as in step 7. The page has one row per clause and Annex A number. The evidence comes mostly from the AI register, the `ai-ops` module (harness, metering, tool audit), and the `red-team` module (pressure tests). Propose a record as evidence only when its module is fitted and the record exists, with status `to-confirm`, and say in `gap` where it stops. Where the page says `none`, use the team's own control, or set `missing`. The owner checks each number against the licensed copy.
-   **ISO 22301 (when in scope).** Copy its crosswalk the same way, with `iso22301-crosswalk.md`. The evidence comes from the `reliability` module: the backup inventory with its restore tests, the incident path, and on-call. Propose a record only when its module is fitted and the record exists. Business impact analysis has no record in the suite: set the clause `missing` unless the team has its own, and say so in `gap`. The page is for the same service continuity that the ITIL 4 crosswalk of the `reliability` module covers, and the two rest on the same records.
-9. **CISSP coverage (optional).** When the team asks which CISSP domains its fitted modules give evidence for, copy the coverage page without overwriting:
+9. **ISO 22301 (when in scope).** Copy the crosswalk without overwriting:
+
+   ```bash
+   mkdir -p docs/compliance
+   cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/iso22301-crosswalk.md" docs/compliance/
+   ```
+
+   Fill the front matter as in step 7. The page has one row per clause number. The evidence comes from the `reliability` module: the backup inventory with its restore tests, the incident path, and on-call. Propose a record as evidence only when its module is fitted and the record exists, with status `to-confirm`, and say in `gap` where it stops. Where the page says `none`, use the team's own control, or set `missing`. The owner checks each number against the licensed copy. No module records a business impact analysis: ask the owner to find its clause in their own copy, and set that row `missing` unless the team has its own analysis. The page is consistent with the service continuity row of the ITIL 4 crosswalk of the `reliability` module. That row names only the backup inventory; this page also cites the incident path, on-call, and the handover runs.
+10. **CISSP coverage (optional).** When the team asks which CISSP domains its fitted modules give evidence for, copy the coverage page without overwriting:
 
    ```bash
    mkdir -p docs/compliance
@@ -131,7 +138,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
        print(f"domain {d}: {n[d]} rows, checks fitted {c}, skills fitted {s}, coverage {'checked' if c else 'recorded' if s else 'none'}")
    EOF
    ```
-10. **Report.**
+11. **Report.**
 
    ```bash
    python3 - compliance/control-map.csv <<'EOF'
@@ -146,7 +153,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 ## Output
 
 - `compliance/control-map.csv` with numbers, control ids, owners, evidence links, status and gaps.
-- `docs/compliance/soc2-csf-crosswalk.md` when SOC 2 or NIST CSF 2.0 is in scope, and `docs/compliance/iso42001-crosswalk.md` when ISO/IEC 42001 is, and `docs/compliance/iso22301-crosswalk.md` when ISO 22301 is.
+- `docs/compliance/soc2-csf-crosswalk.md` when SOC 2 or NIST CSF 2.0 is in scope, `docs/compliance/iso42001-crosswalk.md` when ISO/IEC 42001 is, and `docs/compliance/iso22301-crosswalk.md` when ISO 22301 is.
 - `compliance/competence-register.csv` when the map has competence rows, and `docs/compliance/cissp-coverage.md` when the team asked for CISSP coverage.
 - A short report: rows per framework and status, the `missing` rows with their gaps, the `to-confirm` rows grouped by owner, and evidence links that did not resolve.
 

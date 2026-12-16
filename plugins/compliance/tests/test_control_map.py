@@ -4,7 +4,7 @@
 - Every row of the control map has the eight columns, and no framework number appears twice.
 - SOC 2: 61 criterion numbers in the known series sizes, with an empty title (the criteria are copyrighted).
 - NIST CSF 2.0: 6 functions, 22 categories and 106 subcategories, each with NIST's name or outcome as title.
-- ISO/IEC 42001: 27 clause and 38 Annex A numbers, and ISO 22301: 45 clause numbers, with an empty title (the standards are licensed).
+- ISO/IEC 42001: 27 clause and 38 Annex A numbers, and ISO 22301: 38 clause numbers, with an empty title (the standards are licensed).
 - The crosswalks have one row for every SOC 2 number, CSF category, ISO/IEC 42001 number and ISO 22301 clause, and no other.
 - Every skill and gate check that a crosswalk names ships in the suite, a row with none has no record, and every row names a gap.
 Standard library only. Exit 0 when every test passes.
