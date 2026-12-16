@@ -1,0 +1,59 @@
+# Roadmap
+
+This page lists the functions we still intend to add to the CTO powersuit, grouped by the release we plan them for. Everything on it will be open source, like the rest of the suite.
+
+The order is a plan, not a promise. There are no dates: a release ships when its work is done and its checks pass. The modules you can install today are in the [README](README.md#modules), and what has shipped is in the [changelog](CHANGELOG.md).
+
+## 0.9: a proven pentest function
+
+This release also ships everything under Unreleased in the [changelog](CHANGELOG.md#unreleased).
+
+| Function | Module | What it adds |
+|---|---|---|
+| Validated ARTEX run | `security` | A complete `/security:pentest` run on the ARTEX backend that reproduces its baseline through `pentest.py validate`. The adapter is labelled experimental until then. The result holds for the versions and settings we tested, so each team still validates its own setup. |
+
+## 0.10: data sovereignty, first version
+
+A new module with three parts.
+
+| Part | What it adds |
+|---|---|
+| Assess | For each tool: the company behind it, where that company stores the data, and which law applies to it. The team then decides to keep the tool, change its settings, or move. |
+| Build | Reference setups for self-hosted files and mail, code hosting, local AI models, and network access. Each one ships only after a restore from its backup has worked. |
+| Leave | A tested way out of a provider, with proof of deletion. Leaving a code host is the first case: a mirror the team owns, a standby host, and a regular drill. |
+
+## Before 1.0
+
+From 1.0 on, a team can pin the suite and upgrade without breakage until 2.0. As many 0.x releases come first as that takes. 1.0 needs:
+
+- **A stable interface:** a written list of what cannot change without a 2.0 (plugin and command names, gate check IDs, configuration keys, and record formats), enforced by a check in CI.
+- **A tested upgrade:** a repository pinned to the previous release moves to 1.0 and back, and its gate stays green.
+- **A user interface:** one place to see the suite at work in your own company, with its functions, tools, checks, and gaps.
+- **Use by others:** a team we do not work with installs the suite from the README and runs the gate on its own repository. If that could be you, [open an issue](https://github.com/uncovertechtalent/cto-powersuit/issues/new).
+
+## Planned, no release yet
+
+| Function | Module | What it adds | Issue |
+|---|---|---|---|
+| Audit builder | `fit` | Helps a team build and run one audit per tool it uses, then ranks the findings across all of them. | |
+| Connectors | `vault` | Read-only access to the tools a team already uses, such as its tracker, wiki, and chat, with their content turned into notes the agent can search. | |
+| Detection review, next steps | `security`, `red-team` | Extends `/security:purple`: harm caused by a test must open an incident, and AI pressure tests get a check of which guard caught what. | [#85](https://github.com/uncovertechtalent/cto-powersuit/issues/85) |
+| Email authentication check | `security` | SPF, DKIM, and DMARC for each domain. | [#54](https://github.com/uncovertechtalent/cto-powersuit/issues/54) |
+| Security headers check | `security` | HTTP security headers, and version numbers a server gives away. | [#55](https://github.com/uncovertechtalent/cto-powersuit/issues/55) |
+| Fix-by dates beyond repositories | `security` | Vulnerability tracking for appliances, hosts, and legacy applications. | [#39](https://github.com/uncovertechtalent/cto-powersuit/issues/39) |
+| Supplier access record | to be decided | Suppliers that run code or hold admin access inside the company. | [#40](https://github.com/uncovertechtalent/cto-powersuit/issues/40) |
+| Privacy maps by country | `compliance` | A control map for the UAE data protection law, and a pattern for other countries. | [#56](https://github.com/uncovertechtalent/cto-powersuit/issues/56) |
+| Certificate expiry | `observability` | An inventory and an alert before a certificate runs out. | [#37](https://github.com/uncovertechtalent/cto-powersuit/issues/37) |
+| Staged rollouts | `sdlc` | Rollout stages, and a check that every target runs the new version. | [#38](https://github.com/uncovertechtalent/cto-powersuit/issues/38) |
+| Margin per unit | `finops` | A price next to the cost per unit. | [#34](https://github.com/uncovertechtalent/cto-powersuit/issues/34) |
+| Cash runway | `finops` | Weeks of cash next to the cost of an outage. Whether this belongs in the suite is still open. | [#41](https://github.com/uncovertechtalent/cto-powersuit/issues/41) |
+
+## Not planned
+
+- **Hosting.** The suite gives you skills, checks, and templates. You run the servers.
+- **Certificates and legal advice.** The compliance maps show where evidence exists. They do not replace an auditor or a lawyer.
+- **A paid edition.** Every module stays in this repository under its open licence.
+
+## Suggest a function
+
+[Open an issue](https://github.com/uncovertechtalent/cto-powersuit/issues/new) that says what you could not do and which module you expected to do it. When a function ships, it moves from this page to the changelog.
