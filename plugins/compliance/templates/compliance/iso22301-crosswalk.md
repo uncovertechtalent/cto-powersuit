@@ -9,7 +9,7 @@ type: reference
 ---
 This page is a proposal for the control map (`compliance/control-map.csv`). A row says which record the suite can leave for a number. It does not say that a business continuity management system exists, works, or conforms. A certification body decides that.
 
-The numbers are clause numbers of ISO 22301:2019, as listed in public secondary sources: a Finnish national requirements listing, two guides to the clause 8 subclauses, and per-clause pages. They were not checked against the standard. The sources disagree on a few subclause numbers. `9.1.2` and `9.2.2` were not seen in any listing, and `6.3` was seen in two listings and may belong to the amended text only. Confirm those three first. The standard is licensed, so this page holds numbers and the suite's own words only, and no title or text of it. Read it in your own copy. Each assignment of a record to a number is a proposal to confirm against that copy. The last column says where the named record stops, never what a number asks.
+The numbers are clause numbers of ISO 22301:2019. They come from public secondary listings and were not checked against the standard (<https://www.iso.org/standard/22301>). A number is a row only where at least two of these sites showed it: digiturvamalli.fi (a national requirements listing labelled ISO 22301:2019), cybersigmacs.com, resiplan.eu, singahi.com, isomanaged.com, tcsa.in, normgrid.com, isoconsultantkuwait.com (a page of May 2019), bcm-news.de (an article of November 2019), isms.online, and the per-clause pages of iso-docs.com and bcms-docs.com. Where fewer sites showed a subclause number, the row uses the clause number above it (`4.3`, `5.2`, `8.3`, `9.3`). `6.3` is shown by the May 2019 page and by the national listing, so it belongs to the 2019 edition. No site of the 2019 edition showed `9.1.1`, and the November 2019 article says the old `9.1.2` was dissolved, so the row is `9.1`. The standard is licensed, so this page holds numbers and the suite's own words only, and no title or text of it. Read it in your own copy. Each assignment of a record to a number is a proposal to confirm against that copy. The last column says where the named record stops, never what a number asks.
 
 `/name:skill` is a skill that writes a record. `module.check` is a gate check that reads a record and fails when it is missing or wrong, the stronger evidence. `none` means no module leaves a record.
 
@@ -22,12 +22,10 @@ The `reliability` module covers service continuity for the data half only. This 
 | 4.1 | none | none | No module leaves a record. |
 | 4.2.1 | none | none | No module leaves a record. |
 | 4.2.2 | none | none | No module leaves a record. |
-| 4.3.1 | none | none | No module leaves a record. |
-| 4.3.2 | none | none | No module leaves a record. |
+| 4.3 | none | none | No module leaves a record. |
 | 4.4 | none | none | No module leaves a record. |
 | 5.1 | none | none | No module leaves a record. |
-| 5.2.1 | none | none | No module leaves a record. |
-| 5.2.2 | none | none | No module leaves a record. |
+| 5.2 | none | none | No module leaves a record. |
 | 5.3 | `/reliability:incident`, `/reliability:on-call` | `incidents/log/<id>.md`, `docs/sre/on-call.md` | Incident roles and the on-call rotation only. |
 | 6.1.1 | none | none | No module leaves a record. |
 | 6.1.2 | none | none | No module leaves a record. |
@@ -43,10 +41,8 @@ The `reliability` module covers service continuity for the data half only. This 
 | 8.2.1 | none | none | No module leaves a record. |
 | 8.2.2 | none | none | No module leaves a record. |
 | 8.2.3 | none | none | No module leaves a record. |
-| 8.3.1 | none | none | No module leaves a record. |
-| 8.3.2 | none | none | No module leaves a record. |
+| 8.3 | none | none | No module leaves a record. |
 | 8.3.3 | none | none | No module leaves a record. |
-| 8.3.4 | none | none | No module leaves a record. |
 | 8.3.5 | `/reliability:backup-inventory`, `reliability.backup-inventory` | `docs/sre/backups.md` | Backups of data stores only. |
 | 8.4.1 | none | none | No module leaves a record. |
 | 8.4.2 | `/reliability:incident`, `/reliability:on-call` | `incidents/log/<id>.md`, `docs/sre/on-call.md` | Severity levels, incident roles, and escalation for services in the catalogue. |
@@ -55,13 +51,10 @@ The `reliability` module covers service continuity for the data half only. This 
 | 8.4.5 | `/reliability:backup-inventory`, `reliability.backup-inventory` | `docs/sre/backups.md`, `docs/sre/runbook-restore-<store id>.md` | Restoring data stores only. |
 | 8.5 | `/handover:runs-without-me`, `/reliability:backup-inventory` | `docs/handover.md`, the restore test log in `docs/sre/backups.md` | Staged incident and restore runs for a handover, and restore tests per store. |
 | 8.6 | `reliability.backup-inventory`, `/docs:review-sweep`, `docs.review` | `docs/sre/backups.md`, `docs/` | Restore tests that are recent, passed, and within target; pages checked against the system they describe. |
-| 9.1.1 | `/reliability:slo`, `observability.alert-routes` | `docs/sre/slo-<id>.md`, `observability/prometheus/rules/` | Service availability. |
-| 9.1.2 | `/reliability:postmortem`, `reliability.backup-inventory` | `docs/sre/postmortem-<incident id>.md`, `docs/sre/backups.md` | Per incident and per data store. |
+| 9.1 | `/reliability:slo`, `observability.alert-routes`, `/reliability:postmortem`, `reliability.backup-inventory` | `docs/sre/slo-<id>.md`, `observability/prometheus/rules/`, `docs/sre/postmortem-<incident id>.md`, `docs/sre/backups.md` | Availability measures, incident reviews, and restore tests. |
 | 9.2.1 | none | none | No module leaves a record. |
 | 9.2.2 | none | none | No module leaves a record. |
-| 9.3.1 | none | none | No module leaves a record. |
-| 9.3.2 | none | none | No module leaves a record. |
-| 9.3.3 | none | none | No module leaves a record. |
+| 9.3 | none | none | No module leaves a record. |
 | 10.1 | `/reliability:postmortem`, `/reliability:incident` | `docs/sre/postmortem-<incident id>.md`, `incidents/log/<id>.md` | Action items per incident. |
 | 10.2 | `/reliability:postmortem` | `docs/sre/postmortem-<incident id>.md` | Action items per incident, and the error-budget policy. |
 
