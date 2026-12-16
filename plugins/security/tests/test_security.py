@@ -3678,6 +3678,249 @@ def pentest_artex_ctrl_c_pauses_and_writes_aborted():
 
 
 @test
+def pentest_artex_second_ctrl_c_during_pause_still_writes_aborted():
+    """A Ctrl-C in the poll loop pauses the task; a second Ctrl-C landing during that pause call must not escape run()
+    without a record. The adapter still returns an aborted record that names the server task."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    fake = FakeArtex(statuses=("running", "running", "running"))
+
+    def boom(_):
+        raise KeyboardInterrupt  # first Ctrl-C: in the poll sleep
+
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=boom)
+        real_call = b.call
+
+        def call(method, path, *a, **k):
+            if "/control" in path:
+                raise KeyboardInterrupt  # second Ctrl-C: during the pause call
+            return real_call(method, path, *a, **k)
+
+        b.call = call
+        if b.preflight(ARTEX_PLAN):
+            return ["pre-flight refused"]
+        try:
+            res = b.run(ARTEX_PLAN)
+        except BaseException as e:  # the bug: a second Ctrl-C escapes run() and no record is written
+            return [f"run() let a second Ctrl-C escape without a record: {type(e).__name__}"]
+        if res.get("state") != "aborted":
+            bad.append(f"a second Ctrl-C must still end aborted: {res.get('state')}")
+        if res.get("server") != {"backend": "artex", "ref": "7"}:
+            bad.append(f"the server task is not recorded: {res.get('server')}")
+        stop = res.get("stop") or {}
+        if stop.get("reason") != "ctrl-c" or stop.get("requested") is not False:
+            bad.append(f"the interrupted pause must be recorded as not requested: {stop}")
+        if any("pw-canary-123" in str(x) or "tok-canary-456" in str(x) for x in (res.get("state_detail", ""), res.get("notes") or [])):
+            bad.append("a canary reached the record")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
+    return bad
+
+
+@test
+def pentest_artex_ctrl_c_during_report_fetch_still_writes_aborted():
+    """A Ctrl-C while the adapter reads the report (or the evidence export or the findings) must not escape run()
+    without a record. The run ends aborted, the task is paused, and the record names the server task."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    fake = FakeArtex(statuses=("running", "completed"))
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=lambda _: None)
+        real_call = b.call
+
+        def call(method, path, *a, **k):
+            if "/api/report" in path:
+                raise KeyboardInterrupt  # Ctrl-C during the result fetch, after the poll loop ended
+            return real_call(method, path, *a, **k)
+
+        b.call = call
+        if b.preflight(ARTEX_PLAN):
+            return ["pre-flight refused"]
+        try:
+            res = b.run(ARTEX_PLAN)
+        except BaseException as e:  # the bug: the fetch is only guarded against ArtexError, so a Ctrl-C escapes run()
+            return [f"run() let a Ctrl-C during the fetch escape without a record: {type(e).__name__}"]
+        if res.get("state") != "aborted":
+            bad.append(f"a Ctrl-C during the fetch must end aborted: {res.get('state')}")
+        if res.get("server") != {"backend": "artex", "ref": "7"}:
+            bad.append(f"the server task is not recorded: {res.get('server')}")
+        if (res.get("stop") or {}).get("action") != "pause":
+            bad.append(f"the task was not paused on an interrupt during the fetch: {res.get('stop')}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
+    return bad
+
+
+@test
+def pentest_cmd_run_writes_a_record_when_a_backend_interrupt_escapes():
+    """The shared backstop: if any backend's run() lets a Ctrl-C (or a bug) escape, cmd_run still writes an aborted
+    run record rather than losing the run. Covers every backend from the one call site."""
+    bad = []
+
+    class _EscapingBackend:
+        STOP_SECONDS = 0
+        EXPERIMENTAL = False
+
+        def __init__(self, **kw):
+            self.warnings = []
+
+        def available(self):
+            return []
+
+        def preflight(self, plan):
+            return []
+
+        def run(self, plan):
+            raise KeyboardInterrupt  # a backend that lets an interrupt escape its own run()
+
+        def describe(self):
+            return {"version": "x", "commit": "", "tools": [], "model": {"route": "none", "name": ""}}
+
+    orig = pentest.backend_class
+    pentest.backend_class = lambda name: _EscapingBackend
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            sc = pt_write_scope(tmp, pt_scope())
+            runs = Path(tmp) / "runs"
+            try:
+                code, out = pt_main("run", sc, "--backend", "tools", "--confirm", "office", "--runs", runs, "--seconds", "600")
+            except BaseException as e:  # the bug: the interrupt escapes cmd_run and no record is written
+                return [f"cmd_run let a backend interrupt escape without a record: {type(e).__name__}"]
+            recs = sorted(runs.glob("*.json")) if runs.is_dir() else []
+            recs = [p for p in recs if not p.name.endswith((".validation.json", ".purged.json", ".stopped.json"))]
+            if len(recs) != 1:
+                bad.append(f"a backend interrupt must still write exactly one record: {[p.name for p in recs]}")
+            else:
+                r = json.loads(recs[0].read_text())
+                if r.get("state") != "aborted":
+                    bad.append(f"the backstop record must be aborted: {r.get('state')}")
+                if r.get("schema") != "pentest-run/1" or not r.get("run_id"):
+                    bad.append(f"the backstop record must be a well-formed run record: {r.get('schema')}, {r.get('run_id')}")
+    finally:
+        pentest.backend_class = orig
+    return bad
+
+
+@test
+def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
+    """pentest.py stop no longer rewrites the run record (which a blue review hashes): it writes the stop to a
+    <run_id>.stopped.json sidecar and leaves the record byte-for-byte unchanged. Running it twice accumulates stops.
+    The gate reads the sidecar's stop, so a timed-out server run that was stopped by hand still passes."""
+    bad = []
+    old = dict(os.environ)
+    fake = FakeArtex()
+    try:
+        os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = Path(tmp)
+            run_id = "office-artex-20261201T090000Z-aa01"
+            rec = {"schema": "pentest-run/1", "run_id": run_id,
+                   "backend": {"name": "artex", "version": "0.7.0", "experimental": False, "trusted": False},
+                   "model": {"route": "none", "name": ""},
+                   "scope": {"name": "office", "sha256_start": "a" * 64, "sha256_end": "a" * 64, "targets": ["192.0.2.0/24"],
+                             "exclusions": [], "window": {"start": "2026-12-01T08:00:00+01:00", "end": "2026-12-01T18:00:00+01:00"}},
+                   "started": "2026-12-01T09:00:00Z", "finished": "2026-12-01T10:00:00Z", "budget": {"seconds": 60},
+                   "state": "timeout", "assets": [], "findings": [], "notes": [], "artifacts": [],
+                   "server": {"backend": "artex", "ref": "7"}}
+            rec_path = runs / f"{run_id}.json"
+            rec_path.write_text(json.dumps(rec, indent=1) + "\n")
+            rec_bytes = rec_path.read_bytes()
+            sidecar = runs / f"{run_id}.stopped.json"
+            # a timed-out server run with no recorded stop fails the gate until it is stopped
+            code, out = pt_main("gate", str(runs))
+            if code != 1 or "records no stop" not in out:
+                bad.append(f"a timed-out server run with no stop must fail the gate: exit {code}: {out}")
+            # stop writes a sidecar, leaves the record unchanged
+            code, out = pt_main("stop", str(rec_path), "--artex-url", fake.url, "--artex-user", "tester")
+            if code != 0:
+                bad.append(f"stop must exit 0 when the pause is requested: exit {code}: {out}")
+            if rec_path.read_bytes() != rec_bytes:
+                bad.append("stop must leave the run record byte-for-byte unchanged")
+            if not sidecar.is_file():
+                bad.append("stop must write a <run_id>.stopped.json sidecar")
+            else:
+                s = json.loads(sidecar.read_text())
+                if s.get("schema") != "pentest-stop-marker/1" or s.get("run_id") != run_id or len(s.get("stops", [])) != 1:
+                    bad.append(f"the sidecar is wrong: {s}")
+                elif s["stops"][0].get("reason") != "manual" or s["stops"][0].get("requested") is not True:
+                    bad.append(f"the sidecar's stop is wrong: {s['stops']}")
+            # the gate now reads the sidecar's stop, so the "records no stop" problem is gone; the timed-out state is a
+            # separate, expected failure (stopping a run by hand does not turn it into a clean result)
+            code, out = pt_main("gate", str(runs))
+            if "records no stop" in out:
+                bad.append(f"the gate must read the sidecar's stop: {out}")
+            if "ended timeout" not in out:
+                bad.append(f"a timed-out run must still fail the gate on its state: {out}")
+            # running stop again accumulates a second entry and still leaves the record unchanged
+            code, out = pt_main("stop", str(rec_path), "--artex-url", fake.url, "--artex-user", "tester")
+            if rec_path.read_bytes() != rec_bytes:
+                bad.append("a second stop must still leave the record unchanged")
+            s = json.loads(sidecar.read_text())
+            if len(s.get("stops", [])) != 2:
+                bad.append(f"a second stop must accumulate in the sidecar: {s.get('stops')}")
+            if "pw-canary-123" in out or "tok-canary-456" in out or "pw-canary-123" in sidecar.read_text():
+                bad.append("a canary reached the stop output or the sidecar")
+            # hand-over is a reader too: it must see the sidecar's stop, not refuse the run for recording no stop
+            code, out = pt_main("handover", str(rec_path), "--json")
+            if "records no stop" in out:
+                bad.append(f"hand-over must read the sidecar's stop: {out}")
+            if not pentest.stopped_by_sidecar(str(rec_path), json.loads(rec_path.read_text())):
+                bad.append("stopped_by_sidecar must see a well-formed sidecar")
+    finally:
+        fake.close()
+        os.environ.clear()
+        os.environ.update(old)
+    # gate unit checks on the stop marker
+    if pentest_check.stop_marker_problems({"schema": "pentest-stop-marker/1", "run_id": "r", "at": "2026-12-03T02:00:00Z",
+                                           "stops": [{"reason": "manual", "action": "pause", "requested": True, "outcome": "ok"}]}):
+        bad.append("a well-formed stop marker must pass")
+    if not pentest_check.stop_marker_problems({"schema": "pentest-stop-marker/1", "run_id": "r", "at": "x", "stops": []}):
+        bad.append("a malformed stop marker must fail")
+    tr = {"server": {"backend": "artex", "ref": "7"}, "state": "timeout"}
+    if pentest_check.stop_problems(tr, stopped=True):
+        bad.append("a sidecar stop must satisfy the timed-out stop rule")
+    if not pentest_check.stop_problems(tr, stopped=False):
+        bad.append("a timed-out server run with no stop must be a problem")
+    return bad
+
+
+@test
+def pentest_purple_loop_skips_the_stop_sidecar():
+    """The purple loop reads run records, not the stop sidecar: a <run_id>.stopped.json beside a run is not parsed as a
+    run record, so it cannot shadow the record's own hash."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        runs = root / "security/pentest/runs"
+        runs.mkdir(parents=True)
+        (root / "security/pentest/blue").mkdir(parents=True)
+        run_id = "office-artex-20261201T090000Z-aa01"
+        rec = {"schema": "pentest-run/1", "run_id": run_id, "state": "timeout",
+               "scope": {"name": "office"}, "started": "2026-12-01T09:00:00Z",
+               "server": {"backend": "artex", "ref": "7"}}
+        (runs / f"{run_id}.json").write_text(json.dumps(rec))
+        (runs / f"{run_id}.stopped.json").write_text(json.dumps(
+            {"schema": "pentest-stop-marker/1", "run_id": run_id, "at": "2026-12-01T11:00:00Z",
+             "stops": [{"reason": "manual", "action": "pause", "requested": True, "outcome": "ok"}]}))
+        r = check_rule(purple_check, str(root))
+        for h in r.get("hits", []):
+            if run_id in h.get("snippet", "") and "stopped" in h.get("file", ""):
+                bad.append(f"the stop sidecar was read as a run record: {h}")
+    return bad
+
+
+@test
 def pentest_stop_command_artex_and_pentagi():
     """pentest.py stop reads a run record, finds the server task it created, and asks the server to stop it."""
     bad = []
@@ -3690,12 +3933,16 @@ def pentest_stop_command_artex_and_pentagi():
             rec = Path(tmp) / "office-artex-x.json"
             rec.write_text(json.dumps({"schema": "pentest-run/1", "run_id": "office-artex-x", "state": "timeout",
                                        "server": {"backend": "artex", "ref": "7"}}))
+            rec_bytes = rec.read_bytes()
             code, out = pt_main("stop", rec, "--artex-url", fake.url, "--artex-user", "tester")
-            saved = json.loads(rec.read_text())
+            side = json.loads((Path(tmp) / "office-artex-x.stopped.json").read_text())
+            last = (side.get("stops") or [{}])[-1]
             if code != 0 or ("POST", "/api/tasks/7/control") not in [(m, p) for m, p, _, _ in fake.requests]:
                 bad.append(f"artex stop did not pause the task: exit {code}: {out.strip()[:200]}")
-            if (saved.get("stop") or {}).get("requested") is not True or saved["stop"]["reason"] != "manual":
-                bad.append(f"the record's stop was not updated: {saved.get('stop')}")
+            if last.get("requested") is not True or last.get("reason") != "manual":
+                bad.append(f"the sidecar's stop was not written: {side.get('stops')}")
+            if rec.read_bytes() != rec_bytes:
+                bad.append("stop must leave the run record byte-for-byte unchanged")
             if "pw-canary-123" in out or "tok-canary-456" in out:
                 bad.append("a canary reached the stop output")
     finally:
@@ -3709,9 +3956,13 @@ def pentest_stop_command_artex_and_pentagi():
             rec = Path(tmp) / "office-artex-x.json"
             rec.write_text(json.dumps({"schema": "pentest-run/1", "run_id": "office-artex-x", "state": "timeout",
                                        "server": {"backend": "artex", "ref": "7"}}))
+            rec_bytes = rec.read_bytes()
             code, out = pt_main("stop", rec, "--artex-url", fake.url, "--artex-user", "tester")
-            if code != 1 or (json.loads(rec.read_text()).get("stop") or {}).get("requested") is not False:
-                bad.append(f"a failed control call must exit 1 and record requested false: exit {code}")
+            side = json.loads((Path(tmp) / "office-artex-x.stopped.json").read_text())
+            if code != 1 or (side.get("stops") or [{}])[-1].get("requested") is not False:
+                bad.append(f"a failed control call must exit 1 and record requested false in the sidecar: exit {code}")
+            if rec.read_bytes() != rec_bytes:
+                bad.append("a failed stop must still leave the record unchanged")
     finally:
         fake.close()
         os.environ.clear()

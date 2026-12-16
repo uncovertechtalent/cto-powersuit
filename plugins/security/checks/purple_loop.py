@@ -159,7 +159,8 @@ def open_gaps(reviews):
 
 def check(ctx):
     blue_files = ctx.files(ctx.options["globs"])
-    run_files = [f for f in ctx.files(ctx.options.get("runs", DEFAULTS["runs"])) if not f.name.endswith(".validation.json")]
+    run_files = [f for f in ctx.files(ctx.options.get("runs", DEFAULTS["runs"]))
+                 if not f.name.endswith((".validation.json", ".purged.json", ".stopped.json"))]  # sidecars, not run records
     if not blue_files and not run_files:
         return {"result": "n/a", "detail": "no blue review and no run record", "hits": []}
     hits = []
