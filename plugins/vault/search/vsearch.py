@@ -1936,7 +1936,8 @@ def serve() -> None:
     def vault_ask_cache_stats() -> dict:
         """Statistics for the vault_ask 24h answer cache.
 
-        Returns: {entries, total_hits, expired, oldest_created, newest_created, ttl_s}.
+        Returns: {state, entries, total_hits, expired, oldest_created, newest_created, ttl_s}.
+        `state` is "on", or says why stored answers are not used and what to run.
         Timestamps are epoch seconds (null when the cache is empty). `expired` rows
         are swept lazily (every 100th lookup), so a nonzero count is normal.
         """
