@@ -1,6 +1,6 @@
 # sdlc
 
-The lifecycle a change moves through, from request to production and back: request, RFC, decision, build, review, test, gate, release, observe, incident. This module writes the lifecycle down, connects each stage to the module that serves it, and fills the stages no other module covers: tickets, code review, testing and release. An agent-written change lands on the main line with a record that a person reviewed it. Its audit is the entry point for a team new to the suit, and it runs on a repository with no other module installed.
+The lifecycle a change moves through, from request to production and back: request, RFC, decision, build, review, test, gate, release, observe, incident. This module writes the lifecycle down, connects each stage to the module that serves it, and fills the stages no other module covers: tickets, code review, testing and release. It measures delivery with the four DORA keys (DevOps Research and Assessment) and fits the lifecycle to Scrum and Kanban. An agent-written change lands on the main line with a record that a person reviewed it. Its audit is the entry point for a team new to the suit, and it runs on a repository with no other module installed.
 
 Coding agents write code fast. A product built that way breaks in the stages around the code: no ticket says what done means, no test runs before merge, nothing stops a bad deploy, nobody can roll back. `/sdlc:sdlc-audit` lists those gaps in the order they cost the most.
 
