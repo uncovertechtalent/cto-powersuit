@@ -73,8 +73,8 @@ Built in, and no scope file can change it: code and every file that is not Markd
 
 - **Names:** a note says "owner", "member", "outside", or "bot" where GitHub shows an account. A name or an email address typed inside a text is copied with the text.
 - **Keys:** a text that holds something shaped like a key gets no note. The report names the issue and the kind of key. Tell the user, so that the owner can replace that key. Only known shapes are found.
-- **Hidden text:** HTML comments and invisible characters are taken out, because a person on GitHub does not see them. `hidden-removed` in the note says how many.
-- **The never list works on the copy.** GitHub sends issues as a list, so a forbidden issue reaches the memory of the command before it is dropped. It is not written, shown, or logged.
+- **Hidden text:** HTML comments and invisible characters are taken out, because a person on GitHub does not see them. `hidden-removed` in the note says how many. A link definition that nothing uses, an HTML attribute, and text in white on white are not found.
+- **The never list works on the copy.** GitHub sends issues as a list, so a forbidden issue reaches the memory of the command before it is dropped. It is not written or logged, and the report gives its number only. For documents it gives only how many.
 
 ## Update and deletion
 
@@ -82,13 +82,14 @@ Run the same command again. It writes only notes whose text, state, labels, or l
 
 - **The brake:** more than 10 notes, or more than a fifth of a repository's notes, go only with `--confirm-gone` and the exact number. The message and the dry run name each note and the reason: show them to the user. Never add the option on your own.
 - **A repository that does not answer** deletes nothing: a missing key and a deleted repository look the same from outside.
-- **To remove a repository,** take it out of the scope and run `connect.py forget owner/repository`. The first call only says how many notes there are.
+- **To remove a repository,** take it out of the scope and run `connect.py forget owner/repository`. The first call only says how many notes there are. Then run `sync` once more, so that notes of other repositories lose their links to it.
 - **On a schedule,** run `sync` from a clone of this repository at a release tag, because the folder of an installed plugin changes with each update. Set it up only when the user asks. Somebody has to see a run that does not end with 0.
 
 ## Limits
 
 - The label and the frame around a text are text. A model that ignores them is not stopped by them.
-- Sections of an issue titled "References", "Links", or "See also" are not in the search, as in every note of the vault.
+- Sections of an issue titled "References", "Links", "Related", "Backlinks", or "See also" are not in the search, as in every note of the vault.
+- A wiki link that somebody typed in an issue is broken up (`[ [`), so that only this command adds links to the graph.
 - A change on GitHub reaches the vault at the next run, not before. Without a key, GitHub's answers can be a minute old.
 - GitHub tells the role of a writer as far as the caller may see it. Without a key, a member who hides the membership in an organisation may count as outside, and that text stays out.
 - One vault holds one group of readers. Public and private repositories never share a scope file.

@@ -25,7 +25,7 @@ run finishes the work.
 
 Standard library only, Python 3.9+ (the index run needs uv, as the search does).
 """
-import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys
+import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys, traceback
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -51,11 +51,14 @@ HIDDEN = re.compile("[\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u00ad\\u034f\\u061c\\u1
 # matched first and kept, because a page does show a comment inside it. A line that starts with <!-- is never inside code, and
 # neither is anything in a run of lines that starts with an HTML tag: Markdown begins again after the next blank line.
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
-UNSEEN = re.compile(r"(?P<html>^ {0,3}</?[A-Za-z][^\n]*(?:\n[^\n]*\S[^\n]*)*)|(?P<code>^ {0,3}(?P<f>`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}(?P=f)[`~]*[ \t]*$|\Z)|(?P<t>`+)(?!`)[^\n]*?(?<!`)(?P=t)(?!`))"
+CODE = (r"(?P<code>^ {0,3}(?P<f>`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n.*?(?:^ {0,3}(?P=f)[`~]*[ \t]*$|\Z)"
+        r"|(?<![\\`])(?P<t>`+)(?!`)[^\n]*?(?<!`)(?P=t)(?!`))")
+UNSEEN = re.compile(r"(?P<html>^ {0,3}</?[A-Za-z][^\n]*(?:\n[^\n]*\S[^\n]*)*)|" + CODE +
                     r"|<!--.*?(?:-->|\Z)|^ {0,3}\[(?://|comment)\]:[ \t]*(?:#|<>)[^\n]*$", re.M | re.S | re.I)
+WIKI = re.compile(CODE + r"|\[\[(?=[^\s\[\]][^\[\]\n]*\]\])", re.M | re.S)  # a wiki link outside code
 FORGED = re.compile(r"(Comment\s+\d+)\s*,\s*(?=\d{4}-\d{2}-\d{2}\s*,)", re.I)
 SECRETS = (
-    ("an Anthropic key", r"\bsk-ant-[A-Za-z0-9_-]{20,}"), ("an API key", r"\bsk-[A-Za-z0-9]{32,}"),
+    ("an Anthropic key", r"\bsk-ant-[A-Za-z0-9_-]{20,}"), ("an API key", r"\bsk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{32,}"),
     ("an AWS key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), ("a GitHub key", r"\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}"),
     ("a GitLab key", r"\bglpat-[A-Za-z0-9_-]{20,}"), ("a Slack key", r"\bxox[abeprs]-[A-Za-z0-9-]{10,}"),
     ("a Google key", r"\bAIza[0-9A-Za-z_-]{35}"), ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"))
@@ -132,6 +135,11 @@ def clean(text):
     return "\n".join(l.rstrip() for l in UNSEEN.sub(drop, text).split("\n")).strip("\n"), count[0]
 
 
+def unlinked(text):
+    """A wiki link that the author typed would become a link in the owner's graph. Only this command writes links."""
+    return WIKI.sub(lambda m: m.group(0) if m.group("code") is not None else "[ [", text)
+
+
 def one_line(text):
     return " ".join(HIDDEN.sub("", str(text).replace("\n", " ").replace("\r", " ").replace("\t", " ")).split())[:300]
 
@@ -155,6 +163,7 @@ def compose(item):
         hidden += n
         # A text cannot pass itself off as somebody's comment: only the headings written here read like this.
         text = FORGED.sub(r"\1 (in the text), ", text)
+        text = unlinked(text)
         if heading or text:
             blocks.append((f"## {heading}\n\n" if heading else "") + text)
     body = "\n\n".join(blocks)
@@ -164,7 +173,7 @@ def compose(item):
         if not m:
             body = f"# {item.key}\n\n{body}"
     else:
-        item.title = one_line(item.title) or item.label
+        item.title = unlinked(one_line(item.title)) or item.label
         body = f"# {item.title}\n\n{body}"
     item.text = body.strip("\n") + "\n"
     kind = kind or key_in(item.text)
@@ -323,8 +332,11 @@ def sync(vault, source, scope, today, dry_run=False, confirmed=None):
     """Read and compare everything, then write. A fault in the first half changes nothing."""
     try:
         result, plans = compare(vault, source, scope, today, dry_run, confirmed)
-    except (LookupError, TypeError, ValueError, AttributeError) as e:
-        raise Stop(f"an answer of {source.title}, or a note, has another form than expected ({type(e).__name__})") from None
+    except Stop:
+        raise
+    except Exception as e:  # its message may hold text, so only the kind and the place are named
+        at = traceback.extract_tb(e.__traceback__)[-1]
+        raise Stop(f"something unexpected while reading ({type(e).__name__}, {Path(at.filename).name}:{at.lineno})") from None
     if not dry_run:
         write(source, plans)
     return result
@@ -434,6 +446,9 @@ def compare(vault, source, scope, today, dry_run, confirmed):
                 refused.append({"item": item.label, "reason": item.skip})
             elif item.skip:
                 why.setdefault(item.skip, []).append(item.label)
+        hidden = why.get("its path is on the never list")
+        if hidden:  # the name of such a file can be what nobody should see
+            why["its path is on the never list"] = [f"{len(hidden)} documents"]
         left = {}
         for i in p["want"].values():
             if i.fields.get("left-out"):

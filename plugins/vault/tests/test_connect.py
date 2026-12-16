@@ -247,6 +247,20 @@ class Notes(Case):
     def test_a_comment_that_starts_a_line_is_never_code(self):
         self.assertEqual(cn.clean("a `\n<!-- hidden -->\n` b"), ("a `\n\n` b", 1))
 
+    def test_backticks_that_open_no_code_protect_nothing(self):
+        self.assertEqual(cn.clean("\\`<!-- hidden -->\\`"), ("\\`\\`", 1))
+        self.assertEqual(cn.clean("```x`y\n<!-- hidden -->\n```"), ("```x`y\n\n```", 1))
+        self.assertEqual(cn.clean("```html\n<!-- shown -->\n```")[1], 0)
+        self.assertEqual(cn.clean("``a ` <!-- shown -->``")[1], 0)
+
+    def test_a_wiki_link_in_a_copied_text_links_nothing(self):
+        self.hub.issue(1, "See [[Private plan]]", "Read [[Private plan|this]], not `[[ -f x ]]`.\n```\n[[ -f y ]]\n[[kept]]\n```")
+        self.ok()
+        raw = self.note("widget-1")
+        self.assertNotIn("[[Private plan", raw)
+        for kept in ("[ [Private plan|this]]", "`[[ -f x ]]`", "[[ -f y ]]", "[[kept]]"):
+            self.assertIn(kept, raw)
+
     def test_a_fence_inside_an_html_block_hides_nothing_from_the_reader(self):
         # GitHub shows no code block there, so the comment is invisible on the page. After a blank line it is a code block.
         self.assertEqual(cn.clean("<div>\n```\n<!-- hidden -->\n```\n</div>\n\n```\n<!-- shown -->\n```"),
@@ -285,6 +299,8 @@ class Notes(Case):
         self.assertIn("Comment 5, as I said, stays.", raw)
 
     def test_a_key_gets_no_note_and_is_not_printed(self):
+        self.assertEqual(cn.key_in("sk-proj-" + "aB3_" * 9), "an API key")
+        self.assertIsNone(cn.key_in("sk-a-long-name-in-kebab-case-without-any-figure"))
         key = "AKIA" + "Q7RZ4T2XK9W3B6MN"
         self.hub.issue(1)
         self.hub.issue(2, body="fine")
@@ -329,6 +345,8 @@ class Notes(Case):
         self.ok()
         self.assertEqual(self.names(), ["widget-3.md", "widget__docs__a.md"])
         self.assertEqual(sum("/git/blobs/" in a for a in self.hub.asked), 1)
+        self.assertNotIn("docs/plans", self.out)
+        self.assertIn("left out, its path is on the never list: 1 documents", self.out)
 
     def test_only_the_kinds_in_the_scope_are_asked_for(self):
         self.hub.issue(1)
@@ -470,7 +488,11 @@ class Again(Case):
         self.hub.answers = {f"/repos/{NAME}/issues?": (200, {}, b'[{"number": 1')}
         self.stops("not JSON")
         self.hub.answers = {f"/repos/{NAME}/issues?": (200, {}, b'[{"number": 1}]')}
-        self.stops(r"another form than expected \(KeyError\)")
+        self.stops(r"unexpected while reading \(KeyError, source_github.py:\d+\)")
+        with mock.patch.object(cn, "compose", side_effect=OSError("private words")):
+            self.hub.answers = {}
+            self.stops(r"unexpected while reading \(OSError")
+        self.assertNotIn("private words", self.err)
 
     def test_a_write_that_fails_says_so(self):
         self.hub.issues[2]["title"] = "Another title"
@@ -568,6 +590,24 @@ class Boundary(Case):
             os.environ.pop(gh.TOKEN_VAR, None)
             self.assertEqual(gh.Http().token, "")
 
+    def test_an_answer_that_breaks_off_is_asked_again_and_then_stops(self):
+        tries = []
+
+        class Cut:
+            status, headers = 200, {}
+            __enter__ = lambda self: self  # noqa: E731
+            __exit__ = lambda self, *a: None  # noqa: E731
+
+            def read(self, n):
+                tries.append(n)
+                raise gh.http.client.IncompleteRead(b"half")
+
+        http = gh.Http()
+        http.opener = mock.Mock(open=lambda *a, **k: Cut())
+        with mock.patch.object(gh.time, "sleep"), self.assertRaisesRegex(gh.Stop, "cannot be reached: IncompleteRead"):
+            http("/repos/acme/widget")
+        self.assertEqual(len(tries), 3)
+
     def test_a_key_with_a_stray_character_is_refused_without_being_shown(self):
         with mock.patch.dict(os.environ, {gh.TOKEN_VAR: "secret\nX-Other: 1"}), self.assertRaises(gh.Stop) as stop:
             gh.Http()
@@ -645,6 +685,23 @@ class Reindex(Case):
                 self.assertEqual(cn.main(["sync", "--vault", str(self.vault)], http=self.hub), want)
                 run.assert_called_once_with(self.vault)
         self.assertIn("deleted text stays in the search", err.getvalue())
+
+    @unittest.skipIf(os.name == "nt", "needs a shell script")
+    def test_the_command_that_updates_the_search(self):
+        """A stand-in for uv writes down how it was called; the real search runs in the class below."""
+        tools = self.vault.parent / "bin"
+        tools.mkdir()
+        (tools / "uv").write_text('#!/bin/sh\necho "$VAULT_PATH $@" > "$0.log"\nexit ${UV_EXIT:-0}\n')
+        (tools / "uv").chmod(0o755)
+        script = MODULE / "search/vsearch.py"
+        with mock.patch.dict(os.environ, {"PATH": f"{tools}:/usr/bin:/bin"}):
+            self.assertIsNone(cn.reindex(self.vault))
+            self.assertEqual((tools / "uv.log").read_text(), f"{self.vault} run -q --script {script} index --background\n")
+            with mock.patch.dict(os.environ, {"UV_EXIT": "1"}):
+                self.assertEqual(cn.reindex(self.vault), "the index run failed")
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            self.assertIn("not there", cn.reindex(self.vault))
+        self.assertRegex(script.read_text(encoding="utf-8"), r'@cli.command\(\)\n(?:@click.*\n)*@click.option\("--background"[^\n]*\n(?:@click.*\n)*def index\(')
 
     def test_a_dry_run_leaves_the_search_alone(self):
         (self.vault / ".connect/github.json").write_text(json.dumps(self.scope))

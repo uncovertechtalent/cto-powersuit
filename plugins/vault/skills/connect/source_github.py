@@ -15,7 +15,7 @@ refused. GitHub does not tell what a fine-grained key may do, so that one is the
 
 Standard library only, Python 3.9+.
 """
-import base64, hashlib, json, os, posixpath, re, time
+import base64, hashlib, http.client, json, os, posixpath, re, time
 import urllib.error, urllib.parse, urllib.request
 
 API = "https://api.github.com"
@@ -92,9 +92,9 @@ class Http:
                 e.close()
                 if e.code < 500 or attempt == RETRIES:
                     return e.code, {k.lower(): v for k, v in e.headers.items()}, b""
-            except (urllib.error.URLError, OSError) as e:
+            except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
                 if attempt == RETRIES:
-                    raise Stop(f"GitHub cannot be reached: {getattr(e, 'reason', e)}")
+                    raise Stop(f"GitHub cannot be reached: {getattr(e, 'reason', None) or type(e).__name__}")
             time.sleep(1 + attempt)
 
 
