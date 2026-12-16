@@ -246,6 +246,63 @@ class Build(unittest.TestCase):
         self.assertIn("three", sent[0])
         self.assertEqual(self.progress(), (1, 1))
 
+    def during_the_build(self, change):
+        """Index, then build one section per batch. change(name) runs while the first is computed, on a note whose turn
+        comes later. Returns that note's name, the texts the model got after that, and the result of the build."""
+        real, sent, later, sizes = self.v._embed_many, [], [], []
+
+        def fake(texts, q=False):
+            sizes.append(len(texts))
+            sent.extend(texts)
+            if not later:
+                later.append(next(n for n in ("one", "two", "three") if f"Text of {n}." not in texts[0]))
+                change(later[0])
+            return real(texts, q)
+
+        self.v.index_vault(embed=False)
+        self.v._embed_many = fake
+        result = self.v.embed_missing(verbose=True)
+        self.assertNotIn(0, sizes)  # a batch with nothing left is skipped; behind Ollama it would end the build
+        return later[0], sent[1:], result
+
+    def test_a_note_excluded_by_path_during_the_build_never_reaches_the_model(self):
+        # No index run, and within the second for which the patterns of .vsearchignore are kept in memory.
+        name, sent, result = self.during_the_build(
+            lambda n: (self.vault / ".vsearchignore").write_text(f"{n}.md\n", encoding="utf-8"))
+        self.assertEqual(len(sent), 1, sent)
+        self.assertNotIn(f"Text of {name}.", sent[0])
+        self.assertEqual((result["embedded"], result["failed"], result["total_missing"]), (2, 0, 2))
+
+    def test_a_note_tagged_private_during_the_build_never_reaches_the_model(self):
+        real = self.v.parse_atom
+
+        def tag(name):
+            self.v.parse_atom = lambda p: (lambda fm, title, tags, body: (
+                fm, title, "private" if p.stem == name else tags, body))(*real(p))
+            os.utime(self.vault / f"{name}.md", (4e9, 4e9))
+            self.v.index_vault(embed=False)
+
+        name, sent, result = self.during_the_build(tag)
+        self.assertEqual(len(sent), 1, sent)
+        self.assertNotIn(f"Text of {name}.", sent[0])
+        self.assertEqual((result["embedded"], result["failed"], result["total_missing"], self.progress()), (2, 0, 2, (2, 2)))
+
+    def test_the_old_text_of_a_note_edited_during_the_build_never_reaches_the_model(self):
+        ticks = iter(range(0, 10**6, 11))  # every look at the clock is 11 seconds later, so each batch reports progress
+        self.v.time = types.SimpleNamespace(time=lambda: next(ticks))
+
+        def edit(name):
+            self.note(name, "Another text.", 4e9)
+            self.v.index_vault(embed=False)
+
+        name, sent, result = self.during_the_build(edit)
+        self.assertEqual(len(sent), 2, sent)
+        self.assertNotIn(f"Text of {name}.", " ".join(sent))
+        self.assertIn("Another text.", sent[-1])
+        self.assertEqual((result["embedded"], result["failed"], result["total_missing"], self.progress()), (3, 0, 3, (3, 3)))
+        self.assertIn("1 of 3 sections", self.err.getvalue())
+        self.assertIn("2 of 3 sections", self.err.getvalue())
+
     def test_nothing_is_embedded_when_the_index_run_at_the_start_fails(self):
         self.v.index_vault(embed=False)
         self.v._embed_many = mock.Mock(side_effect=AssertionError("the model was called"))

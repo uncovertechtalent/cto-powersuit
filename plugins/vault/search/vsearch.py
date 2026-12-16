@@ -815,6 +815,19 @@ def _embed_batch(texts: list[str]) -> list[list[float] | None]:
         return [_embed(t) for t in texts]
 
 
+def _still_current(conn: sqlite3.Connection, batch: list[tuple]) -> list[tuple]:
+    """The rows of a batch that may still go to the model. The build reads its list once per pass, and a pass over a
+    first index takes minutes, so each batch is checked right before it is sent: a row is dropped when its path is
+    excluded now, or when its section left the index or has another text or other tags. An edited section comes back in
+    the next pass."""
+    _EXCLUDE_CACHE["checked"] = 0.0  # look at .vsearchignore now, not at the patterns from up to a second ago
+    marks = ",".join("?" * len(batch))
+    now = {r[0]: r for r in conn.execute(
+        f"SELECT rowid, section_title, body, tags, path FROM sections_fts WHERE rowid IN ({marks})",
+        [r[0] for r in batch]).fetchall()}
+    return [r for r in batch if now.get(r[0]) == r and not is_excluded_path(r[4])]
+
+
 def embed_missing(verbose: bool = False) -> dict:
     """Give every section without a vector one. Safe to stop and to run again: each batch is stored when it is done.
 
@@ -853,11 +866,14 @@ def embed_missing(verbose: bool = False) -> dict:
             chars = sum(len(ve.text_of(r[1], r[2])) for r in missing)
             seen_chars, start, told = 0, time.time(), time.time()
             for batch in ve.batches(ve.order(missing), EMBED_BATCH):
-                vectors = _embed_batch([ve.text_of(r[1], r[2]) for r in batch])
-                if OLLAMA_URL and not any(vectors):
-                    raise RuntimeError(f"no vectors from {OLLAMA_URL}")
-                failed |= {_content_hash(r[1], r[2]) for r, emb in zip(batch, vectors) if not emb}
-                result["embedded"] += _store(conn, batch, vectors)
+                current = _still_current(conn, batch)
+                result["total_missing"] -= len(batch) - len(current)
+                if current:
+                    vectors = _embed_batch([ve.text_of(r[1], r[2]) for r in current])
+                    if OLLAMA_URL and not any(vectors):
+                        raise RuntimeError(f"no vectors from {OLLAMA_URL}")
+                    failed |= {_content_hash(r[1], r[2]) for r, emb in zip(current, vectors) if not emb}
+                    result["embedded"] += _store(conn, current, vectors)
                 done += len(batch)
                 seen_chars += sum(len(ve.text_of(r[1], r[2])) for r in batch)
                 if (big or verbose) and time.time() - told > 10 and done < total:
