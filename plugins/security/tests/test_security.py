@@ -3763,6 +3763,44 @@ def pentest_artex_ctrl_c_during_report_fetch_still_writes_aborted():
 
 
 @test
+def pentest_artex_ctrl_c_after_completed_status_is_aborted_not_complete():
+    """A Ctrl-C during the assets call, after the status read returned a terminal state, must record the run as
+    aborted, not complete: this side did not finish reading the result. A 'complete' record with no findings would
+    otherwise pass the gate as a clean run."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    fake = FakeArtex(statuses=("completed",))
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=lambda _: None)
+        real_call = b.call
+
+        def call(method, path, *a, **k):
+            if path == "/api/assets":
+                raise KeyboardInterrupt  # Ctrl-C after the status read, before the result is in hand
+            return real_call(method, path, *a, **k)
+
+        b.call = call
+        if b.preflight(ARTEX_PLAN):
+            return ["pre-flight refused"]
+        try:
+            res = b.run(ARTEX_PLAN)
+        except BaseException as e:
+            return [f"run() escaped on a Ctrl-C during the assets call: {type(e).__name__}"]
+        if res.get("state") != "aborted":
+            bad.append(f"an interrupt after a completed status must be aborted, not {res.get('state')}")
+        if (res.get("stop") or {}).get("action") != "pause":
+            bad.append(f"the task was not paused: {res.get('stop')}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
+    return bad
+
+
+@test
 def pentest_cmd_run_writes_a_record_when_a_backend_interrupt_escapes():
     """The shared backstop: if any backend's run() lets a Ctrl-C (or a bug) escape, cmd_run still writes an aborted
     run record rather than losing the run. Covers every backend from the one call site."""
@@ -3897,26 +3935,24 @@ def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
 
 @test
 def pentest_purple_loop_skips_the_stop_sidecar():
-    """The purple loop reads run records, not the stop sidecar: a <run_id>.stopped.json beside a run is not parsed as a
-    run record, so it cannot shadow the record's own hash."""
+    """The purple loop reads run records, not the stop sidecar. A `<run_id>.stopped.json` beside a reviewed run must
+    not be parsed as a run record, which would shadow the record's own hash under the same run_id and read as the run
+    'changed after the review'. Copies the passing fixture, drops a sidecar beside the reviewed run, and asserts the
+    loop still passes (without the skip in purple_loop the review of that run would fail on its hash)."""
+    import shutil
     bad = []
+    src = MODULE / "checks/fixtures/security.purple-loop/pass"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        runs = root / "security/pentest/runs"
-        runs.mkdir(parents=True)
-        (root / "security/pentest/blue").mkdir(parents=True)
-        run_id = "office-artex-20261201T090000Z-aa01"
-        rec = {"schema": "pentest-run/1", "run_id": run_id, "state": "timeout",
-               "scope": {"name": "office"}, "started": "2026-12-01T09:00:00Z",
-               "server": {"backend": "artex", "ref": "7"}}
-        (runs / f"{run_id}.json").write_text(json.dumps(rec))
-        (runs / f"{run_id}.stopped.json").write_text(json.dumps(
-            {"schema": "pentest-stop-marker/1", "run_id": run_id, "at": "2026-12-01T11:00:00Z",
+        shutil.copytree(src, root, dirs_exist_ok=True)
+        reviewed = "office-tools-20261201T100000Z-aa01"
+        (root / "security/pentest/runs" / f"{reviewed}.stopped.json").write_text(json.dumps(
+            {"schema": "pentest-stop-marker/1", "run_id": reviewed, "at": "2026-12-01T11:30:00Z",
              "stops": [{"reason": "manual", "action": "pause", "requested": True, "outcome": "ok"}]}))
         r = check_rule(purple_check, str(root))
-        for h in r.get("hits", []):
-            if run_id in h.get("snippet", "") and "stopped" in h.get("file", ""):
-                bad.append(f"the stop sidecar was read as a run record: {h}")
+        if r.get("result") != "pass":
+            bad.append(f"the stop sidecar must not break the purple loop: {r.get('result')}: "
+                       f"{[h.get('snippet') for h in r.get('hits', [])]}")
     return bad
 
 
