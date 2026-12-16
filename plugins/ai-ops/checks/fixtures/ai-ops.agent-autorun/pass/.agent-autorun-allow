@@ -1,0 +1,3 @@
+# <fingerprint> <why it runs on its own, and who read it>
+ffc202ee8dd696b7 prints the branch at session start; read by the platform team, 2026-12-16
+05240f655491ea47 the ticket server, read-only; read by the platform team, 2026-12-16
