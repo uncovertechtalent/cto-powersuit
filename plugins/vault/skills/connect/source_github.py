@@ -71,6 +71,8 @@ class Http:
 
     def __init__(self, version="0"):
         self.token = os.environ.get(TOKEN_VAR, "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9._-]*", self.token):
+            raise Stop(f"{TOKEN_VAR} holds a character that no key has; copy it again")
         self.opener = urllib.request.build_opener(_NoRedirect)
         self.version = version
 
@@ -87,6 +89,7 @@ class Http:
                         raise Stop(f"an answer is larger than {MAX_REPLY} bytes: {path}")
                     return r.status, {k.lower(): v for k, v in r.headers.items()}, body
             except urllib.error.HTTPError as e:
+                e.close()
                 if e.code < 500 or attempt == RETRIES:
                     return e.code, {k.lower(): v for k, v in e.headers.items()}, b""
             except (urllib.error.URLError, OSError) as e:

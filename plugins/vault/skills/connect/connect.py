@@ -20,7 +20,8 @@ brake on deletions, and the report.
 - The command ends with an index run of the vault search, so deleted text leaves the search in the same run.
 
 The report names numbers and paths, never titles or text. Exit 0: done. Exit 1: done, with something to look at (an item
-refused, a file in the way, or the search not updated). Exit 2: stopped, nothing written.
+refused, a file in the way, or the search not updated). Exit 2: stopped, nothing written. Exit 3: stopped while writing; the next
+run finishes the work.
 
 Standard library only, Python 3.9+ (the index run needs uv, as the search does).
 """
@@ -47,9 +48,12 @@ MARKER = re.compile(r"<!--\s*third-party text\b", re.I)
 HIDDEN = re.compile("[\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f"
                     "\\u2028-\\u202e\\u2060-\\u206f\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ud800-\\udfff\\ufffe\\uffff\\U000e0000-\\U000e0fff]")
 # What a page does not show: an HTML comment, also one that never closes, and a link definition used as a comment. Code is
-# matched first and kept, because a page does show a comment inside it. A line that starts with <!-- is never inside code.
-UNSEEN = re.compile(r"(?P<code>^ {0,3}(?P<f>`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}(?P=f)[`~]*[ \t]*$|\Z)|(?P<t>`+)(?!`)[^\n]*?(?<!`)(?P=t)(?!`))"
+# matched first and kept, because a page does show a comment inside it. A line that starts with <!-- is never inside code, and
+# neither is anything in a run of lines that starts with an HTML tag: Markdown begins again after the next blank line.
+COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+UNSEEN = re.compile(r"(?P<html>^ {0,3}</?[A-Za-z][^\n]*(?:\n[^\n]*\S[^\n]*)*)|(?P<code>^ {0,3}(?P<f>`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}(?P=f)[`~]*[ \t]*$|\Z)|(?P<t>`+)(?!`)[^\n]*?(?<!`)(?P=t)(?!`))"
                     r"|<!--.*?(?:-->|\Z)|^ {0,3}\[(?://|comment)\]:[ \t]*(?:#|<>)[^\n]*$", re.M | re.S | re.I)
+FORGED = re.compile(r"(Comment\s+\d+)\s*,\s*(?=\d{4}-\d{2}-\d{2}\s*,)", re.I)
 SECRETS = (
     ("an Anthropic key", r"\bsk-ant-[A-Za-z0-9_-]{20,}"), ("an API key", r"\bsk-[A-Za-z0-9]{32,}"),
     ("an AWS key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), ("a GitHub key", r"\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}"),
@@ -118,6 +122,10 @@ def clean(text):
     def drop(m):
         if m.group("code") is not None:
             return m.group(0)
+        if m.group("html") is not None:
+            block, n = COMMENT.subn("", m.group(0))
+            count[0] += n
+            return block
         count[0] += 1
         return ""
 
@@ -145,8 +153,8 @@ def compose(item):
     for heading, text in item.parts:
         text, n = clean(text)
         hidden += n
-        # A comment cannot pass itself off as another one: only the headings written here start like this.
-        text = re.sub(r"^(#{1,6}[ \t]+Comment \d+,)", r"\\\1", text, flags=re.M | re.I)
+        # A text cannot pass itself off as somebody's comment: only the headings written here read like this.
+        text = FORGED.sub(r"\1 (in the text), ", text)
         if heading or text:
             blocks.append((f"## {heading}\n\n" if heading else "") + text)
     body = "\n\n".join(blocks)
@@ -299,19 +307,31 @@ def vault_at(path):
     return vault.resolve()
 
 
-def brake(going, have, confirmed):
-    """Stop before a wrong mass deletion. going and have map a repository to a number of notes."""
+def brake(going, have, why, confirmed):
+    """Stop before a wrong mass deletion. going and have map a repository to a number of notes; why says what and why."""
     total = sum(going.values())
     if confirmed is not None and confirmed != total:
         raise Stop(f"--confirm-gone says {confirmed}, and {total} notes would go. Nothing is deleted")
     if confirmed is None:
         hit = [f"{n} of {have[name]} in {name}" for name, n in going.items() if n > BRAKE or n * BRAKE_SHARE > have[name]]
         if hit or total > BRAKE:
-            raise Stop(f"{total} notes would be deleted ({'; '.join(hit) or 'over several repositories'}). "
+            raise Stop(f"{total} notes would be deleted ({'; '.join(hit) or 'over several repositories'}): {some(why)}. "
                        f"If that is right, run again with --confirm-gone {total}")
 
 
 def sync(vault, source, scope, today, dry_run=False, confirmed=None):
+    """Read and compare everything, then write. A fault in the first half changes nothing."""
+    try:
+        result, plans = compare(vault, source, scope, today, dry_run, confirmed)
+    except (LookupError, TypeError, ValueError, AttributeError) as e:
+        raise Stop(f"an answer of {source.title}, or a note, has another form than expected ({type(e).__name__})") from None
+    if not dry_run:
+        write(source, plans)
+    return result
+
+
+def compare(vault, source, scope, today, dry_run, confirmed):
+    """(the result for the report, the plan for write)."""
     tool, plans = source.tool, []
     for entry in scope["entries"]:
         name = entry["name"]
@@ -371,7 +391,14 @@ def sync(vault, source, scope, today, dry_run=False, confirmed=None):
             target[(p["name"].lower(), item.key)] = item.stem
         for note in p["kept"]:
             target[(p["name"].lower(), note.key)] = note.path.stem
-    brake({p["name"]: len(p["going"]) for p in plans}, {p["name"]: len(p["have"]) for p in plans}, confirmed)
+    why = [f"{'#' if k.isdigit() else ''}{k} {reason}" for p in plans for k, reason in p["going"].items()]
+    needs = None
+    try:
+        brake({p["name"]: len(p["going"]) for p in plans}, {p["name"]: len(p["have"]) for p in plans}, why, confirmed)
+    except Stop:
+        if not dry_run:
+            raise
+        needs = len(why)
 
     links, closed_by = {}, {}
     for p in plans:
@@ -385,7 +412,7 @@ def sync(vault, source, scope, today, dry_run=False, confirmed=None):
             if item.fields.get("state") == "merged":
                 for to in (t for t, rel in found.items() if rel == "closes"):
                     closed_by.setdefault(to, []).append(item.stem)
-    result = {"tool": tool, "dry_run": dry_run, "repositories": []}
+    result = {"tool": tool, "dry_run": dry_run, "needs_confirm_gone": needs, "repositories": []}
     for p in plans:
         new, changed, same, writes = [], [], 0, []
         for k, item in p["want"].items():
@@ -417,8 +444,10 @@ def sync(vault, source, scope, today, dry_run=False, confirmed=None):
             "still_there": [n.key for n in p["kept"]], "left_out": why, "comments_left_out": left, "refused": refused,
             "conflict": p["conflict"], "other_files": p["other"], "documents_to_read": sum(i.unread for i in p["want"].values())})
         p["writes"] = writes
-    if dry_run:
-        return result
+    return result, plans
+
+
+def write(source, plans):
     for p in plans:
         p["path"].mkdir(parents=True, exist_ok=True)
     for p in plans:
@@ -428,10 +457,9 @@ def sync(vault, source, scope, today, dry_run=False, confirmed=None):
             write_atomic(file, text)
             if old and old.path != file and old.path.exists() and not any(f == old.path for f, _, _ in p["writes"]):
                 old.path.unlink()
-        about = readme(tool, source.title, p["name"])
+        about = readme(source.tool, source.title, p["name"])
         if not (p["path"] / README).is_file() or (p["path"] / README).read_text(encoding="utf-8") != about:
             write_atomic(p["path"] / README, about)
-    return result
 
 
 def forget(vault, tool, name, confirmed):
@@ -490,6 +518,8 @@ def report(r):
             out.append("  missing in the list, but still there, so kept: " + some(x["still_there"]))
         if x["other_files"]:
             out.append(f"  {x['other_files']} other files in this folder, left alone")
+    if r["needs_confirm_gone"]:
+        out.append(f"so many notes would go that the real run needs --confirm-gone {r['needs_confirm_gone']}")
     return "\n".join(out)
 
 
@@ -525,6 +555,10 @@ def main(argv=None, http=None):
     except Stop as e:
         print(f"stopped, nothing written: {e}", file=sys.stderr)
         return 2
+    except OSError as e:
+        print(f"stopped while writing ({type(e).__name__}): some notes are new and some are not. Run it again when the cause is gone",
+              file=sys.stderr)
+        return 3
     if not args.no_reindex:
         wrong = reindex(vault)
         if wrong:
