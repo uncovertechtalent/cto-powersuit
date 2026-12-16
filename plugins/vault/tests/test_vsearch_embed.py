@@ -403,10 +403,17 @@ class Build(unittest.TestCase):
         self.v.index_vault()
         self.assertTrue(self.ask()["cached"])
 
+    def test_a_stored_answer_stays_when_a_note_was_only_touched(self):
+        self.answers()
+        os.utime(self.vault / "two.md", (4e9, 4e9))
+        self.v.index_vault()
+        self.assertTrue(self.ask()["cached"])
+        self.v.index_vault(force=True)
+        self.assertTrue(self.ask()["cached"])
+
     def test_a_stored_answer_is_not_used_once_a_path_is_excluded(self):
         self.answers()
         (self.vault / ".vsearchignore").write_text("two.md\n", encoding="utf-8")  # no index run after it
-        self.v._EXCLUDE_CACHE["checked"] = 0.0
         got = self.ask()
         self.assertNotIn("cached", got)
         self.assertNotIn("Text of two.", got["answer"])
@@ -437,9 +444,27 @@ class Build(unittest.TestCase):
         self.join()
         self.assertEqual(self.progress(), (2, 2))
 
+    def test_a_take_over_tries_again_when_its_index_run_fails(self):
+        self.v.OTHER_BUILD_WAIT = 0.02
+        self.v.index_vault(embed=False)
+        real, fails = self.v.index_vault, [OSError("another session wrote the same note")]
+        self.v.index_vault = lambda **k: real(**k) if not fails else (_ for _ in ()).throw(fails.pop())
+        other = self.v._only_one_build()
+        self.assertTrue(self.v.embed_in_background())
+        time.sleep(0.05)
+        other.close()
+        self.join()
+        self.assertEqual((fails, self.progress()), ([], (3, 3)))
+
     def test_watch_ends_with_an_error_when_its_observer_is_gone(self):
-        observer = types.SimpleNamespace(schedule=lambda *a, **k: None, start=lambda: None, stop=lambda: None,
-                                         join=lambda *a: None, is_alive=lambda: False)
+        self.watch_ends(observer=False, emitter=True)
+
+    def test_watch_ends_with_an_error_when_the_thread_that_reads_the_folder_is_gone(self):
+        self.watch_ends(observer=True, emitter=False)
+
+    def watch_ends(self, observer, emitter):
+        observer = types.SimpleNamespace(schedule=lambda *a, **k: None, start=lambda: None, stop=lambda: None, join=lambda *a: None,
+                                         is_alive=lambda alive=observer: alive, emitters=[types.SimpleNamespace(is_alive=lambda: emitter)])
         stubs = {"watchdog": types.ModuleType("watchdog"), "watchdog.events": types.SimpleNamespace(FileSystemEventHandler=object),
                  "watchdog.observers": types.SimpleNamespace(Observer=lambda: observer)}
         self.v.time = types.SimpleNamespace(time=time.time, sleep=mock.Mock(side_effect=[None, AssertionError("watch goes on")]))
