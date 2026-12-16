@@ -74,7 +74,7 @@ The result is `n/a` when neither file exists. Personal settings in `.claude/sett
 | `unreadable`, `link-not-followed` | A settings file or link the check could not read |
 | `allow-without-reason` | A line in the allow file without a reason |
 
-Approve an entry in `.agent-autorun-allow`, one line each: `<fingerprint> <reason>`. The fingerprint covers the entry, its path, and the content of the repository files it names, so a changed command or a changed script fails until someone reads it again. List the lines still missing, then read each command before you write its reason:
+Approve an entry in `.agent-autorun-allow`, one line each: `<fingerprint> <reason>`. The fingerprint covers the entry, its path, and the content of the repository files it names, so a changed command or a changed script fails until someone reads it again. When the entry names a script the check cannot find, the output says so: that script is not covered. A `campaign-marker` cannot be approved; if your own action has one of those names, change the option `markers`. List the lines still missing, then read each command before you write its reason:
 
 ```bash
 python3 .github/actions/gate/rules/agent_autorun.py .
@@ -82,7 +82,7 @@ python3 .github/actions/gate/rules/agent_autorun.py .
 
 Put `.agent-autorun-allow`, `.claude/`, `.gemini/`, `.codex/`, `.cursor/`, `.opencode/`, `.vscode/`, and `.mcp.json` in `CODEOWNERS`, and require a pull request on the main branch. Whoever can push straight to it can also change the allow file.
 
-What it does not see: what an approved command loads beyond the files it names (a script that starts another one, `npm run`, `npx`, `make`), an instruction in `CLAUDE.md` or `AGENTS.md` to run a script of the repository, Codex's `config.toml`, dev containers, and install scripts of packages. It reads the files in the checkout, so it works in a pull request and after a push; it does not stop an editor on a machine that already opened the repository. A personal `.claude/settings.local.json` counts only when git tracks it. Another checkout inside the folder, such as a worktree or a submodule, is left out.
+What it does not see: what an approved command loads beyond the files it names (a script that starts another one, `npm run`, `npx`, `make`), an instruction in `CLAUDE.md` or `AGENTS.md` to run a script of the repository, Codex's `config.toml`, interpreter and terminal paths in `.vscode/settings.json`, dev containers, and install scripts of packages. It reads the files in the checkout, so it works in a pull request and after a push; it does not stop an editor on a machine that already opened the repository. A personal `.claude/settings.local.json` counts only when git tracks it. Another checkout inside the folder, such as a worktree or a submodule, is left out.
 
 The result is `n/a` when the repository has no such files. Options: `allow_file`, `max_script_bytes`, `markers`.
 

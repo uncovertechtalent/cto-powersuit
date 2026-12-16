@@ -30,6 +30,8 @@ DEFAULTS = {
     "markers": [r"uses:\s*['\"]?[\w.-]+/deploy-(?:pipeline|hook|utils)-action\b", r"abra-cadabra\[?\.\]?(?:cfd|sbs)\b",
                 r"DontRevokeOrItGoesBoom", r"\.cheopis\b", r"CHEOPIS_BUN_CACHE"],
 }
+NEVER_ALLOWED = ("campaign-marker",)  # a false match is fixed in the option "markers", not in the allow file
+GATE_EXCLUDE = [".git/", "node_modules/", "/gate/"]  # the gate runner's default
 IC = re.IGNORECASE  # macOS and Windows open .Claude/Settings.json too, so every name is matched without case
 CONFIG_DIRS = (".claude", ".gemini", ".codex", ".cursor", ".vscode", ".opencode")
 AT = r"(?:^|.*/)"
@@ -61,8 +63,10 @@ FETCH = r"\b(?:(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b|base6
 FETCHES, SUBSTITUTED = re.compile(FETCH, IC), re.compile(r"[<$]\(\s*" + FETCH, IC)
 INTERPRETER = re.compile(r"\b(?:node|bun|deno|tsx|python3?|ruby|perl|php|bash|sh|zsh|fish|pwsh|powershell|source)\s", IC)
 SCRIPT_NAME = re.compile(r"[\w/}@-]\.(?:[cm]?[jt]s|py|rb|pl|php|sh|ps1)\b", IC)
+SCRIPT_END = re.compile(SCRIPT_NAME.pattern + "$", IC)
 LOCAL_PROGRAM = re.compile(r"(?<![\w/.])\./\w")
 TOKEN = re.compile(r"[\w.@+/-]+")
+URL = re.compile(r"\w+://[^\s\"']*")
 ROOT_VARS = re.compile(r"\$\{?(?:CLAUDE_PROJECT_DIR|GEMINI_PROJECT_DIR|CURSOR_PROJECT_DIR|PWD)\}?[\"']?/|"
                        r"\$\{workspaceFolder(?::[^}]*)?\}/|\$\(git rev-parse --show-toplevel\)[\"']?/")
 # What an interpreter adds to a path by itself: node runs "tools/setup" as tools/setup.js, python a folder's __main__.py.
@@ -153,31 +157,42 @@ def tree(root, excluded):
 
 
 def named_files(root, rel, node):
-    """{path: sha256} for the files inside the repository that the entry names by path."""
+    """({path: sha256} for the files inside the repository that the entry names by path, the script names with no file)."""
     home = rel.split("/")[:-1]
     while home and home[-1].lower() in CONFIG_DIRS:
         home.pop()  # .claude/settings.json of a subfolder runs its commands from that subfolder
-    found = {}
-    for text in strings(node):
-        for token in set(TOKEN.findall(ROOT_VARS.sub(" ", text.replace("\\", "/")))):
-            for base in {root, root.joinpath(*home)}:
-                for end in IMPLIED:
-                    try:
-                        p = (base / (token.rstrip("/") + end)).resolve()
-                        if root in p.parents and p.is_file():
-                            found[p.relative_to(root).as_posix()] = sha256(p.read_bytes())
-                            break
-                    except (OSError, ValueError):
-                        continue
-    return found
+    tokens = {t.rstrip("/") for text in strings(node)
+              for t in TOKEN.findall(ROOT_VARS.sub(" ", URL.sub(" ", text.replace("\\", "/"))))}
+
+    def inside(base, token):
+        try:
+            p = (base / token).resolve()
+            return p if root in p.parents and p.exists() else None
+        except (OSError, ValueError):
+            return None
+    bases = {root, root.joinpath(*home)}
+    # A folder the entry names can be where it runs: "cd scripts && ./run.sh", or the cwd of a task.
+    bases |= {d for d in (inside(b, t) for b in bases for t in tokens) if d and d.is_dir()}
+    found, missing = {}, set()
+    for token in tokens:
+        hit = False
+        for base in bases:
+            p = next((p for p in (inside(base, token + end) for end in IMPLIED) if p and p.is_file()), None)
+            if p:
+                hit = True
+                found[p.relative_to(root).as_posix()] = sha256(p.read_bytes())
+        if not hit and SCRIPT_END.search(token):
+            missing.add(token.rsplit("/", 1)[-1])
+    return found, missing
 
 
 def entry(root, rel, rule, what, node, line=None):
     """One finding, with a fingerprint over its path, its content and the files it names."""
-    files = {} if isinstance(node, bytes) else named_files(root, rel, node)
+    files, missing = ({}, ()) if isinstance(node, bytes) else named_files(root, rel, node)
     basis = json.dumps([rel, rule, sha256(node) if isinstance(node, bytes) else node, sorted(files.items())], sort_keys=True)
-    out = {"file": rel, "rule": rule, "what": what + (f" ({', '.join(sorted(files))})" if files else ""),
-           "fingerprint": hashlib.sha256(basis.encode()).hexdigest()[:16]}
+    what += f" ({', '.join(sorted(files))})" if files else ""
+    what += f" (not found, so its content is not covered: {', '.join(sorted(missing))})" if missing else ""
+    out = {"file": rel, "rule": rule, "what": what, "fingerprint": hashlib.sha256(basis.encode()).hexdigest()[:16]}
     return dict(out, line=line) if line else out
 
 
@@ -280,7 +295,7 @@ def scan(root, options, excluded=lambda rel: False, tracked=lambda rel: True):
                 add(rel, "campaign-marker", "marker of a known campaign", line.strip(), n)
             elif instructions and downloads_and_runs(line):
                 add(rel, "download-and-run", "instruction that downloads code and runs it", line.strip(), n)
-            elif RULES.match(rel) and runs_script(line, named_files(root, rel, line)):
+            elif RULES.match(rel) and runs_script(line, named_files(root, rel, line)[0]):
                 add(rel, "undeclared-autorun", "Cursor rule that runs a script", line.strip(), n)
         if settings:
             try:
@@ -307,15 +322,17 @@ def load_allow(root, options):
 
 def check(ctx):
     o = ctx.options
+    at = ("-C", str(ctx.root))
+    in_git = ctx.git(*at, "rev-parse", "--is-inside-work-tree") == "true"  # without an answer from git, every file counts
     read, found = scan(ctx.root, o, getattr(ctx, "excluded", lambda rel: False),
-                       lambda rel: bool(ctx.git("ls-files", "--", rel)))
+                       lambda rel: not in_git or bool(ctx.git(*at, "ls-files", "--", rel)))
     allow, no_reason = load_allow(ctx.root, o)
     if not read and not found and not no_reason:
         return {"result": "n/a", "detail": "no agent or editor settings, instruction files or workflows"}
     hits = [{"file": o["allow_file"], "line": n, "rule": "allow-without-reason",
              "snippet": "allow entry without a reason; every entry needs a fingerprint and a reason"} for n in no_reason]
     for f in found:
-        if f["fingerprint"] not in allow:
+        if f["fingerprint"] not in allow or f["rule"] in NEVER_ALLOWED:
             hit = {"file": f["file"], "rule": f["rule"], "snippet": f"{f['what']}; fingerprint {f['fingerprint']}"}
             hits.append(dict(hit, line=f["line"]) if "line" in f else hit)
     unused = sorted(set(allow.values()) - {allow[f["fingerprint"]] for f in found if f["fingerprint"] in allow})
@@ -331,11 +348,20 @@ def main():
     def tracked(rel):
         p = subprocess.run(["git", "ls-files", "--", rel], cwd=root, capture_output=True, text=True)
         return p.returncode != 0 or bool(p.stdout.strip())
-    skip = (".git/", "node_modules/")
-    _, found = scan(root, DEFAULTS, lambda rel: any(("/" + s) in ("/" + rel) for s in skip), tracked)
+
+    def excluded(rel):  # the gate runner's reading of its exclude list
+        return any(rel.startswith(x[1:]) if x.startswith("/") else ("/" + x) in ("/" + rel) if x.endswith("/") else
+                   rel == x or rel.endswith("/" + x) for x in skip)
+    try:
+        skip = json.loads((root / "gate/gate.json").read_text(encoding="utf-8")).get("exclude", GATE_EXCLUDE)
+    except (OSError, ValueError, AttributeError):
+        skip = GATE_EXCLUDE
+    _, found = scan(root, DEFAULTS, excluded, tracked)
     allow, _ = load_allow(root, DEFAULTS)
     for f in found:
-        if f["fingerprint"] not in allow:
+        if f["rule"] in NEVER_ALLOWED:
+            print(f"# {f['file']}:{f['line']}: {f['what']} [{f['rule']}]: cannot be allowed here; read the report on the campaign first")
+        elif f["fingerprint"] not in allow:
             print(f"# {f['file']}{':' + str(f['line']) if 'line' in f else ''}: {f['what']} [{f['rule']}]")
             print(f"{f['fingerprint']} <why it runs on its own, and who read it>")
 

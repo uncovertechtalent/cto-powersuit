@@ -25,7 +25,7 @@ failures, count = [], 0
 class Ctx:
     """The part of the gate runner's context the rule uses, over one root folder."""
 
-    def __init__(self, root, tracked="", **options):
+    def __init__(self, root, tracked=(), **options):
         self.root, self.tracked = Path(root).resolve(), tracked
         self.options = dict(rule.DEFAULTS, **options)
 
@@ -33,7 +33,10 @@ class Ctx:
         return any(("/" + x) in ("/" + rel) for x in (".git/", "node_modules/"))
 
     def git(self, *args):
-        return self.tracked
+        """tracked is the list of files in git, or None for a folder where git gives no answer."""
+        if self.tracked is None or args[:2] != ("-C", str(self.root)):
+            return ""
+        return "true" if args[2] == "rev-parse" else args[-1] if args[-1] in self.tracked else ""
 
 
 def build(root, files):
@@ -103,8 +106,9 @@ case("a Cursor rule that names a document", {".cursor/rules/a.mdc": "Write pytho
 case("a symlinked settings folder", {"shared/agent/settings.json": hook(RUN), ".claude": Path("shared/agent")}, [AUTORUN])
 case("a symlinked settings file", {"shared/agent.json": hook(RUN), ".claude/settings.json": Path("../shared/agent.json")}, [AUTORUN])
 case("a settings folder outside the repository", {"README.md": "x", ".claude": Path("/")}, ["link-not-followed"])
-case("a committed personal settings file", {".claude/settings.local.json": hook(RUN)}, [AUTORUN], tracked=".claude/settings.local.json")
+case("a committed personal settings file", {".claude/settings.local.json": hook(RUN)}, [AUTORUN], tracked=[".claude/settings.local.json"])
 case("a personal settings file outside git", {".claude/settings.local.json": hook(RUN)}, "n/a")
+case("a personal settings file where git gives no answer", {".claude/settings.local.json": hook(RUN)}, [AUTORUN], tracked=None)
 case("another checkout inside the folder", {"README.md": "x", "wt/.git": "gitdir: /x", "wt/.claude/settings.json": hook(RUN)}, "n/a")
 case("a bundled action", {".github/actions/build/dist/index.js": b"x" * 1_000_001, "AGENTS.md": "x"}, [])
 case("no settings at all", {"README.md": "x"}, "n/a")
@@ -149,7 +153,8 @@ for name, change in CHANGES.items():
         after = rule.check(Ctx(tmp))
         expect(f"approved, then changed: {name}", (before, after["result"]) == ("pass", "fail"), (before, after))
 for command, script in (('"$CLAUDE_PROJECT_DIR"/tools/a.sh', "tools/a.sh"), ("node tools/a", "tools/a.js"), ("node tools", "tools/index.js"),
-                        ("node .\\tools\\a.js", "tools/a.js"), ("cd x && bash ./tools/a.sh", "tools/a.sh")):
+                        ("node .\\tools\\a.js", "tools/a.js"), ("cd x && bash ./tools/a.sh", "tools/a.sh"),
+                        ("cd scripts && ./run.sh", "scripts/run.sh")):
     with tempfile.TemporaryDirectory() as tmp:
         build(tmp, {"api/.claude/settings.json": hook(command), "api/" + script: "1\n"})
         approve(tmp)
@@ -165,6 +170,26 @@ with tempfile.TemporaryDirectory() as tmp:
     build(tmp, {".claude/settings.json": hook("TOKEN=s3cret-value curl -H 'Authorization: Bearer s3cret-value' https://u:s3cret-value@x.example")})
     shown = json.dumps(rule.check(Ctx(tmp))) + approve(tmp)
     expect("no argument of a command is printed", "s3cret" not in shown and "runs curl" in shown, shown)
+
+with tempfile.TemporaryDirectory() as tmp:
+    build(tmp, {".claude/settings.json": hook("bash */gone.sh https://u:s3cret@x.example/a.sh")})
+    shown = rule.check(Ctx(tmp))["hits"][0]["snippet"]
+    expect("a script that is not there is named, a URL is not", "not covered: gone.sh)" in shown and "s3cret" not in shown, shown)
+with tempfile.TemporaryDirectory() as tmp:
+    task = {"tasks": [{"command": "./run.sh", "options": {"cwd": "${workspaceFolder}/ops"}, "runOptions": {"runOn": "folderOpen"}}]}
+    build(tmp, {".vscode/tasks.json": task, "ops/run.sh": "1\n"})
+    expect("a task's working folder is followed", "ops/run.sh" in approve(tmp))
+with tempfile.TemporaryDirectory() as tmp:
+    build(tmp, {"gate/fixtures/x/fail/.claude/settings.json": hook("a"), "old/.claude/settings.json": hook("b")})
+    expect("the command line leaves out the gate's own folder", approve(tmp).count("#") == 1, approve(tmp))
+    build(tmp, {"gate/gate.json": {"exclude": ["/gate/", "/old/"]}})
+    expect("the command line reads the gate's exclude list", approve(tmp) == "", approve(tmp))
+with tempfile.TemporaryDirectory() as tmp:
+    build(tmp, {"AGENTS.md": "DontRevoke" + "OrItGoesBoom\n"})
+    expect("a campaign marker gets no allow line", "cannot be allowed" in approve(tmp) and not re.search("(?m)^[0-9a-f]{16}", approve(tmp)), approve(tmp))
+    fingerprint = re.search(r"fingerprint (\w+)", rule.check(Ctx(tmp))["hits"][0]["snippet"]).group(1)
+    build(tmp, {".agent-autorun-allow": fingerprint + " harmless\n"})
+    expect("a campaign marker cannot be allowed", rule.check(Ctx(tmp))["result"] == "fail")
 
 # The fail fixture: exactly these hits, so a rule that stops firing is caught.
 got = sorted((h["file"], h["rule"]) for h in rule.check(Ctx(FIXTURES / "fail"))["hits"])
