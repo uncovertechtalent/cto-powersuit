@@ -477,7 +477,7 @@ def index_one(conn: sqlite3.Connection, abs_path: Path, force: bool = False) -> 
         return "invalid"
     rel = str(rel_path)
     st = abs_path.stat()
-    row = conn.execute("SELECT mtime, frontmatter, title, body FROM atoms WHERE path=?", (rel,)).fetchone()
+    row = conn.execute("SELECT mtime FROM atoms WHERE path=?", (rel,)).fetchone()
     if row and not force and row[0] >= st.st_mtime:
         return "skipped"
     fm, title, tags, body = parse_atom(abs_path)
@@ -489,7 +489,8 @@ def index_one(conn: sqlite3.Connection, abs_path: Path, force: bool = False) -> 
         return "excluded"
     fm_json = json.dumps(fm, default=str, ensure_ascii=False)
     if row:
-        if tuple(row[1:]) != (fm_json, title, body):  # a note that was only touched leaves the stored answers alone
+        old = conn.execute("SELECT frontmatter, title, body FROM atoms WHERE path=?", (rel,)).fetchone()
+        if tuple(old) != (fm_json, title, body):  # a note that was only touched leaves the stored answers alone
             _forget_answers(conn)
         conn.execute(
             "UPDATE atoms SET mtime=?, frontmatter=?, title=?, body=? WHERE path=?",
@@ -569,7 +570,6 @@ def _answers_state(conn: sqlite3.Connection) -> tuple | None:
 
 
 def delete_one(conn: sqlite3.Connection, rel: str) -> None:
-    _forget_answers(conn)
     old_rowids = [
         r[0] for r in conn.execute(
             "SELECT rowid FROM sections_fts WHERE path=?", (rel,)
@@ -578,7 +578,8 @@ def delete_one(conn: sqlite3.Connection, rel: str) -> None:
     for old_rowid in old_rowids:
         conn.execute("DELETE FROM section_vecs WHERE rowid=?", (old_rowid,))
         conn.execute("DELETE FROM section_hashes WHERE rowid=?", (old_rowid,))
-    conn.execute("DELETE FROM atoms WHERE path=?", (rel,))
+    if conn.execute("DELETE FROM atoms WHERE path=?", (rel,)).rowcount:
+        _forget_answers(conn)
     conn.execute("DELETE FROM sections_fts WHERE path=?", (rel,))
     conn.execute("DELETE FROM atom_tags WHERE path=?", (rel,))
 
@@ -959,8 +960,8 @@ def embed_in_background(index_first: bool = False) -> bool:
                 index_vault(embed=False)
                 return True
             except Exception as e:
-                print(f"vault-search: the index run before the build failed, so nothing is embedded: {type(e).__name__}: {e}",
-                      file=sys.stderr)
+                then = f"trying again in {OTHER_BUILD_WAIT:.0f} s" if left else "so nothing is embedded"
+                print(f"vault-search: the index run before the build failed, {then}: {type(e).__name__}: {e}", file=sys.stderr)
             if left:
                 time.sleep(OTHER_BUILD_WAIT)
         return False
@@ -1586,7 +1587,7 @@ def _ask(question: str, k: int = 6, tags: list[str] | None = None) -> dict:
 
 
 def cache_stats() -> dict:
-    """answer_cache statistics: entries, total hits, expired count, oldest/newest created."""
+    """answer_cache statistics: whether stored answers are in use, entries, total hits, expired count, oldest/newest created."""
     conn = get_db()
     try:
         now = time.time()
@@ -1597,6 +1598,8 @@ def cache_stats() -> dict:
             (now, ANSWER_CACHE_TTL),
         ).fetchone()
         return {
+            "state": "on" if _answers_state(conn) else
+                     "off: the private boundary is not the one of the last index run; run vault_reindex",
             "entries": row[0],
             "total_hits": row[1],
             "expired": row[2],

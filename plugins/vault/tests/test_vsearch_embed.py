@@ -411,6 +411,22 @@ class Build(unittest.TestCase):
         self.v.index_vault(force=True)
         self.assertTrue(self.ask()["cached"])
 
+    def test_a_stored_answer_stays_when_a_file_goes_that_was_never_indexed(self):
+        self.answers()
+        conn = self.v.get_db()
+        self.addCleanup(conn.close)
+        self.v.delete_one(conn, "never-indexed.md")
+        conn.commit()
+        self.assertTrue(self.ask()["cached"])
+
+    def test_the_statistics_say_when_stored_answers_are_off(self):
+        self.answers()
+        self.assertEqual(self.v.cache_stats()["state"], "on")
+        (self.vault / ".vsearchignore").write_text("two.md\n", encoding="utf-8")
+        self.assertIn("vault_reindex", self.v.cache_stats()["state"])
+        self.v.index_vault()
+        self.assertEqual(self.v.cache_stats()["state"], "on")
+
     def test_a_stored_answer_is_not_used_once_a_path_is_excluded(self):
         self.answers()
         (self.vault / ".vsearchignore").write_text("two.md\n", encoding="utf-8")  # no index run after it
@@ -455,6 +471,8 @@ class Build(unittest.TestCase):
         other.close()
         self.join()
         self.assertEqual((fails, self.progress()), ([], (3, 3)))
+        self.assertIn("trying again", self.err.getvalue())
+        self.assertNotIn("nothing is embedded", self.err.getvalue())
 
     def test_watch_ends_with_an_error_when_its_observer_is_gone(self):
         self.watch_ends(observer=False, emitter=True)
