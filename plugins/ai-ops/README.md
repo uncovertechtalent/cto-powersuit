@@ -1,6 +1,6 @@
 # ai-ops
 
-Operations for an engineering team's coding agents: one shared harness, spend metered per API request, an audit trail of tool calls, and a coordinator pattern for running several agent sessions at once. The knowledge infrastructure plugins are its optional parts:
+Operations for an engineering team's coding agents: one shared harness, spend metered per API request, an audit trail of tool calls, and a coordinator pattern for running several agent sessions at once. Three gate checks watch the settings: no secret and no wildcard permission in shared agent settings, no command that a settings file starts on its own unless somebody reviewed it, and telemetry that stays on. The knowledge infrastructure plugins are its optional parts:
 
 | Part | Plugin | What it adds |
 |---|---|---|
