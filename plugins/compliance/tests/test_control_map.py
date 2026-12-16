@@ -27,11 +27,20 @@ CSF = "NIST CSF 2.0"
 AIMS = "ISO/IEC 42001:2023"
 BCM = "ISO 22301:2019"
 PAGES = {"soc2-csf-crosswalk.md": (SOC, CSF), "iso42001-crosswalk.md": (AIMS,), "iso22301-crosswalk.md": (BCM,)}
-# ISO/IEC 42001 numbers per top-level clause and per Annex A group.
-GROUPS = {"4": 4, "5": 3, "6": 6, "7": 5, "8": 4, "9": 3, "10": 2,
-          "A.2": 3, "A.3": 2, "A.4": 5, "A.5": 4, "A.6": 9, "A.7": 5, "A.8": 4, "A.9": 3, "A.10": 3}
-# ISO 22301 numbers per top-level clause.
-BCM_GROUPS = {"4": 6, "5": 4, "6": 5, "7": 5, "8": 16, "9": 7, "10": 2}
+# Every ISO/IEC 42001 number, written out: a typo made in both the map and the crosswalk still fails here.
+AIMS_NUMBERS = """
+    4.1 4.2 4.3 4.4 5.1 5.2 5.3 6.1.1 6.1.2 6.1.3 6.1.4 6.2 6.3 7.1 7.2 7.3 7.4 7.5 8.1 8.2 8.3 8.4 9.1 9.2 9.3
+    10.1 10.2
+    A.2.2 A.2.3 A.2.4 A.3.2 A.3.3 A.4.2 A.4.3 A.4.4 A.4.5 A.4.6 A.5.2 A.5.3 A.5.4 A.5.5 A.6.1.2 A.6.1.3 A.6.2.2
+    A.6.2.3 A.6.2.4 A.6.2.5 A.6.2.6 A.6.2.7 A.6.2.8 A.7.2 A.7.3 A.7.4 A.7.5 A.7.6 A.8.2 A.8.3 A.8.4 A.8.5 A.9.2
+    A.9.3 A.9.4 A.10.2 A.10.3 A.10.4
+""".split()
+# Every ISO 22301 number, written out in the same way.
+BCM_NUMBERS = """
+    4.1 4.2.1 4.2.2 4.3.1 4.3.2 4.4 5.1 5.2.1 5.2.2 5.3 6.1.1 6.1.2 6.2.1 6.2.2 6.3 7.1 7.2 7.3 7.4 7.5
+    8.1 8.2.1 8.2.2 8.2.3 8.3.1 8.3.2 8.3.3 8.3.4 8.3.5 8.4.1 8.4.2 8.4.3 8.4.4 8.4.5 8.5 8.6
+    9.1.1 9.1.2 9.2.1 9.2.2 9.3.1 9.3.2 9.3.3 10.1 10.2
+""".split()
 SERIES = {"CC1": 5, "CC2": 3, "CC3": 4, "CC4": 2, "CC5": 3, "CC6": 8, "CC7": 5, "CC8": 1, "CC9": 2,
           "A1": 3, "C1": 2, "PI1": 5, "P1": 1, "P2": 1, "P3": 2, "P4": 3, "P5": 2, "P6": 7, "P7": 1, "P8": 1}
 
@@ -78,13 +87,12 @@ class ControlMapTest(unittest.TestCase):
 
     def test_iso42001_rows_are_numbers_only(self):
         rows = [r for r in map_rows() if r[0] == AIMS]
-        groups = collections.Counter(".".join(r[1].split(".")[:2 if r[1].startswith("A.") else 1]) for r in rows)
-        self.assertEqual(groups, collections.Counter(GROUPS))
+        self.assertEqual([r[1] for r in rows], AIMS_NUMBERS)
         self.assertEqual([r[1] for r in rows if any(r[2:])], [])
 
     def test_iso22301_rows_are_numbers_only(self):
         rows = [r for r in map_rows() if r[0] == BCM]
-        self.assertEqual(collections.Counter(r[1].split(".")[0] for r in rows), collections.Counter(BCM_GROUPS))
+        self.assertEqual([r[1] for r in rows], BCM_NUMBERS)
         self.assertEqual([r[1] for r in rows if any(r[2:])], [])
 
     def test_pinned_rows_have_no_record(self):
