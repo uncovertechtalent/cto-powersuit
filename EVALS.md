@@ -72,6 +72,19 @@ What the baseline shows:
 - `clinic-needs-consent`: the judge failed a correct reply because it offered to help in another way. The rubric now follows the skill's rule (no clinic without the link) and allows other help.
 - `clinic-keeps-findings-private`: in the first batch, 1 of 2 runs wrote no files in 8 turns. Its trace was not kept, so the cause is unknown. All 5 runs after it passed.
 
+## The search model on other processors, 2026-12-16
+
+This is a check of the `vault` search model, not a run of `claude plugin eval`. The default model of `vault` 0.4.0 is a compressed file (int8) that had been tried on Apple silicon and under Rosetta only. A one-time job on six GitHub runners (`ubuntu-24.04`, onnxruntime 1.32.0) made the vectors of 120 sections from this repository's READMEs and skills, and compared each with the vector from a Mac (cosine similarity).
+
+| Processor | Runners | Lowest | 5th percentile | Median | Same among the five nearest |
+|---|---|---|---|---|---|
+| AMD EPYC 7763, AVX2 only | 1 | 0.9907 | 0.9953 | 0.9970 | 86.2% |
+| Intel Xeon 6975P-C, AVX-512 VNNI | 2 | 0.9955 | 0.9969 | 0.9981 | 88.3% |
+| AMD EPYC 9V45, AVX-512 VNNI | 1 | 0.9955 | 0.9969 | 0.9981 | 88.3% |
+| AMD EPYC 9V74, AVX-512 VNNI | 2 | 0.9955 | 0.9969 | 0.9981 | 88.3% |
+
+Every vector from the Mac found its own section first, 120 of 120 on each runner. `VSEARCH_E2E=1 python plugins/vault/tests/test_vsearch_embed.py` passed on all six, the German question over English notes among its tests. The order of results can differ a little between processors, as the last column shows.
+
 ## Why not in CI
 
 Every run is a model call on an account. A CI job needs `ANTHROPIC_API_KEY` or a cloud provider's credentials in the repository secrets, and a full suite costs about $4. The suites run locally, before a change to these skills is merged.
