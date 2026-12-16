@@ -89,7 +89,7 @@ Run the same command again. It writes only notes whose text, state, labels, or l
 
 - The label and the frame around a text are text. A model that ignores them is not stopped by them.
 - Sections of an issue titled "References", "Links", or "See also" are not in the search, as in every note of the vault.
-- A new deletion reaches the vault at the next run, not before.
+- A change on GitHub reaches the vault at the next run, not before. Without a key, GitHub's answers can be a minute old.
 - One vault holds one group of readers. Public and private repositories never share a scope file.
 
 ## Rules for you
