@@ -9,7 +9,7 @@ type: reference
 ---
 This page is a proposal for the control map (`compliance/control-map.csv`), next to the AI register (`compliance/ai-register.md`) and the EU AI Act rows. A row says which record the suite can leave for a number. It does not say that the management system exists, works, or conforms. A certification body decides that.
 
-The numbers are clause and Annex A control numbers of ISO/IEC 42001:2023. They were taken from public secondary listings and not checked against the standard. The standard is licensed, so this page holds numbers and the suite's own words only, and no title or text of it. Read it in your own copy. Each assignment of a record to a number is a proposal to confirm against that copy. The last column says where the named record stops, never what a number asks.
+The numbers are clause and Annex A control numbers of ISO/IEC 42001:2023. They were taken from public secondary listings (isms.online and aegentra.com.au) and not checked against the standard (<https://www.iso.org/standard/42001>). The standard is licensed, so this page holds numbers and the suite's own words only, and no title or text of it. Read it in your own copy. Each assignment of a record to a number is a proposal to confirm against that copy. The last column says where the named record stops, never what a number asks.
 
 `/name:skill` is a skill that writes a record. `module.check` is a gate check that reads a record and fails when it is missing or wrong, the stronger evidence. `none` means no module leaves a record.
 
@@ -39,7 +39,7 @@ The numbers are clause and Annex A control numbers of ISO/IEC 42001:2023. They w
 | 8.2 | `/compliance:ai-act-triage`, `/red-team:pressure-run` | `compliance/ai-register.md`, `red-team/runs/` | Repeats when the team runs it; no schedule. |
 | 8.3 | `/fit:file-findings` | Issues labelled by area and severity | Open and closed issues only. |
 | 8.4 | none | none | No module leaves a record. |
-| 9.1 | `/ai-ops:metering`, `/ai-ops:tool-audit`, `/red-team:pressure-grade` | `docs/fin/agent-spend.md`, `docs/agent-tool-calls.md`, the pressure grades | Spend, tool calls, and tested decisions only. |
+| 9.1 | `/ai-ops:metering`, `/ai-ops:tool-audit`, `/red-team:pressure-grade` | `docs/fin/agent-spend.md`, `docs/agent-tool-calls.md`, `red-team/report-<YYYY-MM-DD>.md` | Spend, tool calls, and tested decisions only. |
 | 9.2 | none | none | No module leaves a record. |
 | 9.3 | none | none | No module leaves a record. |
 | 10.1 | `/reliability:postmortem` | `docs/sre/postmortem-<incident id>.md` | Actions per incident only. |
@@ -67,7 +67,7 @@ The numbers are clause and Annex A control numbers of ISO/IEC 42001:2023. They w
 | A.6.1.3 | `/decisions:rfc`, `/sdlc:change-review`, `sdlc.agent-review` | `docs/decisions/`, pull requests | Changes to the repository only. |
 | A.6.2.2 | `/decisions:rfc` | `docs/decisions/rfc-NNNN-*.md` | Only the changes that get an RFC. |
 | A.6.2.3 | `/decisions:adr`, `/decisions:rfc` | `docs/decisions/` | Decisions the team chooses to record. |
-| A.6.2.4 | `/red-team:pressure-plan`, `/red-team:pressure-run`, `/red-team:pressure-grade`, `red-team.run-records` | `red-team/plan.md`, `red-team/runs/` | Pressure tests of a decision with a known right answer only. |
+| A.6.2.4 | `/red-team:pressure-plan`, `/red-team:pressure-run`, `/red-team:pressure-grade`, `red-team.run-records` | `red-team/plan.md`, `red-team/runs/`, `red-team/report-<YYYY-MM-DD>.md` | Pressure tests of a decision with a known right answer only. |
 | A.6.2.5 | `/sdlc:release` | The release record | Releases of the repository only. |
 | A.6.2.6 | `/ai-ops:metering`, `/ai-ops:tool-audit` | `docs/fin/agent-spend.md`, `docs/agent-tool-calls.md` | Coding agents' spend and tool calls only. |
 | A.6.2.7 | none | none | No module leaves a record. |
