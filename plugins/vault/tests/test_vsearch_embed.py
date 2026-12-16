@@ -38,8 +38,6 @@ class Rules(unittest.TestCase):
         self.assertEqual((ve.known_dim(ve.DEFAULT_MODEL), ve.known_dim("nomic-ai/nomic-embed-text-v1.5")), (384, 768))
         self.assertEqual(ve.known_dim(ve.DEFAULT_MODEL, "http://127.0.0.1:11434"), 768)
         self.assertIsNone(ve.known_dim("some/other-model"))
-        self.assertEqual(ve.space_of(ve.DEFAULT_MODEL, "http://127.0.0.1:11434", "nomic-embed-text:latest"), nomic)
-        self.assertEqual(ve.space_of(ve.DEFAULT_MODEL, "http://127.0.0.1:11434", "bge-m3"), "ollama/bge-m3")
 
     def test_prefixes(self):
         self.assertEqual((ve.prefix(ve.DEFAULT_MODEL, True), ve.prefix(ve.DEFAULT_MODEL, False)), ("query: ", "passage: "))
@@ -203,6 +201,37 @@ class Build(unittest.TestCase):
         self.assertEqual((len(calls), len(calls[1]), self.progress()), (2, 1, (3, 3)))
 
     def test_a_note_made_private_before_the_session_start_never_reaches_the_model(self):
+        self.made_private(lambda: (self.assertTrue(self.v.embed_in_background(index_first=True)), self.join()))
+
+    def test_a_note_made_private_before_the_embed_command_never_reaches_the_model(self):
+        self.made_private(lambda: self.v.embed_cmd(verbose=False))
+
+    def test_a_damaged_index_does_not_stop_the_server(self):
+        (self.vault.parent / "db").write_text("this is not a database, and it is long enough to be read as one" * 20)
+        self.v._resume_build()
+        self.assertIn("could not be read at the start", self.err.getvalue())
+
+    def test_two_index_runs_at_once_wait_for_each_other(self):
+        real, at_once, most = self.v._index_files, [], []
+
+        def slow(**k):
+            at_once.append(1)
+            most.append(len(at_once))
+            time.sleep(0.05)
+            try:
+                return real(**k)
+            finally:
+                at_once.pop()
+
+        self.v._index_files = slow
+        runs = [threading.Thread(target=self.v.index_vault, kwargs={"embed": False}) for _ in range(3)]
+        for r in runs:
+            r.start()
+        for r in runs:
+            r.join(30)
+        self.assertEqual((most, self.progress()), ([1, 1, 1], (0, 3)))
+
+    def made_private(self, build):
         real, sent = self.v._embed_many, []
         self.v._embed_many = lambda texts, q=False: (sent.extend(texts), real(texts, q))[1]
         self.v.parse_atom_real = self.v.parse_atom
@@ -212,8 +241,7 @@ class Build(unittest.TestCase):
         self.v.parse_atom = lambda p: (lambda fm, title, tags, body: (  # by tag: the file changed, the index did not yet
             fm, title, "private" if p.stem == "two" else tags, body))(*self.v.parse_atom_real(p))
         os.utime(self.vault / "two.md", (4e9, 4e9))
-        self.assertTrue(self.v.embed_in_background(index_first=True))
-        self.join()
+        build()
         self.assertEqual(len(sent), 1, sent)
         self.assertIn("three", sent[0])
         self.assertEqual(self.progress(), (1, 1))
@@ -390,6 +418,7 @@ class Script(unittest.TestCase):
         self.wait(lambda: "Bread.md" in log())
         self.assertNotIn("Error", log())
         self.assertEqual(self.hits("sourdough", "--mode", "fts")[0]["path"], "Bread.md")
+        self.wait(lambda: "embeddings: 1 new, 0 failed" in log())
 
     def wait(self, done):
         for _ in range(100):

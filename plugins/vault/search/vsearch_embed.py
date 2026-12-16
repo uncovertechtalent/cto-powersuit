@@ -26,11 +26,9 @@ BATCH_CHARS = 64_000  # and at most this much text, counted as the longest secti
 MAX_CHARS = 8000      # of one section, the cap of vsearch.py's chunks
 
 
-def space_of(model: str, ollama_url: str = "", ollama_model: str = "nomic-embed-text") -> str:
+def space_of(model: str, ollama_url: str = "") -> str:
     """The vector space a model writes into. Vectors of one space can be compared; vectors of two cannot. nomic through
-    Ollama, nomic in process, and its -Q file share one space. Another model behind Ollama has its own."""
-    if ollama_url and ollama_model.split(":")[0] != "nomic-embed-text":
-        return "ollama/" + ollama_model
+    Ollama, nomic in process, and its -Q file share one space. Behind Ollama only nomic is supported, as before."""
     if ollama_url or model.startswith("nomic-ai/" + NOMIC):
         return NOMIC
     return model

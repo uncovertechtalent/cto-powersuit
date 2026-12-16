@@ -218,7 +218,7 @@ def embed_dim() -> int | None:
 
 
 def _space() -> str:
-    return ve.space_of(EMBED_MODEL, OLLAMA_URL, OLLAMA_EMBED_MODEL)
+    return ve.space_of(EMBED_MODEL, OLLAMA_URL)
 
 
 def _new_vec_table(conn: sqlite3.Connection) -> None:
@@ -564,7 +564,25 @@ def delete_one(conn: sqlite3.Connection, rel: str) -> None:
     conn.execute("DELETE FROM atom_tags WHERE path=?", (rel,))
 
 
+_INDEX_LOCK = threading.Lock()
+
+
 def index_vault(verbose: bool = False, force: bool = False, embed: bool = True) -> dict:
+    """Bring the index up to date with the files, then build search by meaning unless embed is False. One run at a
+    time: a session start and a vault_reindex call would otherwise both insert the same new notes."""
+    with _INDEX_LOCK:
+        stats = _index_files(verbose=verbose, force=force)
+    # Keyword search answers from here on. Embed what has no vector: the new and the changed
+    # sections (index_one drops the vectors of updated ones), and what an earlier run that was
+    # cut short left behind.
+    if embed:
+        emb = _try_embed_missing(verbose=verbose)
+        stats["embedded"] = emb.get("embedded", 0)
+        stats["embed_failed"] = emb.get("failed", 0)
+    return stats
+
+
+def _index_files(verbose: bool, force: bool) -> dict:
     global _EMBED_CARRIED
     _EMBED_CARRIED = 0
     conn = get_db()
@@ -640,13 +658,6 @@ def index_vault(verbose: bool = False, force: bool = False, embed: bool = True) 
             f"embed-skip: {_EMBED_CARRIED} unchanged sections kept their embedding (content-hash match)",
             file=sys.stderr,
         )
-    # Keyword search answers from here on. Embed what has no vector: the new and the changed
-    # sections (index_one drops the vectors of updated ones), and what an earlier run that was
-    # cut short left behind.
-    if embed:
-        emb = _try_embed_missing(verbose=verbose)
-        stats["embedded"] = emb.get("embedded", 0)
-        stats["embed_failed"] = emb.get("failed", 0)
     return stats
 
 
@@ -687,9 +698,10 @@ def _get_embedder():
 
                 pin = ve.PINNED[EMBED_MODEL]
                 path = _pinned_files(EMBED_MODEL)
-                TextEmbedding.add_custom_model(
-                    model="pinned/" + EMBED_MODEL, pooling=PoolingType.MEAN, normalization=True,
-                    sources=ModelSource(hf=EMBED_MODEL), dim=pin["dim"], model_file=pin["model_file"])
+                if not any(m["model"] == "pinned/" + EMBED_MODEL for m in TextEmbedding.list_supported_models()):
+                    TextEmbedding.add_custom_model(
+                        model="pinned/" + EMBED_MODEL, pooling=PoolingType.MEAN, normalization=True,
+                        sources=ModelSource(hf=EMBED_MODEL), dim=pin["dim"], model_file=pin["model_file"])
                 _EMBEDDER = TextEmbedding(model_name="pinned/" + EMBED_MODEL, specific_model_path=path, threads=threads)
             else:
                 _EMBEDDER = TextEmbedding(model_name=EMBED_MODEL, threads=threads)
@@ -915,6 +927,15 @@ def embed_in_background(index_first: bool = False) -> bool:
             _BUILD = threading.Thread(target=work, name="vsearch-embed", daemon=True)
             _BUILD.start()
     return True
+
+
+def _resume_build() -> None:
+    """At a session start: finish a build that an earlier session left incomplete. Nothing here may stop the server."""
+    try:
+        if DB.is_file():
+            embed_in_background(index_first=True)
+    except Exception as e:
+        print(f"vault-search: the index could not be read at the start: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def fts_query(q: str) -> str:
@@ -1580,7 +1601,9 @@ def search_cmd(query: str, k: int, tag_filters: tuple[str, ...], mode: str, as_j
 @cli.command(name="embed")
 @click.option("-v", "--verbose", is_flag=True)
 def embed_cmd(verbose: bool) -> None:
-    """Build search by meaning for the sections that lack it. Safe to stop and to run again."""
+    """Build search by meaning for the sections that lack it. Safe to stop and to run again. Reads changed files first,
+    so a note that was made private since the last index run leaves the index before any text goes to the model."""
+    index_vault(embed=False)
     res = _try_embed_missing(verbose=verbose)
     if "stopped" in res:
         sys.exit(1)
@@ -1682,7 +1705,13 @@ def watch(verbose: bool, initial_index: bool) -> None:
                 return
             if should_skip(rel_path):
                 return
-            rel = str(rel_path)
+            try:
+                self._update(p, str(rel_path), event_type)
+            except Exception as e:  # an error here would end the observer's thread and leave a watch that watches nothing
+                print(f"  ! {rel_path}: {type(e).__name__}: {e}", file=sys.stderr)
+
+        def _update(self, p: Path, rel: str, event_type: str) -> None:
+            verb = None
             conn = get_db()
             try:
                 if event_type == "deleted":
@@ -1697,6 +1726,8 @@ def watch(verbose: bool, initial_index: bool) -> None:
                         print(f"  {verb[0]} {rel}", file=sys.stderr)
             finally:
                 conn.close()
+            if verb in ("new", "updated"):
+                embed_in_background()
 
         def on_created(self, event):
             if not event.is_directory:
@@ -1733,8 +1764,7 @@ def watch(verbose: bool, initial_index: bool) -> None:
 def serve() -> None:
     """Run as an MCP server (stdio)."""
     mcp = FastMCP("vault-search")
-    if DB.is_file():
-        embed_in_background(index_first=True)  # finish a build that an earlier session left incomplete
+    _resume_build()
 
     @mcp.tool()
     def vault_search(
