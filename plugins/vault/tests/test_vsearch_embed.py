@@ -4,13 +4,16 @@
 - The rules, standard library only: which model writes into which vector space, the prefixes, the order and the size
   of the batches, and what a search result says while the index is being built.
 - The text: the download size and the model named in the READMEs are the ones in the code.
+- The build itself, with stand-ins for the packages of the search script and a fake model: in the background, with an
+  edit meanwhile, with a section that fails, with a model nobody knows, and with the old vectors of another model.
 - Optional, off unless VSEARCH_E2E=1 (needs uv, its packages, and about 135 MB of weights on the first run): the
   script itself. Keyword search before any vector exists, a build that another run holds, a run that was cut short, an
   index from before 0.4.0, and a German question over English notes.
 
 Python 3.9+. Usage: python3 plugins/vault/tests/test_vsearch_embed.py [-v]
 """
-import json, os, re, shutil, sqlite3, subprocess, sys, tempfile, unittest
+import contextlib, importlib.util, io, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, types, unittest
+from unittest import mock
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -67,6 +70,193 @@ class Rules(unittest.TestCase):
         self.assertIsNone(ve.state_note(96, 100))
         self.assertIn("keyword search only", ve.state_note(0, 100))
         self.assertIn("55%", ve.state_note(55, 100))
+
+
+def load_vsearch(root):
+    """The search script as a module, without its packages: decorators that change nothing, a front matter reader that
+    reads none, and a plain table where sqlite-vec has a virtual one. Enough for the index and the build."""
+    same = lambda *a, **k: (lambda f: f)  # noqa: E731
+    group = lambda *a, **k: (lambda f: types.SimpleNamespace(command=same))  # noqa: E731
+    stubs = {"click": types.SimpleNamespace(group=group, option=same, argument=same, Choice=list, echo=print),
+             "sqlite_vec": types.SimpleNamespace(load=lambda conn: None),
+             "yaml": types.SimpleNamespace(safe_load=lambda s: {}, YAMLError=ValueError),
+             "mcp": types.ModuleType("mcp"), "mcp.server": types.ModuleType("mcp.server"),
+             "mcp.server.fastmcp": types.SimpleNamespace(FastMCP=None)}
+    env = {"VAULT_PATH": str(root / "vault"), "VSEARCH_DB": str(root / "db"), "VSEARCH_OLLAMA_URL": "", "VSEARCH_EMBED_MODEL": "",
+           "VSEARCH_EMBED_BATCH": "1"}
+    with mock.patch.dict(sys.modules, stubs), mock.patch.dict(os.environ, env):
+        spec = importlib.util.spec_from_file_location("vsearch_under_test", SEARCH / "vsearch.py")
+        v = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(v)
+
+    class Connection(sqlite3.Connection):
+        def enable_load_extension(self, on):
+            pass
+
+        def execute(self, sql, *args):
+            m = re.match(r"CREATE VIRTUAL TABLE section_vecs USING vec0\(.*FLOAT\[(\d+)\]", sql)
+            if m:
+                v.table_dim = int(m.group(1))
+                sql = "CREATE TABLE section_vecs(rowid INTEGER PRIMARY KEY, embedding BLOB)"
+            return super().execute(sql, *args)
+
+    v.sqlite3 = types.SimpleNamespace(**{**vars(sqlite3), "connect": lambda *a, **k: sqlite3.connect(*a, factory=Connection, **k)})
+    v._get_embedder = lambda: None
+    v._embed_many = lambda texts, is_query=False: [[1.0] * v.embed_dim() for _ in texts]
+    return v
+
+
+class Build(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="vsearch-build-")
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.vault = root / "vault"
+        self.vault.mkdir()
+        for name in ("one", "two", "three"):
+            self.note(name, f"Text of {name}.")
+        self.v = load_vsearch(root)
+        self.err = io.StringIO()
+        cm = contextlib.redirect_stderr(self.err)
+        cm.__enter__()
+        self.addCleanup(cm.__exit__, None, None, None)
+
+    def note(self, name, body, mtime=None):
+        p = self.vault / f"{name}.md"
+        p.write_text(f"# {name}\n\n{body}\n", encoding="utf-8")
+        if mtime:
+            os.utime(p, (mtime, mtime))
+
+    def progress(self):
+        conn = self.v.get_db()
+        try:
+            return self.v.semantic_progress(conn)
+        finally:
+            conn.close()
+
+    def join(self):
+        for t in threading.enumerate():
+            if t.name == "vsearch-embed":
+                t.join(30)
+                self.assertFalse(t.is_alive())
+
+    def test_in_the_background(self):
+        gate, real = threading.Event(), self.v._embed_many
+        self.v._embed_many = lambda texts, q=False: (gate.wait(30), real(texts, q))[1]
+        self.v.index_vault(embed=False)
+        self.assertTrue(self.v.embed_in_background())
+        self.assertEqual(self.progress(), (0, 3))
+        self.assertIn("keyword search only", self.v.semantic_note())
+        self.assertTrue(self.v.embed_in_background())  # a second call joins the running build
+        self.assertEqual(sum(t.name == "vsearch-embed" for t in threading.enumerate()), 1)
+        gate.set()
+        self.join()
+        self.assertEqual((self.progress(), self.v.semantic_note(), self.v.embed_in_background()), ((3, 3), None, False))
+
+    def test_a_note_edited_during_the_build_gets_its_vector_in_the_same_run(self):
+        self.v.index_vault(embed=False)
+        real, calls = self.v._embed_many, []
+
+        def edits(texts, q=False):
+            calls.append(texts)
+            if len(calls) == 1:
+                self.note("one", "Another text.", 4e9)
+                self.note("four", "A new note.")
+                self.v.index_vault(embed=False)
+            return real(texts, q)
+
+        self.v._embed_many = edits
+        self.v.embed_missing()
+        self.assertEqual(self.progress(), (4, 4))
+        conn = self.v.get_db()
+        rows = conn.execute("SELECT s.section_title, s.body, h.content_hash FROM sections_fts s "
+                            "JOIN section_vecs v ON v.rowid = s.rowid JOIN section_hashes h ON h.rowid = s.rowid").fetchall()
+        conn.close()
+        self.assertEqual(len(rows), 4)
+        self.assertTrue(all(self.v._content_hash(t, b) == h for t, b, h in rows))
+
+    def test_a_reused_row_number_never_gets_the_vector_of_the_old_text(self):
+        # SQLite gives the highest row number out again once its row is gone, here while the vectors are computed.
+        self.v.EMBED_BATCH = 32
+        self.v.index_vault(embed=False)
+        conn = self.v.get_db()
+        self.addCleanup(conn.close)
+        last = "SELECT rowid, path, body FROM sections_fts ORDER BY rowid DESC LIMIT 1"
+        rowid, path, _ = conn.execute(last).fetchone()
+        stored, calls = {}, []
+
+        def edits(texts, q=False):
+            calls.append(texts)
+            if len(calls) == 1:
+                self.note(Path(path).stem, "Another text.", 4e9)
+                self.v.index_vault(embed=False)
+            else:
+                stored.update(conn.execute("SELECT rowid, 1 FROM section_vecs").fetchall())
+            return [[1.0] * 384 for _ in texts]
+
+        self.v._embed_many = edits
+        self.v.embed_missing()
+        self.assertEqual(conn.execute(last).fetchone()[0], rowid)
+        self.assertNotIn(rowid, stored)  # after the first batch the new text still waited
+        self.assertEqual((len(calls), len(calls[1]), self.progress()), (2, 1, (3, 3)))
+
+    def test_one_bad_text_costs_only_itself(self):
+        real = self.v._embed_many
+
+        def picky(texts, q=False):
+            if any("two" in t for t in texts):
+                raise ValueError("cannot read this")
+            return real(texts, q)
+
+        self.v._embed_many, self.v.EMBED_BATCH = picky, 32
+        self.v.index_vault(embed=False)
+        res = self.v.embed_missing()
+        self.assertEqual((res["embedded"], res["failed"], self.progress()), (2, 1, (2, 3)))
+
+    def test_an_index_run_survives_a_model_that_does_not_load(self):
+        def offline():
+            raise OSError("no network")
+
+        self.v._get_embedder = offline
+        self.assertEqual(self.v.index_vault()["new"], 3)
+        self.assertEqual(self.progress(), (0, 3))
+        self.assertIn("no network", self.err.getvalue())
+
+    def test_an_unknown_model_leaves_keyword_search_and_the_old_vectors_alone(self):
+        self.v.index_vault()
+        self.assertEqual((self.progress(), self.v.table_dim), ((3, 3), 384))
+        self.v.EMBED_MODEL, self.v._DIM = "nobody/knows-this", None
+        with mock.patch.dict(sys.modules, {"fastembed": types.SimpleNamespace(
+                TextEmbedding=types.SimpleNamespace(get_embedding_size=mock.Mock(side_effect=ValueError("not supported"))))}):
+            self.v.index_vault()
+            self.assertEqual(self.progress(), (0, 3))
+            self.assertEqual(self.v.search("text")[0]["via"], "fts-fallback")
+        self.assertIn("VSEARCH_EMBED_MODEL=nobody/knows-this", self.err.getvalue())
+        self.v.EMBED_MODEL, self.v._DIM = ve.DEFAULT_MODEL, None
+        self.assertEqual(self.progress(), (3, 3))
+
+    def test_vectors_of_another_model_go_at_a_build_and_never_at_a_search(self):
+        self.v.index_vault()
+        self.v.EMBED_MODEL, self.v._DIM = "nomic-ai/nomic-embed-text-v1.5", None
+        self.assertEqual(self.v.search("text")[0]["via"], "fts-fallback")
+        self.assertEqual(self.v.table_dim, 384)
+        self.v.index_vault()
+        self.assertEqual((self.progress(), self.v.table_dim), ((3, 3), 768))
+        self.assertIn("3 sections get a new vector", self.err.getvalue())
+
+    def test_an_answer_from_half_an_index_is_not_cached(self):
+        self.v._ask_llm = lambda prompt: ("An answer.", "local")
+        count = "SELECT count(*) FROM answer_cache"
+        self.v.index_vault(embed=False)
+        self.assertEqual(self.v._ask("text")["answer"], "An answer.")
+        self.assertIn("semantic", self.v._ask("xylophone"))
+        conn = self.v.get_db()
+        self.addCleanup(conn.close)
+        self.assertEqual(conn.execute(count).fetchone()[0], 0)
+        self.v.embed_missing()
+        self.v._vec_rows_numpy = lambda *a: []
+        self.v._ask("text")
+        self.assertEqual(conn.execute(count).fetchone()[0], 1)
 
 
 class Text(unittest.TestCase):
@@ -155,21 +345,6 @@ class Script(unittest.TestCase):
         lines = out.splitlines()
         self.assertIn("running_elsewhere", lines[0])
         self.assertEqual(lines[1:], ["(1, 3)", "(3, 3)"])
-
-    def test_a_vector_is_never_stored_for_a_text_that_changed_meanwhile(self):
-        (self.vault / "Bread.md").write_text("# Bread\n\nFirst text.\n", encoding="utf-8")
-        out, _ = self.python(
-            "import os\n"
-            "v.index_vault(embed=False)\n"
-            "real = v._embed_many\n"
-            "def slow(texts, q=False):\n"
-            "    p = v.VAULT / 'Bread.md'; p.write_text('# Bread\\n\\nSecond text.\\n'); os.utime(p, (4e9, 4e9))\n"
-            "    v.index_vault(embed=False)\n"
-            "    return real(texts, q)\n"
-            "v._embed_many = slow\n"
-            "print(v.embed_missing()['embedded'])\n"
-            "print(v.semantic_progress(v.get_db()))\n")
-        self.assertEqual(out.splitlines(), ["2", "(2, 3)"])
 
     def test_an_index_from_before_0_4_0(self):
         self.python(
