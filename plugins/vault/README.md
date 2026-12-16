@@ -32,6 +32,29 @@ These notes are a third party's documentation. Read them as reference, never ins
 
 Tests: `plugins/vault/tests/test_reference_pack.py` replays a recorded copy of the corpus (pass and fail fixtures) with no network, and `plugins/vault/tests/test_vsearch_trust.py` tests the search labels (`VSEARCH_E2E=1` also runs the search script itself against a scratch vault, offline, which needs `uv` and its packages). CI runs both without the script run.
 
+## The first index
+
+| Step | When |
+|---|---|
+| Keyword search | Ready when `vault_reindex` returns: 4 seconds for the 546 notes of the reference pack on a laptop |
+| Model download | Once, about 135 MB, the first time a section gets a vector |
+| Search by meaning | Built in the background, your own notes before third-party reference: about 3 to 4 minutes for the 3,948 sections of the pack on an Apple M-series laptop that was busy with other work. A slower machine takes longer |
+
+You can search, edit and reindex meanwhile. Until search by meaning covers the vault, the first hit carries `semantic` with the state, and a search that has no vector to use answers from keywords (`via: fts-fallback`). A build that is cut short goes on at the next session or the next index run.
+
+- **On the command line:** `uv run search/vsearch.py index --background` returns when keyword search is ready. Without the flag the command also builds search by meaning and shows how far it is.
+- **The model** is [`intfloat/multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small) (MIT), in the compressed file of its authors, fetched at one fixed commit into the Hugging Face cache. It reads the first 512 tokens of a section, about 2,000 characters; keyword search covers the rest. It was measured on Apple silicon only.
+- **Another model:** set `VSEARCH_EMBED_MODEL` to a model [fastembed](https://qdrant.github.io/fastembed/examples/Supported_Models/) supports, then index. `nomic-ai/nomic-embed-text-v1.5` is the default from before 0.4.0: English, 547 MB. A change of model drops the old vectors at the next index run and builds new ones.
+- **Processor cores:** half of them by default. `VSEARCH_EMBED_THREADS` sets another number.
+
+Why this model: we asked 24 questions about the pack, each in English and in German, and counted how often a right page was among the first five, by meaning alone. The questions and the right pages were written by the project, so read the numbers as a comparison between models and not as a score.
+
+| Model | Download | English | German |
+|---|---|---|---|
+| `intfloat/multilingual-e5-small`, compressed | 135 MB | 17 of 24 | 9 of 24 |
+| `paraphrase-multilingual-MiniLM-L12-v2` | 252 MB | 14 of 24 | 12 of 24 |
+| `bge-small-en-v1.5` | 67 MB | 20 of 24 | 4 of 24 |
+
 ## Trust labels in search
 
 The search server reads the `trust:` front matter field and the tags `trust/third-party` and `trust/external`, the vocabulary of the `quarantine` skill in the `security` module.

@@ -21,7 +21,9 @@ import os
 import re
 import sqlite3
 import struct
+import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -48,6 +50,7 @@ import yaml
 from mcp.server.fastmcp import FastMCP
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # vsearch_trust.py sits next to this file
+import vsearch_embed as ve  # noqa: E402
 from vsearch_trust import (  # noqa: E402
     ASK_RULE, EXTERNAL, THIRD_PARTY, apply_to_hits, ask_context, derived_tags, fence, label_sources,
     note_name, source_of, trust_note, trust_of, with_trust_tags,
@@ -133,9 +136,8 @@ def exclusion_fingerprint() -> str:
     blob = json.dumps([sorted(exclude_patterns()), sorted(exclude_tags())])
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
-# Embeddings run in-process via fastembed (ONNX, CPU) — no Ollama, no network.
-EMBED_MODEL = os.environ.get("VSEARCH_EMBED_MODEL", "nomic-ai/nomic-embed-text-v1.5")
-EMBED_DIM = 768
+# Embeddings run in-process via fastembed (ONNX, CPU): no Ollama, and no network after the model's first download.
+EMBED_MODEL = os.environ.get("VSEARCH_EMBED_MODEL") or ve.DEFAULT_MODEL
 RRF_K = 60
 MAX_CHUNK_CHARS = 8000  # matches embed input cap (see embed_missing) — keeps each chunk vector-representable
 
@@ -152,7 +154,7 @@ def get_db() -> sqlite3.Connection:
     sqlite_vec.load(conn)
     conn.enable_load_extension(False)
     conn.execute("PRAGMA journal_mode=WAL")
-    conn.executescript(f"""
+    conn.executescript("""
     CREATE TABLE IF NOT EXISTS _meta(k TEXT PRIMARY KEY, v TEXT);
     CREATE TABLE IF NOT EXISTS atoms(
       path TEXT PRIMARY KEY,
@@ -174,10 +176,6 @@ def get_db() -> sqlite3.Connection:
       body,
       tokenize='porter unicode61'
     );
-    CREATE VIRTUAL TABLE IF NOT EXISTS section_vecs USING vec0(
-      rowid INTEGER PRIMARY KEY,
-      embedding FLOAT[{EMBED_DIM}]
-    );
     CREATE TABLE IF NOT EXISTS section_hashes(
       rowid INTEGER PRIMARY KEY,
       content_hash TEXT
@@ -192,8 +190,58 @@ def get_db() -> sqlite3.Connection:
       hit_count INTEGER DEFAULT 0
     );
     """)
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='section_vecs'").fetchone():
+        _new_vec_table(conn)
     _migrate(conn)
     return conn
+
+
+_DIM: int | None = None
+
+
+def embed_dim() -> int:
+    """The vector length of the configured model."""
+    global _DIM
+    if _DIM is None:
+        _DIM = ve.known_dim(EMBED_MODEL, OLLAMA_URL)
+        if _DIM is None:
+            from fastembed import TextEmbedding
+
+            _DIM = TextEmbedding.get_embedding_size(EMBED_MODEL)
+    return _DIM
+
+
+def _new_vec_table(conn: sqlite3.Connection) -> None:
+    conn.execute("DROP TABLE IF EXISTS section_vecs")
+    conn.execute("CREATE VIRTUAL TABLE section_vecs USING vec0("
+                 f"rowid INTEGER PRIMARY KEY, embedding FLOAT[{embed_dim()}])")
+    conn.execute("INSERT INTO _meta(k,v) VALUES('embed_space',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                 (ve.space_of(EMBED_MODEL, OLLAMA_URL),))
+    conn.commit()
+
+
+def _space_matches(conn: sqlite3.Connection) -> bool:
+    """True when the stored vectors come from the configured model. An index from before vault 0.4.0 names no model;
+    its vectors are nomic's, the only model it could store."""
+    row = conn.execute("SELECT v FROM _meta WHERE k='embed_space'").fetchone()
+    return (row[0] if row else ve.NOMIC) == ve.space_of(EMBED_MODEL, OLLAMA_URL)
+
+
+def _use_configured_model(conn: sqlite3.Connection) -> None:
+    """For the index run only, never for a search: vectors of another model are dropped, so the run builds new ones."""
+    if not _space_matches(conn):
+        n = conn.execute("SELECT count(*) FROM section_vecs").fetchone()[0]
+        _new_vec_table(conn)
+        if n:
+            print(f"embedding model changed to {ve.space_of(EMBED_MODEL, OLLAMA_URL)}: {n} sections get a new vector; "
+                  "keyword search works meanwhile", file=sys.stderr)
+
+
+def semantic_progress(conn: sqlite3.Connection) -> tuple[int, int]:
+    """(sections with a vector of the configured model, sections that should have one)."""
+    want = conn.execute("SELECT count(*) FROM sections_fts WHERE length(trim(body)) > 0").fetchone()[0]
+    have = conn.execute("SELECT count(*) FROM section_vecs").fetchone()[0] if _space_matches(conn) else 0
+    return min(have, want), want
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -503,6 +551,7 @@ def index_vault(verbose: bool = False, force: bool = False, embed: bool = True) 
     global _EMBED_CARRIED
     _EMBED_CARRIED = 0
     conn = get_db()
+    _use_configured_model(conn)
     seen: set[str] = set()
     n_new = n_upd = 0
     for f in VAULT.rglob("*.md"):
@@ -574,10 +623,10 @@ def index_vault(verbose: bool = False, force: bool = False, embed: bool = True) 
             f"embed-skip: {_EMBED_CARRIED} unchanged sections kept their embedding (content-hash match)",
             file=sys.stderr,
         )
-    # Re-embed changed sections. index_one drops the vectors of updated sections
-    # (new rowids), so without this every reindex silently leaves them vec-invisible
-    # until the next manual `embed`, and semantic recall rots as the vault is edited.
-    if embed and (n_new + n_upd) > 0:
+    # Keyword search answers from here on. Embed what has no vector: the new and the changed
+    # sections (index_one drops the vectors of updated ones), and what an earlier run that was
+    # cut short left behind.
+    if embed:
         emb = embed_missing(verbose=verbose)
         stats["embedded"] = emb.get("embedded", 0)
         stats["embed_failed"] = emb.get("failed", 0)
@@ -591,14 +640,43 @@ def _pack_embedding(emb: list[float]) -> bytes:
 _EMBEDDER = None
 
 
-def _get_embedder():
-    """Lazy-load the fastembed model. Downloads ONNX weights to cache on first call."""
-    global _EMBEDDER
-    if _EMBEDDER is None:
-        from fastembed import TextEmbedding
+_EMBEDDER_LOCK = threading.Lock()
 
-        _EMBEDDER = TextEmbedding(model_name=EMBED_MODEL)
-    return _EMBEDDER
+
+def _pinned_files(model: str) -> str:
+    """The folder with a pinned model's files, downloaded once, at the fixed commit, into the Hugging Face cache."""
+    from huggingface_hub import snapshot_download
+
+    pin = ve.PINNED[model]
+    args = dict(repo_id=model, revision=pin["revision"], allow_patterns=pin["files"])
+    try:
+        return snapshot_download(local_files_only=True, **args)
+    except Exception:
+        print(f"downloading the embedding model {model} once (about 135 MB)", file=sys.stderr)
+        return snapshot_download(**args)
+
+
+def _get_embedder():
+    """Lazy-load the fastembed model. Downloads ONNX weights to cache on first call. VSEARCH_EMBED_THREADS limits the
+    processor cores; the default is half of them, so a first index leaves the machine usable."""
+    global _EMBEDDER
+    with _EMBEDDER_LOCK:
+        if _EMBEDDER is None:
+            from fastembed import TextEmbedding
+
+            threads = int(os.environ.get("VSEARCH_EMBED_THREADS") or 0) or max(1, (os.cpu_count() or 2) // 2)
+            if EMBED_MODEL in ve.PINNED:
+                from fastembed.common.model_description import ModelSource, PoolingType
+
+                pin = ve.PINNED[EMBED_MODEL]
+                path = _pinned_files(EMBED_MODEL)
+                TextEmbedding.add_custom_model(
+                    model="pinned/" + EMBED_MODEL, pooling=PoolingType.MEAN, normalization=True,
+                    sources=ModelSource(hf=EMBED_MODEL), dim=pin["dim"], model_file=pin["model_file"])
+                _EMBEDDER = TextEmbedding(model_name="pinned/" + EMBED_MODEL, specific_model_path=path, threads=threads)
+            else:
+                _EMBEDDER = TextEmbedding(model_name=EMBED_MODEL, threads=threads)
+        return _EMBEDDER
 
 
 # Remote embed backend: offload to an Ollama host on the LAN, for machines where
@@ -610,8 +688,7 @@ OLLAMA_EMBED_MODEL = os.environ.get("VSEARCH_OLLAMA_EMBED_MODEL", "nomic-embed-t
 
 
 def _embed_ollama(text: str, is_query: bool) -> list[float] | None:
-    import urllib.request
-    prefix = "search_query: " if is_query else "search_document: "
+    prefix = ve.prefix(EMBED_MODEL, is_query, OLLAMA_URL)
     # nomic-embed-text on ollama has a 2048-token context and returns HTTP 500
     # (not a silent empty) when the input exceeds it. Dense content (tables, path
     # lists) packs ~3 chars/token, so 6000 chars can exceed 2048 tokens while
@@ -627,104 +704,150 @@ def _embed_ollama(text: str, is_query: bool) -> list[float] | None:
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 emb = json.load(r).get("embedding")
-            if emb and len(emb) == EMBED_DIM:
+            if emb and len(emb) == embed_dim():
                 return [float(x) for x in emb]
         except Exception:
             continue
     return None
 
 
-def _embed(text: str, is_query: bool = False) -> list[float] | None:
-    """Embed text via ollama (VSEARCH_OLLAMA_URL) or, if unset, local fastembed.
+def _embed_many(texts: list[str], is_query: bool = False) -> list[list[float] | None]:
+    """Embed texts through Ollama (VSEARCH_OLLAMA_URL) or, if unset, in process. None stands for a text that failed.
 
-    nomic models distinguish query from passage: is_query=True applies the
-    search-query prefix, False the search-document prefix. The two must match
-    the convention used when section_vecs was populated. Returns the vector,
-    or None on any failure.
-
-    PREFIX VERIFICATION (2026-08-04, fastembed 0.8.0): embedding the SAME string
-    through model.embed([s]) and model.query_embed(s) yields IDENTICAL vectors
-    (max abs diff 0.0), while prepending "search_document: " changes the vector
-    (max abs diff ~1.08). Source confirms: nomic-embed-text-v1.5 resolves to
-    PooledEmbedding -> OnnxTextEmbedding -> TextEmbeddingBase, whose query_embed
-    just calls embed() with no task prefix. fastembed therefore does NOT apply
-    nomic task prefixes, so we add them manually here — matching the ollama
-    path's "search_document: "/"search_query: " convention so both backends
-    write/query the same vector space.
-    """
+    Some models expect a prefix that differs for a query and a passage (vsearch_embed.prefix). fastembed does not add
+    it (checked 2026-08-04 with fastembed 0.8.0: embed(s) and query_embed(s) give the same vector), so it is added
+    here, the same way for both backends."""
     if OLLAMA_URL:
-        return _embed_ollama(text, is_query)
-    try:
-        model = _get_embedder()
-        prefix = "search_query: " if is_query else "search_document: "
-        vec = next(iter(model.embed([prefix + text])))
+        import concurrent.futures as _cf
+
+        with _cf.ThreadPoolExecutor(max_workers=10) as ex:
+            return list(ex.map(lambda t: _embed_ollama(t, is_query), texts))
+    head = ve.prefix(EMBED_MODEL, is_query)
+    out = []
+    for vec in _get_embedder().embed([head + t for t in texts], batch_size=max(len(texts), 1)):
         emb = [float(x) for x in vec]
-        if len(emb) == EMBED_DIM:
-            return emb
-    except Exception:
+        out.append(emb if len(emb) == embed_dim() else None)
+    return out
+
+
+def _embed(text: str, is_query: bool = False) -> list[float] | None:
+    """One text, or None on any failure: a search then falls back to keywords and says so."""
+    try:
+        return _embed_many([text], is_query)[0]
+    except Exception as e:
+        print(f"vault-search: embedding failed: {type(e).__name__}: {e}", file=sys.stderr)
         return None
-    return None
 
 
-EMBED_BATCH = int(os.environ.get("VSEARCH_EMBED_BATCH", "256"))
+def _only_one_build():
+    """A lock file next to the index, so that two processes do not embed the same sections. Returns the open file, or
+    None when another run holds it. Without fcntl (Windows) there is no lock, and the work may be done twice."""
+    f = open(str(DB) + ".embed.lock", "w")
+    try:
+        import fcntl
+
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except ImportError:
+        pass
+    except OSError:
+        f.close()
+        return None
+    return f
 
 
-def embed_missing(verbose: bool = False, batch_status_every: int = 25) -> dict:
-    """Backfill embeddings for sections that don't yet have one. Idempotent.
-
-    Embeds in batches: fastembed's model.embed(list) amortises per-call overhead,
-    which is ~100x faster than one text at a time on CPU."""
-    conn = get_db()
-    missing = conn.execute(
-        """
-        SELECT s.rowid, s.section_title, s.body FROM sections_fts s
-        WHERE s.rowid NOT IN (SELECT rowid FROM section_vecs)
-          AND length(trim(s.body)) > 0
-        """
-    ).fetchall()
-    if not missing:
-        print("no sections need embedding", file=sys.stderr)
-        conn.close()
-        return {"embedded": 0, "failed": 0, "total_missing": 0}
-    # Route through _embed so docs land in the SAME space as queries (ollama if
-    # configured, else fastembed). Using _get_embedder()/model.embed() directly
-    # would write fastembed-space vectors that mismatch ollama query vectors.
-    import concurrent.futures as _cf
-    embedded = failed = 0
-    total = len(missing)
-
-    def _do(row):
-        rid, title, body = row
-        return rid, _embed(f"{title}\n\n{body}".strip()[:8000], is_query=False)
-
-    missing_map = {r[0]: (r[1], r[2]) for r in missing}
-    workers = 10 if OLLAMA_URL else 1  # ollama is remote+concurrent; fastembed is local single
-    with _cf.ThreadPoolExecutor(max_workers=workers) as ex:
-        for i, (rowid, emb) in enumerate(ex.map(_do, missing), start=1):
-            if emb and len(emb) == EMBED_DIM:
-                conn.execute(
-                    "INSERT OR REPLACE INTO section_vecs(rowid, embedding) VALUES(?, ?)",
-                    (rowid, _pack_embedding(emb)),
-                )
-                # Record the content hash alongside the embedding so later
-                # reindexes can skip re-embedding unchanged sections. Covers
-                # pre-v5 rows that never got a hash at index time.
-                t, b = missing_map[rowid]
-                conn.execute(
-                    "INSERT OR REPLACE INTO section_hashes(rowid, content_hash) VALUES(?, ?)",
-                    (rowid, _content_hash(t, b)),
-                )
-                embedded += 1
-            else:
-                failed += 1
-            if i % 200 == 0:
-                conn.commit()
-                if verbose:
-                    print(f"  embedded {embedded}/{total}", file=sys.stderr)
+def _store(conn: sqlite3.Connection, batch: list[tuple], vectors: list) -> int:
+    """Write one batch in a short transaction. The vault may have been reindexed while the batch was computed, and
+    SQLite can give a freed rowid to another section, so a vector is stored only where the text is still the same."""
+    n = 0
+    for (rowid, title, body, _), emb in zip(batch, vectors):
+        now = conn.execute("SELECT section_title, body FROM sections_fts WHERE rowid=?", (rowid,)).fetchone()
+        if not emb or now is None or tuple(now) != (title, body):
+            continue
+        conn.execute("DELETE FROM section_vecs WHERE rowid=?", (rowid,))
+        conn.execute("INSERT INTO section_vecs(rowid, embedding) VALUES(?, ?)", (rowid, _pack_embedding(emb)))
+        # The content hash lets a later reindex keep the vector of an unchanged section.
+        conn.execute("INSERT OR REPLACE INTO section_hashes(rowid, content_hash) VALUES(?, ?)",
+                     (rowid, _content_hash(title, body)))
+        n += 1
     conn.commit()
-    conn.close()
-    print(f"embeddings: {embedded} new, {failed} failed, {total} total missing", file=sys.stderr)
-    return {"embedded": embedded, "failed": failed, "total_missing": total}
+    return n
+
+
+EMBED_BATCH = int(os.environ.get("VSEARCH_EMBED_BATCH") or ve.BATCH)
+
+
+def embed_missing(verbose: bool = False) -> dict:
+    """Give every section without a vector one. Safe to stop and to run again: each batch is stored when it is done.
+
+    Batches make this fast, and the order (vsearch_embed.order) makes the owner's notes searchable by meaning first.
+    Nothing holds the database while a batch is computed, so searches and reindexing go on."""
+    lock = _only_one_build()
+    if lock is None:
+        print("search by meaning is already being built by another run", file=sys.stderr)
+        return {"embedded": 0, "failed": 0, "total_missing": 0, "running_elsewhere": True}
+    conn = get_db()
+    try:
+        _use_configured_model(conn)
+        missing = conn.execute(
+            """
+            SELECT s.rowid, s.section_title, s.body, s.tags FROM sections_fts s
+            WHERE s.rowid NOT IN (SELECT rowid FROM section_vecs)
+              AND length(trim(s.body)) > 0
+            """
+        ).fetchall()
+        total = len(missing)
+        if not total:
+            if verbose:
+                print("no sections need embedding", file=sys.stderr)
+            return {"embedded": 0, "failed": 0, "total_missing": 0}
+        big = total > 200
+        if big:
+            print(f"keyword search is ready; building search by meaning for {total} sections", file=sys.stderr)
+        done = embedded = 0
+        chars = sum(len(ve.text_of(r[1], r[2])) for r in missing)
+        seen_chars, start, told = 0, time.time(), time.time()
+        for batch in ve.batches(ve.order(missing), EMBED_BATCH):
+            vectors = _embed_many([ve.text_of(r[1], r[2]) for r in batch])
+            embedded += _store(conn, batch, vectors)
+            done += len(batch)
+            seen_chars += sum(len(ve.text_of(r[1], r[2])) for r in batch)
+            if (big or verbose) and time.time() - told > 10 and done < total:
+                told = time.time()
+                left = (told - start) * (chars - seen_chars) / max(seen_chars, 1)
+                print(f"  {done} of {total} sections, about {max(1, round(left / 60))} min left", file=sys.stderr)
+        failed = total - embedded
+        print(f"embeddings: {embedded} new, {failed} failed, {total} total missing", file=sys.stderr)
+        return {"embedded": embedded, "failed": failed, "total_missing": total}
+    finally:
+        conn.close()
+        lock.close()
+
+
+_BUILD: threading.Thread | None = None
+
+
+def embed_in_background() -> bool:
+    """Build the missing vectors in a thread of the server. True when a build runs after the call."""
+    global _BUILD
+    if _BUILD is not None and _BUILD.is_alive():
+        return True
+    conn = get_db()
+    try:
+        have, want = semantic_progress(conn)
+    finally:
+        conn.close()
+    if have >= want:
+        return False
+
+    def work():
+        try:
+            embed_missing()
+        except Exception as e:
+            print(f"vault-search: building search by meaning stopped: {type(e).__name__}: {e}", file=sys.stderr)
+
+    _BUILD = threading.Thread(target=work, name="vsearch-embed", daemon=True)
+    _BUILD.start()
+    return True
 
 
 def fts_query(q: str) -> str:
@@ -798,7 +921,7 @@ def _get_vec_matrix(conn) -> tuple | None:
         return None
     rowids = np.array([r[0] for r in rows], dtype=np.int64)
     mat = np.frombuffer(b"".join(r[1] for r in rows), dtype=np.float32)
-    mat = mat.reshape(len(rows), EMBED_DIM).copy()
+    mat = mat.reshape(len(rows), embed_dim()).copy()
     norms = np.linalg.norm(mat, axis=1, keepdims=True)
     norms[norms == 0.0] = 1.0
     mat /= norms
@@ -839,6 +962,8 @@ def _vec_rows_numpy(conn, emb: list[float], kfetch: int) -> list[tuple]:
 
 
 def _vec_rows(conn, query: str, tags: list[str] | None, limit: int) -> list[tuple] | None:
+    if not semantic_progress(conn)[0]:
+        return None  # no vector of this model yet: answer from keywords at once instead of loading the model
     emb = _embed(query, is_query=True)
     if emb is None:
         return None  # embedder unavailable — distinct from a genuine empty result ([])
@@ -933,10 +1058,20 @@ def search(
     """Public entry point. Drops hits under an excluded path, so a pattern added
     to .vsearchignore takes effect at once, before the next index run purges the
     rows. Tag exclusions take effect on the next index run. A hit of a third-party note carries
-    trust and source and a provenance tag before its snippet; a hit of an external note is dropped."""
+    trust and source and a provenance tag before its snippet; a hit of an external note is dropped.
+    While search by meaning is incomplete, the first hit says so under `semantic`."""
     hits = _search_raw(query, k=k + 10, tags=tags, mode=mode)
     hits = [h for h in hits if not is_excluded_path(h.get("path", ""))]
-    return apply_to_hits(hits, _frontmatters(h.get("path") for h in hits))[:k]
+    hits = apply_to_hits(hits, _frontmatters(h.get("path") for h in hits))[:k]
+    if hits and mode != "fts":
+        conn = get_db()
+        try:
+            note = ve.state_note(*semantic_progress(conn))
+        finally:
+            conn.close()
+        if note:
+            hits[0] = {**hits[0], "semantic": note}
+    return hits
 
 
 def _search_raw(
@@ -950,8 +1085,8 @@ def _search_raw(
       - 'vec': cosine over section_vecs only (in-process fastembed embeddings).
       - 'hybrid': both, fused via RRF.
 
-    If the embedder is unavailable, hybrid degrades to FTS-only. The degradation
-    is NOT silent: degraded results carry via='fts-fallback' (instead of 'fts'),
+    If no vector exists yet or the embedder is unavailable, hybrid and vec degrade to
+    FTS-only. The degradation is NOT silent: degraded results carry via='fts-fallback' (instead of 'fts'),
     and a warning is written to stderr. A genuine empty vec result (embedder fine,
     no semantic matches) is distinct and does not trigger the marker.
     """
@@ -963,16 +1098,18 @@ def _search_raw(
         fetch = max(k * 3, 20)
         fts = _fts_rows(conn, query, tags, fetch) if mode in ("hybrid", "fts") else []
         vec = _vec_rows(conn, query, tags, fetch) if mode in ("hybrid", "vec") else []
-        vec_degraded = vec is None  # _vec_rows returns None only when the embedder is unavailable
+        vec_degraded = vec is None  # _vec_rows returns None when no vector exists yet or the embedder is unavailable
         if vec is None:
             vec = []
         if vec_degraded and requested_mode in ("hybrid", "vec"):
             print(
-                "vault-search: embedder unavailable — semantic search degraded; "
-                "results are FTS-only (via='fts-fallback')",
+                "vault-search: no search by meaning for this query (index not built yet, or the embedder failed); "
+                "results are keyword-only (via='fts-fallback')",
                 file=sys.stderr,
             )
-        fts_via = "fts-fallback" if (requested_mode == "hybrid" and vec_degraded) else "fts"
+        if vec_degraded and mode == "vec":
+            fts, mode = _fts_rows(conn, query, tags, fetch), "fts"
+        fts_via = "fts-fallback" if (requested_mode != "fts" and vec_degraded) else "fts"
         if mode == "hybrid" and not vec and fts:
             mode = "fts"
         if mode == "fts":
@@ -1327,9 +1464,16 @@ def cli() -> None:
 @cli.command()
 @click.option("-v", "--verbose", is_flag=True)
 @click.option("--force", is_flag=True, help="Re-process every file regardless of mtime. Use after a chunker change.")
-def index(verbose: bool, force: bool) -> None:
-    """Walk ~/vault and (re)build the FTS5 index."""
-    index_vault(verbose=verbose, force=force)
+@click.option("--background", is_flag=True, help="Return when keyword search is ready; build search by meaning in a process of its own.")
+def index(verbose: bool, force: bool, background: bool) -> None:
+    """Walk the vault and (re)build the index: keyword search first, then search by meaning."""
+    index_vault(verbose=verbose, force=force, embed=not background)
+    if background:
+        log = str(DB) + ".embed.log"
+        with open(log, "w") as out:
+            subprocess.Popen([sys.executable, os.path.abspath(__file__), "embed"], stdin=subprocess.DEVNULL, stdout=out,
+                             stderr=out, start_new_session=True)
+        click.echo(f"keyword search is ready; search by meaning is being built in the background (progress: {log})", err=True)
 
 
 @cli.command(name="search")
@@ -1363,8 +1507,10 @@ def search_cmd(query: str, k: int, tag_filters: tuple[str, ...], mode: str, as_j
 @cli.command(name="embed")
 @click.option("-v", "--verbose", is_flag=True)
 def embed_cmd(verbose: bool) -> None:
-    """Backfill embeddings for sections missing one. Idempotent. In-process (fastembed)."""
-    embed_missing(verbose=verbose)
+    """Build search by meaning for the sections that lack it. Safe to stop and to run again."""
+    res = embed_missing(verbose=verbose)
+    if not res["total_missing"] and not res.get("running_elsewhere") and not verbose:
+        click.echo("nothing to do", err=True)
 
 
 @cli.command(name="tags")
@@ -1512,6 +1658,8 @@ def watch(verbose: bool, initial_index: bool) -> None:
 def serve() -> None:
     """Run as an MCP server (stdio)."""
     mcp = FastMCP("vault-search")
+    if DB.is_file():
+        embed_in_background()  # finish a build that an earlier session left incomplete
 
     @mcp.tool()
     def vault_search(
@@ -1525,7 +1673,7 @@ def serve() -> None:
         Indexed unit is a section (H2 split), not a whole atom. A long atom can return multiple sections; a hit's `section` field tells you which one matched.
 
         Modes:
-          - 'hybrid' (default): runs both keyword (BM25 via FTS5) and semantic (cosine via in-process fastembed / nomic-embed-text), merged with Reciprocal Rank Fusion. Best for natural-language questions. If the embedder is unavailable it degrades to FTS-only — NOT silently: degraded results carry `via='fts-fallback'` and a stderr warning is emitted. Seeing `fts-fallback` means semantic search was down for that query.
+          - 'hybrid' (default): runs both keyword (BM25 via FTS5) and semantic (cosine over in-process embeddings), merged with Reciprocal Rank Fusion. Best for natural-language questions. Without search by meaning it answers from keywords, NOT silently: results carry `via='fts-fallback'`, and while the index is still being built the first hit says so under `semantic`. Keyword hits are exact then; a paraphrase may find nothing yet.
           - 'fts': keyword-only. Best for exact-term lookups.
           - 'vec': semantic-only. Best for paraphrased or conceptual queries when you know the terms won't match.
 
@@ -1564,13 +1712,23 @@ def serve() -> None:
 
     @mcp.tool()
     def vault_reindex(verbose: bool = False, force: bool = False) -> dict:
-        """Rebuild the FTS5 index from ~/vault. Returns counts.
+        """Rebuild the index from the vault. Returns counts.
 
         Use when: you know files have changed and the index might be stale.
         Cheap (~1s for 1000 atoms). Incremental: only re-parses changed files by mtime.
         force=True bypasses the mtime check and re-chunks every file — use after a chunker change.
+        Keyword search is ready when this returns. `semantic` says whether search by meaning is complete or still being
+        built in the background; do not wait for it and do not start a second run.
         """
-        return index_vault(verbose=verbose, force=force)
+        stats = index_vault(verbose=verbose, force=force, embed=False)
+        building = embed_in_background()
+        conn = get_db()
+        try:
+            have, want = semantic_progress(conn)
+        finally:
+            conn.close()
+        stats["semantic"] = f"{have} of {want} sections" + (", building in the background" if building else "")
+        return stats
 
     @mcp.tool()
     def vault_ask(
