@@ -3851,6 +3851,105 @@ def pentest_cmd_run_writes_a_record_when_a_backend_interrupt_escapes():
 
 
 @test
+def pentest_cmd_run_writes_a_whole_record_despite_a_ctrl_c_in_the_write_stretch():
+    """Gap: a Ctrl-C after backend.run() returns — in the backstop, the scrub, the artifact writes, trust_of, or the
+    final write — must leave a whole record, not none and not half. cmd_run defers SIGINT over that stretch and writes
+    the record atomically, delivering the interrupt only once the record is on disk. Here run() escapes with one
+    interrupt (the backstop builds the record) and a real SIGINT lands during the build (in describe)."""
+    import signal as _sig
+    bad = []
+
+    class _Escaping:
+        STOP_SECONDS = 0
+        EXPERIMENTAL = False
+
+        def __init__(self, **kw):
+            self.warnings = []
+
+        def available(self):
+            return []
+
+        def preflight(self, plan):
+            return []
+
+        def run(self, plan):
+            raise KeyboardInterrupt  # the first Ctrl-C: escapes run(), caught by the backstop
+
+        def describe(self):
+            os.kill(os.getpid(), _sig.SIGINT)  # a second Ctrl-C lands while the record is being built
+            return {"version": "x", "commit": "", "tools": [], "model": {"route": "none", "name": ""}}
+
+    orig = pentest.backend_class
+    pentest.backend_class = lambda name: _Escaping
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            sc = pt_write_scope(tmp, pt_scope())
+            runs = Path(tmp) / "runs"
+            try:
+                pt_main("run", sc, "--backend", "tools", "--confirm", "office", "--runs", runs, "--seconds", "600")
+            except KeyboardInterrupt:
+                pass  # the deferred SIGINT is delivered after the record is on disk: expected
+            recs = [p for p in (runs.glob("*.json") if runs.is_dir() else [])
+                    if not p.name.endswith((".validation.json", ".purged.json", ".stopped.json"))]
+            if len(recs) != 1:
+                bad.append(f"the record must be written whole despite the Ctrl-C: {[p.name for p in recs]}")
+            else:
+                try:
+                    r = json.loads(recs[0].read_text())
+                except ValueError as e:
+                    return [f"the record is not whole JSON (a half write): {e}"]
+                if r.get("schema") != "pentest-run/1" or r.get("state") != "aborted":
+                    bad.append(f"the record must be a whole aborted run: {r.get('schema')}, {r.get('state')}")
+            if runs.is_dir() and any(".tmp-" in p.name for p in runs.iterdir()):
+                bad.append("a temp file from the atomic write was left behind")
+    finally:
+        pentest.backend_class = orig
+        _sig.signal(_sig.SIGINT, _sig.default_int_handler)  # restore, in case a handler leaked
+    return bad
+
+
+@test
+def pentest_artex_ctrl_c_during_the_timeout_pause_is_aborted_not_timeout():
+    """Gap: a Ctrl-C during the pause call on the timeout path is not swallowed. The operator asked to stop, so the run
+    is recorded aborted, the result fetch is skipped, and the failed pause stays in the record (without the internal
+    interrupted flag)."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    fake = FakeArtex(statuses=("Incomplete scan (timeout)",))  # the server reports its own timeout on the first poll
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=lambda _: None)
+        real_call = b.call
+
+        def call(method, path, *a, **k):
+            if "/control" in path:
+                raise KeyboardInterrupt  # Ctrl-C during the timeout pause
+            return real_call(method, path, *a, **k)
+
+        b.call = call
+        if b.preflight(ARTEX_PLAN):
+            return ["pre-flight refused"]
+        try:
+            res = b.run(ARTEX_PLAN)
+        except BaseException as e:
+            return [f"a Ctrl-C during the timeout pause escaped run(): {type(e).__name__}"]
+        if res.get("state") != "aborted":
+            bad.append(f"a Ctrl-C during the timeout pause must be aborted, not {res.get('state')}")
+        if "report.md" in (res.get("artifacts") or {}):
+            bad.append("the result fetch was not skipped after the interrupt")
+        stop = res.get("stop") or {}
+        if stop.get("requested") is not False or "interrupted" in stop:
+            bad.append(f"the failed pause must be in the record without the internal flag: {stop}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
+    return bad
+
+
+@test
 def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
     """pentest.py stop no longer rewrites the run record (which a blue review hashes): it writes the stop to a
     <run_id>.stopped.json sidecar and leaves the record byte-for-byte unchanged. Running it twice accumulates stops.
