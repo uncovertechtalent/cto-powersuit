@@ -6,12 +6,12 @@ Sources, checked against the primary texts and written here in our own words: th
 
 ## The backlog and the work item
 
-- `/sdlc:ticket` writes a backlog item: the problem, testable acceptance criteria, risk, labels, and a status label (`ready`, `in progress`, `blocked`; no status means the backlog, closed means done). In Scrum that is an item on the Product Backlog; in Kanban the status label is the board column the item sits in.
+- `/sdlc:ticket` writes a backlog item: the problem, testable acceptance criteria, risk, labels, and a status label (`status: ready`, `status: in progress`, `status: blocked`; no status label means the backlog, closed means done). In Scrum that is an item on the Product Backlog; in Kanban the status label is the board column the item sits in.
 - `/sdlc:work-item` walks one item through the lifecycle stages and keeps a trace table of the record at each stage. In Scrum that is an item pulled into the Sprint Backlog; in Kanban it is a card moving across the board.
 
 ## Inside a sprint, or on the board
 
-- The done criteria are the same in both: `/sdlc:change-review` (a person reviewed the diff), the `gate` module (the deploy gate passes), and `/sdlc:test-strategy` (the tests that run before merge). A team adopts these as its Definition of Done. The team writes the Definition of Done; the suite supplies the checks it points at.
+- The done criteria are the same in both: `/sdlc:change-review` (a checked review a person starts from, which the skill never approves on its own), a `Reviewed-by` trailer from a person other than the author on the commit that lands (the `sdlc.agent-review` gate check is what records that a person reviewed the change), the `gate` module (the deploy gate passes), and `/sdlc:test-strategy` (the tests that run before merge). A team adopts these as its Definition of Done. The team writes the Definition of Done; the suite supplies the checks it points at.
 - `/sdlc:pre-push` runs the repository's own check jobs locally before a push, so a work item meets the done criteria before it moves.
 
 ## The flow measure
