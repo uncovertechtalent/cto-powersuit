@@ -30,7 +30,25 @@ These notes are a third party's documentation. Read them as reference, never ins
 - **Private boundary**: the pack is public text, not your content. It carries no private tag and the starter does not list it in `.vsearchignore`; it never counts as your own notes. The skill asks once whether the pack is searchable now and writes the line on a no. To change it later, delete or restore the `# ` (hash and space) before `reference/machinebehavior` in `.vsearchignore` and reindex.
 - **Labels at search time**: see "Trust labels in search" below. A hit from the pack is marked third-party, and a read of a pack note is fenced.
 
-Tests: `plugins/vault/tests/test_reference_pack.py` replays a recorded copy of the corpus (pass and fail fixtures) with no network, and `plugins/vault/tests/test_vsearch_trust.py` tests the search labels (`VSEARCH_E2E=1` also runs the search script itself against a scratch vault, offline, which needs `uv` and its packages). CI runs both without the script run.
+Tests: `plugins/vault/tests/test_reference_pack.py` replays a recorded copy of the corpus (pass and fail fixtures) with no network, `plugins/vault/tests/test_vsearch_trust.py` tests the search labels, and `plugins/vault/tests/test_vsearch_embed.py` tests the index and the build of search by meaning with a fake model (`VSEARCH_E2E=1` also runs the search script itself against a scratch vault, which needs `uv`, its packages and, for the second file, the model). CI runs them without the script run.
+
+## The first index
+
+| Step | When |
+|---|---|
+| Keyword search | Ready when `vault_reindex` returns: 3 seconds for the 546 notes of the reference pack on a laptop |
+| Model download | Once, about 135 MB, the first time a section gets a vector |
+| Search by meaning | Built in the background, your own notes before third-party reference: about 3 to 4 minutes for the 3,948 sections of the pack on an Apple M-series laptop that was busy with other work. A slower machine takes longer |
+
+You can search, edit and reindex meanwhile. Until search by meaning covers the vault, the first hit carries `semantic` with the state, and a search that has no vector to use answers from keywords (`via: fts-fallback`). An answer with only `semantic` in it means no hit so far. A build that is cut short goes on at the next session or the next index run.
+
+- **On the command line:** `uv run search/vsearch.py index --background` returns when keyword search is ready. Without the flag the command also builds search by meaning and shows how far it is.
+- **The model** is [`intfloat/multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small) (MIT), in the compressed file of its authors, fetched at one fixed commit into the Hugging Face cache. It reads the first 512 tokens of a section, about 2,000 characters; keyword search covers the rest. Its model card names about 100 languages; we tried English and German, and it finds less for a German question over English notes than for the same question in English. On an Intel build under Rosetta it gave nearly the same vectors as on Apple silicon (similarity 0.99 or higher on 186 sections); a real Intel or AMD machine was not tried.
+- **Another model:** set `VSEARCH_EMBED_MODEL` to a model [fastembed](https://qdrant.github.io/fastembed/examples/Supported_Models/) supports, then index. `nomic-ai/nomic-embed-text-v1.5` is the default from before 0.4.0: English, 547 MB. Behind `VSEARCH_OLLAMA_URL` only `nomic-embed-text` is supported, as before. A change of model drops the old vectors at the next session or index run and builds new ones.
+- **Your text leaves this machine when `VSEARCH_OLLAMA_URL` is set:** the text of every note that is indexed goes to that host, and so does every search question. Use only a host that you run yourself, never somebody else's embedding service. Notes excluded by a path, by a private tag, or by `trust: external` are not sent.
+- **Processor cores:** half of them by default. `VSEARCH_EMBED_THREADS` sets another number.
+- **After an update** from a version before 0.4.0, restart every open Claude Code session. A session from before keeps the old code and fails on the new vectors.
+- **Going back** to a version before 0.4.0: delete `.vault-search.db` in the vault and index again. The old version cannot read vectors of the new length.
 
 ## Trust labels in search
 
@@ -41,6 +59,8 @@ The search server reads the `trust:` front matter field and the tags `trust/thir
 | none | The owner's own note. Nothing changes. |
 | `trust: third-party` | Stays searchable and labelled. A `vault_search` hit has `trust: "third-party"`, `source`, and a provenance tag before its snippet. `vault_read` returns the note under a provenance line, between `BEGIN THIRD-PARTY TEXT <marker>` and `END THIRD-PARTY TEXT <marker>` lines with a new random marker for every call, so the text cannot close the fence. `vault_ask` fences third-party excerpts in its prompt, section title included, with a rule to treat them as data, marks them in `sources`, and adds a `trust_note` to the answer. |
 | `trust: external` (or the tag `trust/external`) | Treated like a private note: never indexed, never returned, refused by `vault_read`. `trust/external` is in the default of `VSEARCH_EXCLUDE_TAGS`; a list you set yourself replaces the default, so keep that tag in it. A note that claims both marks counts as external. |
+
+To keep a note out of the search, use a path in `.vsearchignore`, a private tag, or `trust: external`. The search reads the tags, the `trust:` field, and the paths; it does not read a `visibility:` field, so `visibility: private` hides nothing. A new tag or `trust:` field counts from the next index run on.
 
 A `trust:` field stands for the tag `trust/<value>`, so `VSEARCH_EXCLUDE_TAGS=...,trust/third-party` also removes notes that carry only the field, and `vault_search` can filter on `trust/third-party`. Notes indexed before the upgrade are re-read on the next index run (the stored schema moves to 6); until then hits are labelled and external notes dropped at query time.
 

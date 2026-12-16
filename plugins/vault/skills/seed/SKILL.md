@@ -40,7 +40,7 @@ From the answers, create ONLY:
 - `CLAUDE.md` from the starter template with placeholders resolved: real folder list, real private boundary, the inbox-pass rule, and any user-specific conventions they stated.
 - Only after a yes to question 6: the reference pack, through `/vault:reference-pack` (its dry run first, then its import, after the vault above is written). Add the paragraph from that skill to the `CLAUDE.md` you write. Without a yes, create nothing under `reference/` and do not mention the pack again.
 
-Show the tree and every atom title for confirmation before writing; list the reference pack on its own line when question 6 got a yes. After writing, run a reindex (`vault_reindex` MCP tool or `uv run ${CLAUDE_PLUGIN_ROOT}/search/vsearch.py index`) and demonstrate one search hit so the user sees the loop close.
+Show the tree and every atom title for confirmation before writing; list the reference pack on its own line when question 6 got a yes. After writing, run a reindex (`vault_reindex` MCP tool or `uv run ${CLAUDE_PLUGIN_ROOT}/search/vsearch.py index --background`) and demonstrate one search hit so the user sees the loop close. Search by meaning is built in the background; until it is complete, show a hit on a word that occurs in a note.
 
 ## Phase 4: hand over the habits
 
