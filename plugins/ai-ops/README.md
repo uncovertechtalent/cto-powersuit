@@ -46,7 +46,7 @@ Metering and the tool audit build on the `observability` module. The spend page 
 
 ## Gate checks
 
-Two checks, each with pass and fail fixtures in `checks/fixtures/`.
+Three checks, each with pass and fail fixtures in `checks/fixtures/`.
 
 ### `ai-ops.agent-settings`
 
@@ -60,6 +60,31 @@ Two checks, each with pass and fail fixtures in `checks/fixtures/`.
 | `secret pattern <pattern>` | A value that looks like a provider key or a private key |
 
 The result is `n/a` when neither file exists. Personal settings in `.claude/settings.local.json` stay out of scope; keep that file out of git.
+
+### `ai-ops.agent-autorun`
+
+`checks/agent_autorun.py` defines `ai-ops.agent-autorun`. Opening a repository in a coding agent or an editor can run code from the repository's own files, often after one trust question. In December 2026 the [AI Hulud](https://www.air.security/blog-posts/ai-hulud) campaign used stolen GitHub tokens to plant such settings in about 385 repositories; they started a credential stealer. The check makes every command that starts on its own a reviewed entry:
+
+| Rule | What it reports |
+|---|---|
+| `undeclared-autorun` | Hooks of Claude Code, Gemini CLI, Codex, and Cursor; MCP servers; language servers, formatters, and tool discovery commands; the status line, credential helpers, and `env` variables that load a file (`BASH_ENV`, `NODE_OPTIONS`); plugins a settings file names, and OpenCode plugins and tools; VS Code tasks with `runOn: folderOpen`; Cursor rules that run a script |
+| `download-and-run` | A line in `CLAUDE.md`, `AGENTS.md`, or another instruction file that downloads code and runs it, such as `curl ... \| sh` |
+| `large-script` | A script above 1 MB in an agent, editor, or `.github` folder (`.github/actions/` is exempt, because bundled actions are large) |
+| `campaign-marker` | A known marker of the AI Hulud campaign in a workflow, settings, or instruction file. Read the report before you open the repository again or revoke a token |
+| `unreadable`, `link-not-followed` | A settings file or link the check could not read |
+| `allow-without-reason` | A line in the allow file without a reason |
+
+Approve an entry in `.agent-autorun-allow`, one line each: `<fingerprint> <reason>`. The fingerprint covers the entry, its path, and the content of the repository files it names, so a changed command or a changed script fails until someone reads it again. When the entry names a script the check cannot find, the output says so: that script is not covered. A `campaign-marker` cannot be approved; if your own action has one of those names, change the option `markers`. List the lines still missing, then read each command before you write its reason:
+
+```bash
+python3 .github/actions/gate/rules/agent_autorun.py .
+```
+
+Put `.agent-autorun-allow`, `.claude/`, `.gemini/`, `.codex/`, `.cursor/`, `.opencode/`, `.vscode/`, and `.mcp.json` in `CODEOWNERS`, and require a pull request on the main branch. Whoever can push straight to it can also change the allow file.
+
+What it does not see: what an approved command loads beyond the files it names (a script that starts another one, `npm run`, `npx`, `make`), an instruction in `CLAUDE.md` or `AGENTS.md` to run a script of the repository, Codex's `config.toml`, interpreter and terminal paths in `.vscode/settings.json`, `env` values that send traffic elsewhere (an API base URL), other editors, dev containers, and install scripts of packages. It reads the files in the checkout, so it works in a pull request and after a push; it does not stop an editor on a machine that already opened the repository. A personal `.claude/settings.local.json` counts only when git tracks it. Another checkout inside the folder, such as a worktree or a submodule, is left out.
+
+The result is `n/a` when the repository has no such files. Options: `allow_file`, `max_script_bytes`, `markers`.
 
 ### `ai-ops.audit-telemetry`
 

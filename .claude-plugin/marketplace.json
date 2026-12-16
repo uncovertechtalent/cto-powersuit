@@ -13,7 +13,7 @@
     {
       "name": "ai-ops",
       "source": "./plugins/ai-ops",
-      "description": "Operations for a team's coding agents: shared harness, spend per API request with a budget alert, an audit trail of tool calls with a denied-calls alert, coordinator pattern; gate checks on agent settings and on the managed settings that keep the audit telemetry on, and a review that names accounts that sent no events.",
+      "description": "Operations for a team's coding agents: shared harness, spend per API request with a budget alert, an audit trail of tool calls with a denied-calls alert, coordinator pattern; gate checks on agent settings, on the commands that settings start on their own, and on the managed settings that keep the audit telemetry on, and a review that names accounts that sent no events.",
       "category": "development",
       "skills": [
         "./skills/agent-harness",

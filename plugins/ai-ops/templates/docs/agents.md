@@ -18,6 +18,7 @@ Every agent session in this repository starts from the same shared setup. Person
 | Plugins | <marketplace and plugin list> | Skills, hooks and MCP servers the team uses |
 | MCP servers | `.mcp.json` | Tool servers; secrets come from environment variables |
 | Hooks | <plugin hooks in use> | Checks that run on every reply or every file write |
+| Approved commands | `.agent-autorun-allow` | Every command the settings start on their own, with a reason; the gate check `ai-ops.agent-autorun` fails on any other |
 
 ## Permissions
 
