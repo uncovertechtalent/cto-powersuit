@@ -375,6 +375,78 @@ class Build(unittest.TestCase):
         self.v._ask("text")
         self.assertEqual(conn.execute(count).fetchone()[0], 1)
 
+    def ask(self, question="text"):
+        self.v._vec_rows_numpy = lambda *a: []
+        return self.v._ask(question)
+
+    def answers(self):
+        """An index with every vector, and a model behind vault_ask that repeats what it was given."""
+        self.v._ask_llm = lambda prompt: (prompt, "local")
+        self.v.index_vault()
+        self.assertIn("Text of two.", self.ask()["answer"])
+        self.assertTrue(self.ask()["cached"])
+
+    def test_a_stored_answer_goes_with_the_note_it_quotes(self):
+        self.answers()
+        (self.vault / "two.md").unlink()
+        self.v.index_vault()
+        self.assertNotIn("Text of two.", self.ask()["answer"])
+
+    def test_a_stored_answer_goes_when_a_note_is_edited(self):
+        self.answers()
+        self.note("two", "Text, but another one.", 4e9)
+        self.v.index_vault()
+        self.assertNotIn("Text of two.", self.ask()["answer"])
+
+    def test_a_stored_answer_stays_when_nothing_changed(self):
+        self.answers()
+        self.v.index_vault()
+        self.assertTrue(self.ask()["cached"])
+
+    def test_a_stored_answer_is_not_used_once_a_path_is_excluded(self):
+        self.answers()
+        (self.vault / ".vsearchignore").write_text("two.md\n", encoding="utf-8")  # no index run after it
+        self.v._EXCLUDE_CACHE["checked"] = 0.0
+        got = self.ask()
+        self.assertNotIn("cached", got)
+        self.assertNotIn("Text of two.", got["answer"])
+
+    def test_an_answer_is_not_stored_when_its_note_goes_while_the_model_writes(self):
+        self.v.index_vault()
+
+        def slow(prompt):
+            if (self.vault / "two.md").exists():
+                (self.vault / "two.md").unlink()
+                self.v.index_vault()
+            return prompt, "local"
+
+        self.v._ask_llm = slow
+        self.ask()
+        self.assertNotIn("Text of two.", self.ask()["answer"])
+
+    def test_a_build_left_by_another_session_is_taken_over(self):
+        self.v.OTHER_BUILD_WAIT = 0.02
+        self.v.index_vault(embed=False)
+        other = self.v._only_one_build()
+        self.assertIsNotNone(other)
+        self.assertTrue(self.v.embed_in_background())
+        time.sleep(0.1)
+        self.assertEqual(self.progress(), (0, 3))
+        (self.vault / "one.md").unlink()  # a take-over reads the files first, as a session start does
+        other.close()
+        self.join()
+        self.assertEqual(self.progress(), (2, 2))
+
+    def test_watch_ends_with_an_error_when_its_observer_is_gone(self):
+        observer = types.SimpleNamespace(schedule=lambda *a, **k: None, start=lambda: None, stop=lambda: None,
+                                         join=lambda *a: None, is_alive=lambda: False)
+        stubs = {"watchdog": types.ModuleType("watchdog"), "watchdog.events": types.SimpleNamespace(FileSystemEventHandler=object),
+                 "watchdog.observers": types.SimpleNamespace(Observer=lambda: observer)}
+        self.v.time = types.SimpleNamespace(time=time.time, sleep=mock.Mock(side_effect=[None, AssertionError("watch goes on")]))
+        with mock.patch.dict(sys.modules, stubs), self.assertRaises(SystemExit) as end:
+            self.v.watch(verbose=False, initial_index=False)
+        self.assertEqual(end.exception.code, 1)
+
 
 class Text(unittest.TestCase):
     def test_the_docs_name_the_model_and_the_size(self):
