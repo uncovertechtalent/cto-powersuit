@@ -3040,8 +3040,64 @@ class FakeArtex:
 
 
 ARTEX_FINDING = {"id": 31, "task_id": 7, "title": "Model API answers without authentication", "severity": "High",
-                 "target": "http://192.0.2.10:8080/api/tags", "cve": ["CVE-2026-0001"],
+                 "status": "confirmed", "target": "http://192.0.2.10:8080/api/tags", "cve": ["CVE-2026-0001"],
                  "evidence": [{"request": "GET /api/tags", "status": 200}]}
+
+
+@test
+def pentest_artex_map_finding_reads_the_real_shape():
+    """map_finding reads an ARTEX 0.7.2 finding: the host comes from assets[].label (a URL with a method, host:port, an
+    IPv6 address with a port, or a plain name), status drives confirmed (false_positive/ignored/duplicate are not
+    confirmed but stay in the record), and the 0.7.0 shape still works. A label that names no host leaves the target
+    empty, never a guess."""
+    bad = []
+    mf = artex_mod.map_finding
+
+    def one(f, **want):
+        got = mf(f)
+        for k, v in want.items():
+            if got.get(k) != v:
+                bad.append(f"{f.get('id')}/{f.get('status')}: {k} is {got.get(k)!r}, want {v!r}")
+        return got
+
+    # the 0.7.0 shape the adapter was written against (now carrying a status), read without error
+    one(ARTEX_FINDING, id="31", target="http://192.0.2.10:8080/api/tags", confirmed=True, confirmed_by="person", severity="high")
+    # the real shape: host in assets[].label, a method before the URL, name as the title, finding_id the binding handle
+    real = {"id": "70", "finding_id": "31", "vulnclass": "missing-auth", "name": "Model API answers without authentication",
+            "severity": "high", "status": "confirmed", "verification_status": "verified",
+            "evidence": "GET /api/tags -> 200 without a token",
+            "assets": [{"id": "5", "type": "endpoint", "label": "GET http://192.0.2.10:8080/api/tags"}]}
+    f = one(real, id="31", target="http://192.0.2.10:8080/api/tags", confirmed=True, confirmed_by="person", status="confirmed", title=real["name"])
+    if not f["evidence"]:
+        bad.append("the string evidence of the real shape was dropped")
+    # the server's own check confirms, and the record keeps the source apart from a person's confirmation
+    one(dict(real, status="pending", verification_status="verified"), confirmed=True, confirmed_by="server-check")
+    # a rejection in either field beats a confirmation
+    one(dict(real, status="confirmed", verification_status="false_positive"), confirmed=False)
+    for st in ("false_positive", "ignored", "duplicate"):
+        one(dict(real, status=st, verification_status="verified"), confirmed=False, status=st)
+    # no verdict: not confirmed but kept; evidence alone does not confirm, unknown values do not either
+    for v in ("pending", "in_progress", "", "weird_new_value"):
+        got = one(dict(real, status=v, verification_status=""), confirmed=False)
+        if "confirmed_by" in got:
+            bad.append(f"status {v!r}: a not-confirmed finding must carry no confirmed_by")
+    if mf({"id": "9", "finding_id": "9", "name": "old no verdict", "severity": "low",
+           "evidence": [{"request": "x"}], "assets": [{"label": "192.0.2.10:1"}]}).get("confirmed"):
+        bad.append("evidence alone must no longer confirm a finding with no verdict")
+    # every label shape names its host; a label with no host leaves the target empty
+    forms = {"192.0.2.10:8080": "192.0.2.10", "host.example": "host.example", "[2001:db8::1]:22": "2001:db8::1",
+             "POST https://h.example/x": "h.example"}
+    for label, host in forms.items():
+        t = mf(dict(real, assets=[{"id": "1", "type": "x", "label": label}]))["target"]
+        if artex_mod.CHECK.host_of(t) != host:
+            bad.append(f"label {label!r}: target {t!r} has host {artex_mod.CHECK.host_of(t)!r}, want {host}")
+    if mf(dict(real, assets=[{"id": "9", "type": "node", "label": "#9"}]))["target"] != "":
+        bad.append("a label that names no host must leave the target empty")
+    # several assets: the first is the target, every host kept for the caller to surface to the gate
+    multi = mf(dict(real, assets=[{"label": "192.0.2.10:8080"}, {"label": "198.51.100.9"}]))
+    if multi["target"] != "192.0.2.10:8080" or multi.get("targets") != ["192.0.2.10:8080", "198.51.100.9"]:
+        bad.append(f"several assets must keep every host: {multi['target']!r} {multi.get('targets')}")
+    return bad
 
 
 def pt_artex(tmp, fake, *extra, scope=None):
@@ -3089,6 +3145,59 @@ def pentest_artex_run_against_a_fake_server():
                     bad.append(f"{canary} reached the output or the record")
             if not (runs / f"{r['run_id']}.report.md").is_file():
                 bad.append("the report is not stored beside the record")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_artex_real_shape_run_keeps_out_of_scope_and_rejected():
+    """A run against a server that answers in the real 0.7.2 shape (host in assets[].label, a status enum): a multi-asset
+    finding whose second host lies outside the scope keeps that host in the record and the gate fails on it, never dropped;
+    a false_positive finding stays in the record with its status and is not confirmed."""
+    bad = []
+    multi = {"finding_id": "31", "vulnclass": "missing-auth", "name": "Model API answers without authentication",
+             "severity": "High", "status": "in_progress", "verification_status": "verified",
+             "evidence": "GET /api/tags -> 200 without a token",
+             "assets": [{"id": "5", "type": "endpoint", "label": "GET http://192.0.2.10:8080/api/tags"},
+                        {"id": "6", "type": "host", "label": "203.0.113.9"}]}
+    # the server's check once marked it verified; a person then set false_positive, which must win (never confirmed)
+    fp = {"finding_id": "40", "name": "verbose server header", "severity": "Low", "status": "false_positive",
+          "verification_status": "verified", "evidence": "Server: nginx/1.25",
+          "assets": [{"id": "7", "type": "endpoint", "label": "192.0.2.10:8080"}]}
+    fake = FakeArtex(task_findings=[multi, fp])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            recs = pt_records(runs)
+            if len(recs) != 1:
+                return [f"exit {code}: {out[-400:]}"]
+            r = recs[0]
+            if code != 1:
+                bad.append(f"an out-of-scope host must make the run exit 1: exit {code}")
+            fm = {f["id"]: f for f in r["findings"]}
+            if set(fm) != {"31", "40"}:
+                bad.append(f"both findings stay in the record: {list(fm)}")
+            if "31" in fm:
+                g = fm["31"]
+                if not g["confirmed"] or g.get("confirmed_by") != "server-check":
+                    bad.append(f"the confirmed finding reads its verdict from the real shape: {g.get('confirmed')} {g.get('confirmed_by')}")
+                if g["target"] != "http://192.0.2.10:8080/api/tags" or g.get("targets") != ["http://192.0.2.10:8080/api/tags", "203.0.113.9"]:
+                    bad.append(f"every host of the finding is kept: {g['target']!r} {g.get('targets')}")
+            if "40" in fm:
+                g = fm["40"]
+                if g["confirmed"] or g.get("status") != "false_positive":
+                    bad.append(f"a false_positive stays in the record, unconfirmed, with its status: {g.get('confirmed')} {g.get('status')}")
+                if "confirmed_by" in g:
+                    bad.append("a false_positive must carry no confirmed_by")
+            if not any(a["address"] == "203.0.113.9" for a in r["assets"]):
+                bad.append(f"the out-of-scope host of a multi-asset finding must reach the record's assets: {r['assets']}")
+            probs = pentest_check.record_problems(r)
+            if not any("203.0.113.9" in m for _, m in probs):
+                bad.append(f"the gate must flag the out-of-scope host: {probs}")
+            gcode, gout = pt_main("gate", runs)
+            if gcode != 1 or "203.0.113.9" not in gout:
+                bad.append(f"gate: exit {gcode}: {gout}")
     finally:
         fake.close()
     return bad
