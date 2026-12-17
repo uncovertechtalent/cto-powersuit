@@ -222,6 +222,15 @@ class OlderMapTest(unittest.TestCase):
         self.assertEqual([r[:8] for r in self.rows(text)], self.rows(self.OLD))
         self.assertFalse(self.add(self.OLD)[1].startswith("\ufeff"))
 
+    def test_a_file_it_cannot_read_safely_stays_as_it_is(self):
+        head = "framework,number,title,control_id,owner,evidence,status,gap\n"
+        for text, why in (("", "no header"), ("a,b\n1,2\n", "no header"), (head + "GDPR,Art 32,,,,,,,one too many\n", "line 2")):
+            p, after = self.add(text)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn(why, p.stderr)
+            self.assertNotIn("Traceback", p.stderr)
+            self.assertEqual(after, text)
+
     def test_a_second_run_changes_nothing(self):
         _, once = self.add(self.OLD)
         p, twice = self.add(once)

@@ -147,9 +147,9 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
    cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/rule-cases.md" docs/compliance/
    ```
 
-   Fill the front matter: `owner`, `reviewed` only when somebody opened the sources again, `review_by` 365 days later. A case next to a rule does not mean that it led to the rule; only an `origin` that starts with `proven` says that. Never write `proven` without an official text on the law that names the case or points to it.
+   Fill the front matter: `owner`, `reviewed: no` until somebody on the team has opened the sources again (then that day), and `review_by` as today plus 365 days. Most cases sit on the NIST CSF 2.0 rows, so they leave the map when step 2 removes that framework. The page still lists all of them. A case next to a rule does not mean that it led to the rule; only an `origin` that starts with `proven` says that. Never write `proven` without an official text on the law that names the case or points to it.
 
-   **A map from before these columns.** Ask the user first. After a yes, this adds the two columns at the end, fills them from the template by framework and number, and leaves every other cell as it is. A row that the template does not have gets an empty `case` and `not checked`, because nobody has searched its text.
+   **A map from before these columns.** Ask the user first. After a yes, this adds the two columns at the end, fills them from the template by framework and number, and leaves every other cell as it is. A row that the template does not have gets an empty `case` and `not checked`, because the template says nothing about it. For an article of a law that the page names as searched, `not named` is right.
 
    ```bash
    python3 - compliance/control-map.csv "${CLAUDE_PLUGIN_ROOT}/templates/compliance/control-map.csv" <<'EOF'
@@ -158,11 +158,16 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
    raw = open(mine, newline="", encoding="utf-8").read()
    mark = "\ufeff" if raw.startswith("\ufeff") else ""  # Excel writes one
    rows = list(csv.reader(io.StringIO(raw[len(mark):], newline="")))
+   if not rows or not {"framework", "number"} <= set(rows[0]):
+       sys.exit("no header with framework and number; nothing changed")
    if "case" in rows[0] or "origin" in rows[0]:
        sys.exit("the map has a column case or origin already; nothing changed")
    known = {(r["framework"], r["number"]): [r["case"], r["origin"]] for r in csv.DictReader(open(template, newline="", encoding="utf-8"))}
    at = rows[0].index("framework"), rows[0].index("number")
    width = len(rows[0])
+   for n, r in enumerate(rows, 1):
+       if len(r) > width:
+           sys.exit(f"row {n} (about line {n}) has more cells than the header; nothing changed")
    out = [rows[0] + ["case", "origin"]]
    for r in rows[1:]:
        r = r + [""] * (width - len(r)) if r else r
