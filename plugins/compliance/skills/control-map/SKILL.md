@@ -153,10 +153,11 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 
    ```bash
    python3 - compliance/control-map.csv "${CLAUDE_PLUGIN_ROOT}/templates/compliance/control-map.csv" <<'EOF'
-   import csv, os, sys
+   import csv, io, os, sys
    mine, template = sys.argv[1:3]
-   raw = open(mine, newline="", encoding="utf-8-sig").read()
-   rows = list(csv.reader(raw.splitlines(keepends=True)))
+   raw = open(mine, newline="", encoding="utf-8").read()
+   mark = "\ufeff" if raw.startswith("\ufeff") else ""  # Excel writes one
+   rows = list(csv.reader(io.StringIO(raw[len(mark):], newline="")))
    if "case" in rows[0] or "origin" in rows[0]:
        sys.exit("the map has a column case or origin already; nothing changed")
    known = {(r["framework"], r["number"]): [r["case"], r["origin"]] for r in csv.DictReader(open(template, newline="", encoding="utf-8"))}
@@ -167,6 +168,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
        r = r + [""] * (width - len(r)) if r else r
        out.append(r + known.get((r[at[0]], r[at[1]]), ["", "not checked"]) if r else r)
    with open(mine + ".new", "w", newline="", encoding="utf-8") as f:
+       f.write(mark)
        csv.writer(f, lineterminator="\r\n" if "\r\n" in raw else "\n").writerows(out)
    os.replace(mine + ".new", mine)
    print(f"{len(out) - 1} rows, two columns added")
@@ -197,7 +199,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 ## Rules
 
 - Licensed standards by number only. No standards text, titles or paraphrases anywhere, see the licence boundary above.
-- Never overwrite or delete `compliance/control-map.csv`. Remove rows only after the user confirms the scope.
+- Never overwrite or delete `compliance/control-map.csv`. The one exception is the script of step 11, which adds two columns after the user's yes and keeps the value of every other cell. Remove rows only after the user confirms the scope.
 - The map shows what exists. Certification bodies and assessors decide on conformity.
 - No secrets, personal data or customer names in the table. The team's own case never goes into a public repository or into a copy that leaves the company (step 11). An evidence link gives the location of the evidence.
 - Do not commit or push. The user does.

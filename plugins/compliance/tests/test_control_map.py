@@ -16,6 +16,7 @@ Usage: python3 plugins/compliance/tests/test_control_map.py
 """
 import collections
 import csv
+import io
 import re
 import subprocess
 import sys
@@ -176,23 +177,37 @@ class OlderMapTest(unittest.TestCase):
     OLD = ("framework,number,title,control_id,owner,evidence,status,gap\n"
            'NIST CSF 2.0,PR.PS-02,"Software, maintained",CTL-1;CTL-2,Ops,"docs/a ""b"".md",partial,"two\nlines"\n'
            "ISO/IEC 27001:2022,A.5.1,,CTL-3,Ops,,missing,\n"
-           "Our own list,7,,,,,,\n")
+           "Our own list,7,,,,,,\n"
+           "GDPR,Art 33,,CTL-4,Ops,pasted\u2028from\u0085a\x0cletter,partial,\n")
+
+    @staticmethod
+    def rows(text):
+        return list(csv.reader(io.StringIO(text.lstrip("\ufeff"), newline="")))
 
     def test_it_adds_two_columns_and_changes_nothing_else(self):
-        before = list(csv.reader(self.OLD.splitlines(keepends=True)))
+        before = self.rows(self.OLD)
         p, text = self.add(self.OLD)
         self.assertEqual(p.returncode, 0, p.stderr)
-        after = list(csv.reader(text.splitlines(keepends=True)))
+        after = self.rows(text)
         self.assertEqual([r[:8] for r in after], before)
         self.assertEqual(after[0][8:], ["case", "origin"])
         self.assertTrue(after[1][8].startswith("Equifax") and after[1][9] == "none found")
-        self.assertEqual([r[8:] for r in after[2:]], [["", "not checked"]] * 2)
+        self.assertEqual([r[8:] for r in after[2:4]], [["", "not checked"]] * 2)
+        self.assertTrue(after[4][8].startswith("Booking.com"))
+        self.assertEqual(len(after), 5)
 
     def test_it_keeps_windows_line_ends(self):
         p, text = self.add("framework,number,title,control_id,owner,evidence,status,gap\r\nGDPR,Art 32,,,,,,\r\n")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(text.count("\r\n"), text.count("\n"))
         self.assertIn("Vastaamo", text)
+
+    def test_it_keeps_the_mark_that_excel_writes_at_the_start(self):
+        p, text = self.add("\ufeff" + self.OLD)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual((text[0], text.count("\ufeff")), ("\ufeff", 1))
+        self.assertEqual([r[:8] for r in self.rows(text)], self.rows(self.OLD))
+        self.assertFalse(self.add(self.OLD)[1].startswith("\ufeff"))
 
     def test_a_second_run_changes_nothing(self):
         _, once = self.add(self.OLD)
