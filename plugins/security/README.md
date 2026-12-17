@@ -173,7 +173,7 @@ For the hook, *Legitimate* counts hits on a value that is neither a secret nor a
 
 ## Pentest with ARTEX
 
-The security plugin runs an authorised, confined agentic pentest: written permission, a fixed target list, a real stop, evidence bound to captured traffic, and a data purge. One supported backend is ARTEX, the open-source agent now in criminal use against [banks](https://thehackernews.com/2026/12/artex-ai-hacking-tool-used-by.html) and [government bodies](https://www.ic3.gov/CSA/2026/261113.pdf); it stays labelled experimental beside the deterministic backend, and its confined run is not validated yet. The controls are about the containment of a test, not detection or response at a client.
+The security plugin runs an authorised, confined agentic pentest: written permission, a fixed target list, a real stop, evidence bound to captured traffic, and a data purge. One backend is ARTEX, the open-source agent now in [criminal use against banks and government bodies](https://thehackernews.com/2026/12/artex-ai-hacking-tool-used-by.html) ([FBI advisory](https://www.ic3.gov/CSA/2026/261113.pdf)); it stays labelled experimental beside the deterministic backend, and our own confined run is not validated yet. The controls are about the containment of a test, not detection or response at a client.
 
 ARTEX is one of the three experimental agentic backends of `/security:pentest`. This is an index of the commands the skill already ships, not a second manual: `skills/pentest/SKILL.md` and `pentest.py --help` are the reference, and the adapter is `skills/pentest/backend_artex.py`. No ARTEX code is in this repository.
 
