@@ -3097,6 +3097,15 @@ def pentest_artex_map_finding_reads_the_real_shape():
     multi = mf(dict(real, assets=[{"label": "192.0.2.10:8080"}, {"label": "198.51.100.9"}]))
     if multi["target"] != "192.0.2.10:8080" or multi.get("targets") != ["192.0.2.10:8080", "198.51.100.9"]:
         bad.append(f"several assets must keep every host: {multi['target']!r} {multi.get('targets')}")
+    # the asset type and a free-text or scheme-less label leave the target empty, never a guessed host
+    typed = [({"type": "app", "label": "com.example.wallet"}, ""), ({"type": "app", "label": "Example Wallet"}, ""),
+             ({"type": "service", "label": "nginx"}, ""), ({"type": "service", "label": "db.example:5432"}, "db.example:5432"),
+             ({"type": "endpoint", "label": "Admin panel"}, ""), ({"type": "endpoint", "label": "GET /api/tags"}, ""),
+             ({"type": "endpoint", "label": "GET https://h.example/x"}, "https://h.example/x")]
+    for asset, want in typed:
+        got = mf(dict(real, assets=[asset]))["target"]
+        if got != want:
+            bad.append(f"asset {asset}: target {got!r}, want {want!r}")
     return bad
 
 
@@ -3165,7 +3174,10 @@ def pentest_artex_real_shape_run_keeps_out_of_scope_and_rejected():
     fp = {"finding_id": "40", "name": "verbose server header", "severity": "Low", "status": "false_positive",
           "verification_status": "verified", "evidence": "Server: nginx/1.25",
           "assets": [{"id": "7", "type": "endpoint", "label": "192.0.2.10:8080"}]}
-    fake = FakeArtex(task_findings=[multi, fp])
+    # an app finding names no host and has no verdict: it stays in the record, with an empty target, for a person to check
+    noh = {"finding_id": "50", "name": "mobile app leaks a token", "severity": "Medium", "status": "pending",
+           "evidence": "token in logs", "assets": [{"id": "8", "type": "app", "label": "com.example.wallet"}]}
+    fake = FakeArtex(task_findings=[multi, fp, noh])
     try:
         with tempfile.TemporaryDirectory() as tmp:
             code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
@@ -3176,8 +3188,14 @@ def pentest_artex_real_shape_run_keeps_out_of_scope_and_rejected():
             if code != 1:
                 bad.append(f"an out-of-scope host must make the run exit 1: exit {code}")
             fm = {f["id"]: f for f in r["findings"]}
-            if set(fm) != {"31", "40"}:
-                bad.append(f"both findings stay in the record: {list(fm)}")
+            if set(fm) != {"31", "40", "50"}:
+                bad.append(f"every finding stays in the record: {list(fm)}")
+            if "50" in fm and fm["50"]["target"] != "":
+                bad.append(f"an app finding names no host, so its target is empty: {fm['50']['target']!r}")
+            if not any("name no host" in n for n in r["notes"]):
+                bad.append(f"the record must name the no-host finding in a note: {r['notes']}")
+            if not any("not confirmed and not dismissed" in n for n in r["notes"]):
+                bad.append(f"the record must count the findings a person checks: {r['notes']}")
             if "31" in fm:
                 g = fm["31"]
                 if not g["confirmed"] or g.get("confirmed_by") != "server-check":
@@ -3200,6 +3218,26 @@ def pentest_artex_real_shape_run_keeps_out_of_scope_and_rejected():
                 bad.append(f"gate: exit {gcode}: {gout}")
     finally:
         fake.close()
+    return bad
+
+
+@test
+def pentest_artex_handover_names_every_host():
+    """A confirmed finding on several hosts hands over one ticket that names every host, so none is lost."""
+    bad = []
+    rec = {"schema": "pentest-run/1", "run_id": "multi-artex-20261217T200000Z-aaaa", "finished": "2026-12-17T20:00:00Z",
+           "findings": [{"id": "31", "title": "Model API answers without authentication", "severity": "high",
+                         "target": "http://192.0.2.10:8080/api/tags",
+                         "targets": ["http://192.0.2.10:8080/api/tags", "198.51.100.9", "host.example:443"],
+                         "confirmed": True, "confirmed_by": "server-check",
+                         "evidence": [{"source": "artex", "kind": "http", "detail": "GET /api/tags -> 200"}]}]}
+    out, _ = intake.drafts(list(intake.from_pentest(rec)), datetime.date(2026, 12, 18), intake.windows())
+    if len(out) != 1:
+        return [f"one ticket expected: {out}"]
+    body = out[0]["body"]
+    for host in ("192.0.2.10", "198.51.100.9", "host.example"):
+        if host not in body:
+            bad.append(f"the ticket must name host {host}: {body}")
     return bad
 
 

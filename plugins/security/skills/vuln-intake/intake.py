@@ -66,11 +66,16 @@ def from_pentest(record):
             continue
         cves = [c for c in f.get("cve") or [] if c]
         fid = cves[0] if cves else str(f.get("template") or f.get("id") or "finding")
-        target = str(f.get("target") or "")
-        host = target.split("://", 1)[-1].split("/", 1)[0].split("?", 1)[0]  # host:port, no path: the ticket carries no exploit path
-        yield {"id": fid, "aliases": cves[1:], "package": f"host/{host}", "where": host, "severity": level(f.get("severity")),
-               "fixed": [], "summary": str(f.get("title") or ""), "since": since, "kind": "host",
-               "link": f"pentest run {record.get('run_id', '?')}, {len(f.get('evidence') or [])} evidence items in the run record"}
+        host_part = lambda s: str(s).split("://", 1)[-1].split("/", 1)[0].split("?", 1)[0]  # host:port, no path
+        host = host_part(f.get("target") or "")  # the ticket carries the host, never the exploit path
+        others = []  # a finding on several hosts names every one, so no host is lost from the ticket
+        for t in (f.get("targets") or [])[1:]:
+            h = host_part(t)
+            if h and h != host and h not in others:
+                others.append(h)
+        yield {"id": fid, "aliases": cves[1:], "package": f"host/{host}", "where": host, "other_hosts": others,
+               "severity": level(f.get("severity")), "fixed": [], "summary": str(f.get("title") or ""), "since": since,
+               "kind": "host", "link": f"pentest run {record.get('run_id', '?')}, {len(f.get('evidence') or [])} evidence items in the run record"}
 
 
 def drafts(findings, today, w, existing_titles=()):
@@ -89,14 +94,17 @@ def drafts(findings, today, w, existing_titles=()):
         fix_by = since + datetime.timedelta(days=days)
         title = f"[security] {f['id']} {f['package']}: fix by {fix_by.isoformat()}"
         if f.get("kind") == "host":
+            others = f.get("other_hosts") or []
+            also = f" The same finding is on {', '.join(others)}." if others else ""
+            hosts_line = f["package"][5:] + (f" (and {', '.join(others)})" if others else "")
             body = "\n".join([
                 "## Problem", "",
                 f"{f['where']} has the finding {f['id']}" + (f" ({', '.join(f['aliases'])})" if f["aliases"] else "")
-                + f", severity {f['severity']}, confirmed by a pentest run. {f['summary']}".rstrip(),
+                + f", severity {f['severity']}, confirmed by a pentest run.{also} {f['summary']}".rstrip(),
                 "", f"Evidence: {f['link']}. It stays in the record; no exploit detail goes into the ticket.",
                 f"Reached the team: {since.isoformat()}. Fix-by window for {f['severity']}: {days} days.", "",
                 "## Acceptance criteria", "",
-                f"- A new run of the same scope no longer reports {f['id']} on {f['package'][5:]}.",
+                f"- A new run of the same scope no longer reports {f['id']} on {hosts_line}.",
                 "- The change that fixes it is live, or the service is no longer reachable from where it should not be.", "",
                 "## Risk", "",
                 "<Is the service reachable from the internet or does it handle credentials? Raise the severity if so. "
