@@ -5267,6 +5267,85 @@ def pentest_pentagi_unclean_ends_and_scope():
 
 
 @test
+def pentest_pentagi_an_interrupt_after_the_flow_is_created_always_names_it():
+    """Once the flow is created, no second Ctrl-C (or bug) on the stop, the task-read, or the finish call may escape
+    run(). The adapter returns an aborted record that names the server flow, so the run is never lost and no flow is
+    left running unnamed (#129, the pattern of the ARTEX adapter). A SystemExit still propagates."""
+    bad = []
+    old = os.environ.get("PENTAGI_TOKEN")
+    os.environ["PENTAGI_TOKEN"] = "tok-canary-pentagi"
+    plan = {"scope_name": "office", "targets": ["192.0.2.10"], "exclusions": [], "noise": "quiet", "seconds": 60,
+            "authorised_by": pt_scope()["authorised_by"], "owner": "Example IT", "model_hosts": [], "run_id": "x"}
+
+    def ctrl_c(_):
+        raise KeyboardInterrupt
+
+    try:
+        # Each row: the PUT action or GET path the interrupt lands on, the server statuses, the poll sleep, the exception
+        # the call raises, and whether run() should propagate it. A poll Ctrl-C comes first where sleep is ctrl_c.
+        for where, statuses, sleep, exc, propagates in (
+                ("stop", ("running", "running"), ctrl_c, KeyboardInterrupt, False),    # 1st Ctrl-C in poll, 2nd on stop
+                ("finish", ("running", "running"), ctrl_c, KeyboardInterrupt, False),  # 1st Ctrl-C in poll, 2nd on finish
+                ("stop", ("running",), time.sleep, KeyboardInterrupt, False),          # timeout, then Ctrl-C on stop
+                ("tasks", ("running",), time.sleep, KeyboardInterrupt, False),         # timeout, then Ctrl-C on task read
+                ("finish", ("finished",), time.sleep, KeyboardInterrupt, False),       # the flow completed, Ctrl-C on finish
+                ("stop", ("running",), time.sleep, RuntimeError("canary-bug-7f3a"), False),  # a bug, not a Ctrl-C
+                ("finish", ("finished",), time.sleep, SystemExit(2), True)):           # SystemExit propagates
+            fake = FakePentagi(statuses=statuses, task_status="finished")
+            short = sleep is time.sleep
+            try:
+                b = pentagi_mod.PentagiBackend(pentagi_url=fake.url, pentagi_model_url="http://127.0.0.1:11434",
+                                               pentagi_egress_checked=True, poll_seconds=0.001, sleep=sleep)
+                real_call = b.call
+
+                def call(method, path, body=None, *a, _w=where, _e=exc, **k):
+                    put = method == "PUT" and isinstance(body, dict) and body.get("action") == _w
+                    read = _w == "tasks" and method == "GET" and "/tasks/" in path
+                    if put or read:
+                        raise _e
+                    return real_call(method, path, body, *a, **k)
+
+                b.call = call
+                tag = f"{where} {exc.__class__.__name__} {statuses}"
+                if b.preflight(dict(plan, seconds=0.05 if short else 60)):
+                    bad.append(f"{tag}: pre-flight refused")
+                    continue
+                try:
+                    res = b.run(dict(plan, seconds=0.05 if short else 60))
+                except SystemExit:
+                    if not propagates:
+                        bad.append(f"{tag}: run() must not raise SystemExit")
+                    continue
+                except BaseException as e:  # the bug: an interrupt escapes run() and the flow id is lost
+                    bad.append(f"{tag}: run() let {type(e).__name__} escape without a record")
+                    continue
+                if propagates:
+                    bad.append(f"{tag}: run() swallowed a SystemExit")
+                    continue
+                if res.get("state") != "aborted":
+                    bad.append(f"{tag}: an interrupt must end the run aborted: {res.get('state')}")
+                if res.get("server") != {"backend": "pentagi", "ref": "42"}:
+                    bad.append(f"{tag}: the server flow is not recorded: {res.get('server')}")
+                blob = json.dumps(res)
+                if "tok-canary-pentagi" in blob or "canary-bug" in blob:  # neither the token nor a bug message reaches the record
+                    bad.append(f"{tag}: a canary reached the record")
+                if where == "stop" and exc is KeyboardInterrupt:  # the cut stop is recorded, and names the flow to stop by hand
+                    stop = res.get("stop") or {}
+                    if stop.get("requested") is not False or "42" not in stop.get("outcome", ""):
+                        bad.append(f"{tag}: the interrupted stop is not recorded: {stop}")
+                    if not any("stop flow 42 on the server now" in n for n in res.get("notes") or []):
+                        bad.append(f"{tag}: no note tells the operator to stop the flow: {res.get('notes')}")
+            finally:
+                fake.close()
+    finally:
+        if old is None:
+            os.environ.pop("PENTAGI_TOKEN", None)
+        else:
+            os.environ["PENTAGI_TOKEN"] = old
+    return bad
+
+
+@test
 def pentest_finding_port_does_not_crash():
     """finding_port reads a port from a value or a target string without raising on a long or non-ASCII run, same rule as port_of."""
     bad = []

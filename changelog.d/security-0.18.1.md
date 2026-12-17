@@ -1,0 +1,3 @@
+### Fixed
+
+- `security` 0.18.1: a second Ctrl-C (or a bug) on a `/security:pentest` run against a PentAGI server could escape the adapter during the stop, the task-read, or the finish call, so the backstop wrote a minimal record without the server flow number, and the flow could keep running unnamed. The adapter now contains each of those calls: a second Ctrl-C or a bug on any of them writes the full `aborted` record naming the flow, a bug's traceback stays off the record, and `SystemExit` still propagates. The one window left open is the create call itself, before the server returns a flow id; it is documented, and the shared backstop still points the operator at the server's flow list. The pattern follows the ARTEX adapter (security 0.18.0).
