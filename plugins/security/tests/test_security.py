@@ -2915,9 +2915,13 @@ class FakeArtex:
 
     def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
                  task_findings=None, assets=None, redirect=False, settings="on", control_fails=False, settings_after=None,
-                 health_version="0.7.0", evidence=None):
+                 health_version="0.7.0", evidence=None, egress="scope"):
         import http.server, threading
         self.requests = []
+        # The egress read-back (GET /api/tasks/{id}/egress). "scope" (default): the real behaviour, the enforced allowlist
+        # is exactly the scope that was posted, mode required. "404": the server does not know the route. Otherwise a dict
+        # that overrides fields of that default answer (sandbox_mode, domains, cidrs, allow_rule_count, scope_error).
+        self.egress = egress
         self.evidence = evidence  # the md-zip evidence export: None -> 404; "notzip" -> a bad body; a dict -> a built zip
         self.control_fails = control_fails
         self.settings_after = settings_after
@@ -2978,6 +2982,10 @@ class FakeArtex:
                     return self.reply(200, {"id": 7})
                 if path == "/api/tasks/7/scope":
                     return self.reply(200, {"ok": True})
+                if path == "/api/tasks/7/egress":
+                    if fake.egress == "404":  # a server that does not know the egress route
+                        return self.reply(404, {"error": "no egress route"})
+                    return self.reply(200, fake.egress_body())
                 if path == "/api/tasks/7/control" and method == "POST":
                     return self.reply(500, {"error": "no such task"}) if fake.control_fails else self.reply(200, {"status": "paused"})
                 if path == "/api/tasks/7":
@@ -3017,6 +3025,25 @@ class FakeArtex:
 
     def posted(self, path):
         return [b for m, p, b, _ in self.requests if m == "POST" and p == path]
+
+    def egress_body(self):
+        """The egress read-back. By default the enforced allowlist is exactly the scope that was posted and the sandbox
+        is on (mode required), like the real server. A dict in self.egress bends that default: sandbox_mode/scope_error/
+        allow_rule_count set a field, add_domains/add_cidrs widen the list, drop_domains/drop_cidrs remove an entry."""
+        posted = self.posted("/api/tasks/7/scope")
+        body = {"sandbox_mode": "required", "scope_error": "", "allow_rule_count": 0, "audit_written": True,
+                "audit_size": 0, "audit_mtime": "", "entries": [], "entries_truncated": False,
+                "domains": [b["value"] for b in posted if b.get("kind") == "host"],
+                "cidrs": [b["value"] for b in posted if b.get("kind") in ("ip", "cidr")]}
+        o = self.egress if isinstance(self.egress, dict) else {}
+        for k in ("sandbox_mode", "scope_error", "allow_rule_count"):
+            if k in o:
+                body[k] = o[k]
+        body["domains"] += o.get("add_domains", [])
+        body["cidrs"] += o.get("add_cidrs", [])
+        body["domains"] = [d for d in body["domains"] if d not in o.get("drop_domains", [])]
+        body["cidrs"] = [c for c in body["cidrs"] if c not in o.get("drop_cidrs", [])]
+        return body
 
     def evidence_zip(self):
         """Build the md-zip the evidence export route serves, from self.evidence: {"bindings": {finding id: [binding]},
@@ -3269,6 +3296,55 @@ def pentest_empty_target_finding_fails_the_gate_but_is_no_scope_incident():
         bad.append("an empty-target finding must not read as the server leaving its scope")
     if not any("outside the scope" in m for _, m in pentest_check.record_problems(rec)):
         bad.append(f"an empty-target finding must still fail the gate: {pentest_check.record_problems(rec)}")
+    return bad
+
+
+@test
+def pentest_artex_reads_back_the_sandbox_egress():
+    """Before a task runs, the adapter reads GET /api/tasks/{id}/egress: the sandbox must enforce egress (mode required)
+    to exactly the scope. A clean read-back is kept in the record; the sandbox off, a wider list, a missing entry, an
+    unreadable scope, or a server that does not know the route each pause the task and abort the run with the reason."""
+    bad = []
+    fake = FakeArtex()  # default: the enforced allowlist is exactly the scope, mode required
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            recs = pt_records(runs)
+            if code != 0 or len(recs) != 1:
+                bad.append(f"a sandbox that enforces the scope must let the run complete: exit {code}: {out[-300:]}")
+            else:
+                eg = recs[0].get("assembly", {}).get("egress", {})
+                if eg.get("sandbox_mode") != "required":
+                    bad.append(f"the record must keep the egress read-back: {recs[0].get('assembly')}")
+                if not any("sandbox enforces egress" in n for n in recs[0]["notes"]):
+                    bad.append(f"a note must say the sandbox enforces egress: {recs[0]['notes']}")
+    finally:
+        fake.close()
+    cases = [("sandbox off", {"sandbox_mode": "off"}, "not 'required'"),
+             ("wider list", {"add_cidrs": ["203.0.113.0/24"]}, "beyond it"),
+             ("missing entry", {"drop_domains": ["app.example.internal"]}, "not enforced"),
+             ("scope unreadable", {"scope_error": "x"}, "could not read the task scope"),
+             ("route unknown", "404", "egress")]
+    for name, egress, needle in cases:
+        fake = FakeArtex(egress=egress)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+                recs = pt_records(runs)
+                if code == 0 or len(recs) != 1:
+                    bad.append(f"{name}: an unenforced sandbox must abort the run: exit {code}: {out[-200:]}")
+                    continue
+                r = recs[0]
+                if r["state"] != "aborted":
+                    bad.append(f"{name}: state {r['state']!r}, want aborted")
+                if needle not in r.get("state_detail", ""):
+                    bad.append(f"{name}: state_detail {r.get('state_detail')!r} does not name the reason {needle!r}")
+                if not fake.posted("/api/tasks/7/control"):
+                    bad.append(f"{name}: the task must be asked to pause")
+                if name != "route unknown" and not any("sandbox egress read back" in n for n in r["notes"]):
+                    bad.append(f"{name}: the record must say what egress was read back: {r['notes']}")
+        finally:
+            fake.close()
     return bad
 
 
