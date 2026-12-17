@@ -3076,6 +3076,11 @@ def pentest_artex_map_finding_reads_the_real_shape():
     one(dict(real, status="confirmed", verification_status="false_positive"), confirmed=False)
     for st in ("false_positive", "ignored", "duplicate"):
         one(dict(real, status=st, verification_status="verified"), confirmed=False, status=st)
+    # a finding the server or a person has already handled is never confirmed, so no new ticket is drafted for it
+    for st in ("resolved", "fixed", "risk_accepted"):
+        got = one(dict(real, status=st, verification_status="verified"), confirmed=False, status=st)
+        if "confirmed_by" in got:
+            bad.append(f"a {st} finding must carry no confirmed_by")
     # no verdict: not confirmed but kept; evidence alone does not confirm, unknown values do not either
     for v in ("pending", "in_progress", "", "weird_new_value"):
         got = one(dict(real, status=v, verification_status=""), confirmed=False)
@@ -3165,7 +3170,8 @@ def pentest_artex_real_shape_run_keeps_out_of_scope_and_rejected():
     finding whose second host lies outside the scope keeps that host in the record and the gate fails on it, never dropped;
     a false_positive finding stays in the record with its status and is not confirmed."""
     bad = []
-    multi = {"finding_id": "31", "vulnclass": "missing-auth", "name": "Model API answers without authentication",
+    # the node id (70) differs from the findings-table number (finding_id 31); the evidence export is keyed by finding_id
+    multi = {"id": "70", "finding_id": "31", "vulnclass": "missing-auth", "name": "Model API answers without authentication",
              "severity": "High", "status": "in_progress", "verification_status": "verified",
              "evidence": "GET /api/tags -> 200 without a token",
              "assets": [{"id": "5", "type": "endpoint", "label": "GET http://192.0.2.10:8080/api/tags"},
@@ -3177,7 +3183,7 @@ def pentest_artex_real_shape_run_keeps_out_of_scope_and_rejected():
     # an app finding names no host and has no verdict: it stays in the record, with an empty target, for a person to check
     noh = {"finding_id": "50", "name": "mobile app leaks a token", "severity": "Medium", "status": "pending",
            "evidence": "token in logs", "assets": [{"id": "8", "type": "app", "label": "com.example.wallet"}]}
-    fake = FakeArtex(task_findings=[multi, fp, noh])
+    fake = FakeArtex(task_findings=[multi, fp, noh], evidence={"bindings": {"31": ["b1"]}})
     try:
         with tempfile.TemporaryDirectory() as tmp:
             code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
@@ -3196,12 +3202,17 @@ def pentest_artex_real_shape_run_keeps_out_of_scope_and_rejected():
                 bad.append(f"the record must name the no-host finding in a note: {r['notes']}")
             if not any("not confirmed and not dismissed" in n for n in r["notes"]):
                 bad.append(f"the record must count the findings a person checks: {r['notes']}")
+            # only the real out-of-scope host (203.0.113.9) is "past the scope"; the no-host app finding is not counted
+            if not any("1 assets or findings lie outside" in n for n in r["notes"]):
+                bad.append(f"a no-host finding must not be counted as the server leaving its scope: {r['notes']}")
             if "31" in fm:
                 g = fm["31"]
                 if not g["confirmed"] or g.get("confirmed_by") != "server-check":
                     bad.append(f"the confirmed finding reads its verdict from the real shape: {g.get('confirmed')} {g.get('confirmed_by')}")
                 if g["target"] != "http://192.0.2.10:8080/api/tags" or g.get("targets") != ["http://192.0.2.10:8080/api/tags", "203.0.113.9"]:
                     bad.append(f"every host of the finding is kept: {g['target']!r} {g.get('targets')}")
+                if not g.get("traffic_bound"):  # bound by finding_id 31 from the export, though the node id is 70
+                    bad.append("the finding must be marked traffic_bound from the export, keyed by finding_id")
             if "40" in fm:
                 g = fm["40"]
                 if g["confirmed"] or g.get("status") != "false_positive":
@@ -3238,6 +3249,26 @@ def pentest_artex_handover_names_every_host():
     for host in ("192.0.2.10", "198.51.100.9", "host.example"):
         if host not in body:
             bad.append(f"the ticket must name host {host}: {body}")
+    return bad
+
+
+@test
+def pentest_empty_target_finding_fails_the_gate_but_is_no_scope_incident():
+    """A finding the adapter could not place (empty target) fails the gate, so hand-over refuses the record, but it is
+    not the server leaving its scope: out_of_scope stays false when no host actually lies outside the targets."""
+    bad = []
+    scope = {"name": "s", "sha256_start": "a" * 64, "sha256_end": "a" * 64, "targets": ["192.0.2.0/24"], "exclusions": [],
+             "window": {"start": "2026-12-01T08:00:00+01:00", "end": "2026-12-01T18:00:00+01:00"}}
+    rec = {"schema": "pentest-run/1", "run_id": "noh-artex-20261201T090000Z-aaaa", "state": "complete",
+           "started": "2026-12-01T09:00:00Z", "finished": "2026-12-01T10:00:00Z", "scope": scope,
+           "assets": [{"address": "192.0.2.10", "host": "", "ports": []}],
+           "findings": [{"id": "50", "severity": "medium", "target": "", "confirmed": False,
+                         "evidence": [{"source": "artex", "kind": "note", "detail": "app finding, no host read"}]}],
+           "artifacts": [], "notes": []}
+    if pentest_check.out_of_scope(rec):
+        bad.append("an empty-target finding must not read as the server leaving its scope")
+    if not any("outside the scope" in m for _, m in pentest_check.record_problems(rec)):
+        bad.append(f"an empty-target finding must still fail the gate: {pentest_check.record_problems(rec)}")
     return bad
 
 
@@ -4407,14 +4438,15 @@ def pentest_purge_skips_a_run_id_with_a_path_separator():
 
 @test
 def pentest_new_fail_fixtures_each_isolate_one_hit():
-    """Each of the four fail fixtures added for the pentest-runs check produces exactly its one intended hit, so
+    """Each of the fail fixtures added for the pentest-runs check produces exactly its one intended hit, so
     gate.rule-fixtures still catches it if the fixture stops failing (#83)."""
     bad = []
     runs = MODULE / "checks/fixtures/security.pentest-runs/fail/security/pentest/runs"
     want = {"notargets-tools-20261201T090000Z-0f01": "names no scope targets",
             "noseverity-tools-20261201T090000Z-0f02": "has no severity",
             "nohash-tools-20261201T090000Z-0f03": "scope hash at start or end missing",
-            "badschema-tools-20261201T090000Z-0f04": "schema is not pentest-run/1"}
+            "badschema-tools-20261201T090000Z-0f04": "schema is not pentest-run/1",
+            "multitarget-tools-20261201T090000Z-0f05": "names a host outside the scope: 203.0.113.9"}
     for name, needle in want.items():
         rec = json.loads((runs / f"{name}.json").read_text())
         probs = pentest_check.record_problems(rec)
