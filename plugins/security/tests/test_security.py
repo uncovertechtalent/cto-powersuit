@@ -4959,6 +4959,24 @@ def pentest_skill_text():
     return bad
 
 
+@test
+def pentest_controls_page_names_real_tests_and_files():
+    """pentest-controls.md cites tests and links to files. Each test it names must be defined here and each relative link
+    must lead to a file, so a rename cannot leave the page wrong without a failing check."""
+    bad = []
+    page = (MODULE / "pentest-controls.md").read_text()
+    defined = {fn.__name__ for fn in TESTS}
+    named = set(re.findall(r"`(pentest_[a-z0-9_]+)`", page))
+    if not named:
+        bad.append("found no test names on the page")
+    bad += [f"the page names a test that does not exist: {n}" for n in sorted(named - defined)]
+    links = [t.split("#")[0] for t in re.findall(r"\]\(([^)\s]+)\)", page) if "://" not in t and not t.startswith("#")]
+    if not links:
+        bad.append("found no relative links on the page")
+    bad += [f"the page links to a missing file: {t}" for t in sorted(set(links)) if not (MODULE / t).exists()]
+    return bad
+
+
 strix_mod = load(PENTEST_DIR / "backend_strix.py", "backend_strix_test")
 
 # A fake strix and a fake docker. They read their settings from fake.json beside them, not from the environment, because
