@@ -4105,26 +4105,26 @@ def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
 
 @test
 def pentest_mask_findings_redacts_evidence_text():
-    """mask_findings redacts secret values in a finding's evidence detail and source, leaves the target, severity, cve
-    and title, counts the redactions, and does not mutate its input (from the controls review)."""
+    """mask_findings redacts secret values in a finding's title and its evidence detail and source, leaves the target,
+    severity and cve, counts the redactions, and does not mutate its input (from the controls review)."""
     bad = []
     kinds = pentest.secret_kinds()
     token = "Bearer " + "Z" * 24  # built at run time so this file carries no secret pattern
-    findings = [{"id": "F1", "title": "an endpoint answered without auth", "target": "192.0.2.10",
+    findings = [{"id": "F1", "title": f"endpoint answered with {token}", "target": "192.0.2.10",
                  "severity": "high", "cve": ["CVE-2026-0001"], "confirmed": True,
                  "evidence": [{"source": f"GET / with {token}", "kind": "http", "detail": f"the response carried {token}"}]}]
     out, n = pentest.mask_findings(findings, kinds)
     f = out[0]
-    if n < 2:
-        bad.append(f"the detail and the source secret should both be counted: {n}")
-    blob = json.dumps(f["evidence"])
+    if n < 3:
+        bad.append(f"the title, the detail and the source secret should all be counted: {n}")
+    blob = json.dumps(f)
     if token in blob:
-        bad.append("the secret survived in the evidence text")
-    if "Bearer ****" not in blob:
-        bad.append(f"the secret was not replaced by its mask: {blob}")
-    if f["target"] != "192.0.2.10" or f["severity"] != "high" or f["cve"] != ["CVE-2026-0001"] or "endpoint" not in f["title"]:
-        bad.append("mask_findings changed a field it must leave (target/severity/cve/title)")
-    if findings[0]["evidence"][0]["detail"] != f"the response carried {token}":
+        bad.append("the secret survived in the finding text")
+    if "Bearer ****" not in f["title"] or "endpoint answered with" not in f["title"]:
+        bad.append(f"the title secret was not masked while keeping its text: {f['title']!r}")
+    if f["target"] != "192.0.2.10" or f["severity"] != "high" or f["cve"] != ["CVE-2026-0001"]:
+        bad.append("mask_findings changed a field it must leave (target/severity/cve)")
+    if findings[0]["title"] != f"endpoint answered with {token}" or findings[0]["evidence"][0]["detail"] != f"the response carried {token}":
         bad.append("mask_findings mutated its input")
     return bad
 
@@ -4135,7 +4135,7 @@ def pentest_run_masks_finding_evidence_in_the_record():
     taken over the masked content and the secret is never committed. The mask runs at creation, not retroactively."""
     bad = []
     token = "Bearer " + "Q" * 24  # built at run time; the file carries no secret pattern
-    finding = {"id": 31, "task_id": 7, "title": "endpoint leaks a token", "severity": "High",
+    finding = {"id": 31, "task_id": 7, "title": f"endpoint leaks {token}", "severity": "High",
                "target": "http://192.0.2.10:8080/api/tags", "cve": [],
                "evidence": [{"request": f"GET /api/tags\nAuthorization: {token}", "status": 200}]}
     fake = FakeArtex(findings=[finding])
