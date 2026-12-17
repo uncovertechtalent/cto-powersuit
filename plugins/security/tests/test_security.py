@@ -4151,8 +4151,8 @@ def pentest_run_masks_finding_evidence_in_the_record():
                 bad.append("the secret survived in the record's finding evidence")
             if "Bearer ****" not in blob:
                 bad.append(f"the evidence secret was not masked in the record: {blob[:300]}")
-            if not any("redacted from finding evidence" in n for n in r.get("notes") or []):
-                bad.append(f"no scrub note for the finding evidence: {r.get('notes')}")
+            if not any("redacted from finding titles and evidence" in n for n in r.get("notes") or []):
+                bad.append(f"no scrub note for the finding title and evidence: {r.get('notes')}")
             # the record on disk is the masked content: its bytes contain the mask, not the token
             raw = (Path(runs) / f"{r['run_id']}.json").read_text()
             if token in raw:
@@ -4208,6 +4208,29 @@ def pentest_runs_gitignore_covers_every_artifact_and_merges():
         for pat in want:
             if pat not in lines:
                 bad.append(f"the merged non-UTF-8 .gitignore is missing {pat}")
+    return bad
+
+
+@test
+def pentest_managed_ignores_cover_every_backend_artifact():
+    """The runs .gitignore must ignore every artifact a backend writes. The template's patterns equal MANAGED_IGNORES,
+    and every artifacts[...] / artifacts_bytes[...] key in the backends matches one of them, so a new scanner output
+    added to a backend without a matching ignore is caught here instead of being committed silently."""
+    import fnmatch
+    bad = []
+    tmpl = (MODULE / "templates/security/pentest/runs/.gitignore").read_text().splitlines()
+    patterns = [ln.strip() for ln in tmpl if ln.strip() and not ln.startswith("#")]
+    if patterns != list(pentest.MANAGED_IGNORES):
+        bad.append(f"template patterns {patterns} != MANAGED_IGNORES {list(pentest.MANAGED_IGNORES)}")
+    names = set()
+    for src in (MODULE / "skills/pentest").glob("backend_*.py"):
+        for m in re.finditer(r'artifacts(?:_bytes)?\[(["\'])([^"\']+)\1\]\s*=', src.read_text()):
+            names.add(m.group(2))
+    if not names:
+        bad.append("found no artifact names in the backends to check")
+    for name in sorted(names):
+        if not any(fnmatch.fnmatch(f"run.{name}", pat) for pat in pentest.MANAGED_IGNORES):
+            bad.append(f"artifact {name!r} is written by a backend but no MANAGED_IGNORES pattern covers it")
     return bad
 
 
