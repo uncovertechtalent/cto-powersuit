@@ -4104,6 +4104,284 @@ def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
 
 
 @test
+def pentest_mask_findings_redacts_evidence_text():
+    """mask_findings redacts secret values in a finding's title and its evidence detail and source, leaves the target,
+    severity and cve, counts the redactions, and does not mutate its input (from the controls review)."""
+    bad = []
+    kinds = pentest.secret_kinds()
+    token = "Bearer " + "Z" * 24  # built at run time so this file carries no secret pattern
+    findings = [{"id": "F1", "title": f"endpoint answered with {token}", "target": "192.0.2.10",
+                 "severity": "high", "cve": ["CVE-2026-0001"], "confirmed": True,
+                 "evidence": [{"source": f"GET / with {token}", "kind": "http", "detail": f"the response carried {token}"}]}]
+    out, n = pentest.mask_findings(findings, kinds)
+    f = out[0]
+    if n < 3:
+        bad.append(f"the title, the detail and the source secret should all be counted: {n}")
+    blob = json.dumps(f)
+    if token in blob:
+        bad.append("the secret survived in the finding text")
+    if "Bearer ****" not in f["title"] or "endpoint answered with" not in f["title"]:
+        bad.append(f"the title secret was not masked while keeping its text: {f['title']!r}")
+    if f["target"] != "192.0.2.10" or f["severity"] != "high" or f["cve"] != ["CVE-2026-0001"]:
+        bad.append("mask_findings changed a field it must leave (target/severity/cve)")
+    if findings[0]["title"] != f"endpoint answered with {token}" or findings[0]["evidence"][0]["detail"] != f"the response carried {token}":
+        bad.append("mask_findings mutated its input")
+    return bad
+
+
+@test
+def pentest_run_masks_finding_evidence_in_the_record():
+    """cmd_run masks secret values in a finding's evidence text when it writes the record, so the record's own sha256 is
+    taken over the masked content and the secret is never committed. The mask runs at creation, not retroactively."""
+    bad = []
+    token = "Bearer " + "Q" * 24  # built at run time; the file carries no secret pattern
+    finding = {"id": 31, "task_id": 7, "title": f"endpoint leaks {token}", "severity": "High",
+               "target": "http://192.0.2.10:8080/api/tags", "cve": [],
+               "evidence": [{"request": f"GET /api/tags\nAuthorization: {token}", "status": 200}]}
+    fake = FakeArtex(findings=[finding])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            recs = pt_records(runs)
+            if len(recs) != 1:
+                return [f"expected one record: exit {code}: {out[-300:]}"]
+            r = recs[0]
+            blob = json.dumps(r.get("findings"))
+            if token in blob:
+                bad.append("the secret survived in the record's finding evidence")
+            if "Bearer ****" not in blob:
+                bad.append(f"the evidence secret was not masked in the record: {blob[:300]}")
+            if not any("redacted from finding titles and evidence" in n for n in r.get("notes") or []):
+                bad.append(f"no scrub note for the finding title and evidence: {r.get('notes')}")
+            # the record on disk is the masked content: its bytes contain the mask, not the token
+            raw = (Path(runs) / f"{r['run_id']}.json").read_text()
+            if token in raw:
+                bad.append("the record file on disk still holds the secret")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_runs_gitignore_covers_every_artifact_and_merges():
+    """The runs .gitignore ignores every raw-artifact extension, including the scanner output files. A fresh directory
+    gets the full set; a directory with an older .gitignore gets the missing patterns appended, keeping the team's own
+    lines, and a second call changes nothing."""
+    bad = []
+    want = ("*.report.md", "*.evidence.zip", "*.nmap.xml", "*.nuclei.jsonl", "*.findings.jsonl", "*.vulnerabilities.txt")
+    with tempfile.TemporaryDirectory() as tmp:
+        fresh = Path(tmp) / "fresh"
+        fresh.mkdir()
+        pentest.ensure_runs_gitignore(fresh)
+        lines = (fresh / ".gitignore").read_text().splitlines()
+        for pat in want:
+            if pat not in lines:
+                bad.append(f"a fresh .gitignore is missing {pat}")
+        old = Path(tmp) / "old"
+        old.mkdir()
+        (old / ".gitignore").write_text("# old\n*.report.md\n*.evidence.zip\nnotes.txt\n")
+        pentest.ensure_runs_gitignore(old)
+        text = (old / ".gitignore").read_text()
+        lines = text.splitlines()
+        for pat in want:
+            if pat not in lines:
+                bad.append(f"the merged .gitignore is missing {pat}")
+        if "notes.txt" not in lines:
+            bad.append("the merge dropped the team's own line")
+        if lines.count("*.report.md") != 1 or lines.count("*.evidence.zip") != 1:
+            bad.append("the merge duplicated a pattern already present")
+        pentest.ensure_runs_gitignore(old)
+        if (old / ".gitignore").read_text() != text:
+            bad.append("a second call changed the .gitignore (not idempotent)")
+        # a .gitignore with a non-UTF-8 byte must not raise and lose the run; it is merged, the team's bytes survive
+        raw = Path(tmp) / "raw"
+        raw.mkdir()
+        (raw / ".gitignore").write_bytes(b"# caf\xe9 notes\n*.report.md\n")
+        try:
+            pentest.ensure_runs_gitignore(raw)
+        except Exception as e:
+            bad.append(f"ensure_runs_gitignore raised on a non-UTF-8 file: {type(e).__name__}")
+        data = (raw / ".gitignore").read_bytes()
+        if b"\xe9" not in data:
+            bad.append("the team's non-UTF-8 byte was lost in the merge")
+        lines = data.decode("utf-8", "surrogateescape").splitlines()
+        for pat in want:
+            if pat not in lines:
+                bad.append(f"the merged non-UTF-8 .gitignore is missing {pat}")
+    return bad
+
+
+@test
+def pentest_managed_ignores_cover_every_backend_artifact():
+    """The runs .gitignore must ignore every artifact a backend writes. The template's patterns equal MANAGED_IGNORES,
+    and every artifacts[...] / artifacts_bytes[...] key in the backends matches one of them, so a new scanner output
+    added to a backend without a matching ignore is caught here instead of being committed silently."""
+    import fnmatch
+    bad = []
+    tmpl = (MODULE / "templates/security/pentest/runs/.gitignore").read_text().splitlines()
+    patterns = [ln.strip() for ln in tmpl if ln.strip() and not ln.startswith("#")]
+    if patterns != list(pentest.MANAGED_IGNORES):
+        bad.append(f"template patterns {patterns} != MANAGED_IGNORES {list(pentest.MANAGED_IGNORES)}")
+    names = set()
+    for src in (MODULE / "skills/pentest").glob("backend_*.py"):
+        for m in re.finditer(r'artifacts(?:_bytes)?\[(["\'])([^"\']+)\1\]\s*=', src.read_text()):
+            names.add(m.group(2))
+    if not names:
+        bad.append("found no artifact names in the backends to check")
+    for name in sorted(names):
+        if not any(fnmatch.fnmatch(f"run.{name}", pat) for pat in pentest.MANAGED_IGNORES):
+            bad.append(f"artifact {name!r} is written by a backend but no MANAGED_IGNORES pattern covers it")
+    return bad
+
+
+@test
+def pentest_purge_skips_a_run_id_with_a_path_separator():
+    """purge must not build a marker path from a run_id with a path separator: it skips the record with a note rather
+    than writing the marker outside the runs folder or raising when the parent folder is missing (#112)."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        runs = Path(tmp)
+        rec = {"schema": "pentest-run/1", "run_id": "office/../evil-20261201T090000Z-bb02",
+               "scope": {"name": "x", "retention_days": 1}, "finished": "2020-01-01T00:00:00Z",
+               "state": "complete", "artifacts": []}
+        (runs / "badpurge.json").write_text(json.dumps(rec))
+        try:
+            code, out = pt_main("purge", str(runs), "--apply")
+        except Exception as e:
+            return [f"purge crashed on a path-separator run_id: {type(e).__name__}: {e}"]
+        if "Traceback" in out:
+            bad.append(f"purge printed a traceback: {out[:200]}")
+        if "path separator" not in out:
+            bad.append(f"purge did not report skipping the bad run_id: {out[:200]}")
+        if list(runs.glob("*.purged.json")):
+            bad.append("purge wrote a marker for a path-separator run_id")
+    return bad
+
+
+@test
+def pentest_new_fail_fixtures_each_isolate_one_hit():
+    """Each of the four fail fixtures added for the pentest-runs check produces exactly its one intended hit, so
+    gate.rule-fixtures still catches it if the fixture stops failing (#83)."""
+    bad = []
+    runs = MODULE / "checks/fixtures/security.pentest-runs/fail/security/pentest/runs"
+    want = {"notargets-tools-20261201T090000Z-0f01": "names no scope targets",
+            "noseverity-tools-20261201T090000Z-0f02": "has no severity",
+            "nohash-tools-20261201T090000Z-0f03": "scope hash at start or end missing",
+            "badschema-tools-20261201T090000Z-0f04": "schema is not pentest-run/1"}
+    for name, needle in want.items():
+        rec = json.loads((runs / f"{name}.json").read_text())
+        probs = pentest_check.record_problems(rec)
+        msgs = [m for _, m in probs]
+        if len(probs) != 1 or needle not in msgs[0]:
+            bad.append(f"{name}: expected one hit containing {needle!r}, got {probs}")
+    return bad
+
+
+@test
+def pentest_runs_description_names_its_rules():
+    """The gate prints pentest_runs.DESCRIPTION, so it must name the rules it enforces: the scope-targets rule, the
+    severity rule, and the window rule with its condition, aligned with SKILL step 3 (#83)."""
+    bad = []
+    d = pentest_check.DESCRIPTION
+    for needle in ("names at least one scope target", "carry a severity and evidence",
+                   "when the record carries both run times and the window"):
+        if needle not in d:
+            bad.append(f"DESCRIPTION does not name: {needle!r}")
+    return bad
+
+
+@test
+def pentest_llm_profile_help_matches_the_remote_model_rule():
+    """The --llm-profile help must not claim the endpoint "must be local": a rented model host declared in the scope is
+    allowed without --allow-remote-model, and only a remote endpoint needs the flag (#100)."""
+    bad = []
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            pentest.main(["run", "--help"])
+    except SystemExit:
+        pass
+    text = " ".join(buf.getvalue().split())  # collapse argparse's line wrapping before matching
+    if "--llm-profile" not in text:
+        bad.append("the run help does not list --llm-profile")
+    if "local or a model host you declared" not in text:  # the rule: a declared rented host is allowed without the flag
+        bad.append("the --llm-profile help does not state that a declared model host is allowed")
+    if "a remote one needs --allow-remote-model" not in text:
+        bad.append("the --llm-profile help does not state that a remote endpoint needs --allow-remote-model")
+    return bad
+
+
+@test
+def pentest_gate_and_stop_use_the_run_id_safely():
+    """The gate finds a run's stop sidecar by the record's run_id, not by the record's file name, so a record that was
+    renamed still carries its hand stop (#112). A run_id with a path separator does not crash stop, hand-over,
+    validate or the gate with a ValueError; it is refused or read as no sidecar (#112)."""
+    bad = []
+    old = dict(os.environ)
+    fake = FakeArtex()
+    try:
+        os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = Path(tmp)
+            (runs / "b.json").write_text(json.dumps({"schema": "pentest-baseline/1", "name": "b", "findings": []}))
+
+            def write_run(run_id, name):
+                rec = {"schema": "pentest-run/1", "run_id": run_id,
+                       "backend": {"name": "artex", "version": "0.7.0", "experimental": False, "trusted": False},
+                       "model": {"route": "none", "name": ""},
+                       "scope": {"name": "office", "sha256_start": "a" * 64, "sha256_end": "a" * 64,
+                                 "targets": ["192.0.2.0/24"], "exclusions": [],
+                                 "window": {"start": "2026-12-01T08:00:00+01:00", "end": "2026-12-01T18:00:00+01:00"}},
+                       "started": "2026-12-01T09:00:00Z", "finished": "2026-12-01T10:00:00Z", "budget": {"seconds": 60},
+                       "state": "timeout", "assets": [], "findings": [], "notes": [], "artifacts": [],
+                       "server": {"backend": "artex", "ref": "7"}}
+                p = runs / name
+                p.write_text(json.dumps(rec, indent=1) + "\n")
+                return p, rec
+
+            # the renamed-record case (#112): the record file is renamed; the sidecar keeps the <run_id> name; the gate still finds it
+            run_id = "office-artex-20261201T090000Z-aa01"
+            rec_path, rec = write_run(run_id, "renamed-by-hand.json")
+            (runs / f"{run_id}.stopped.json").write_text(json.dumps(
+                {"schema": "pentest-stop-marker/1", "run_id": run_id, "at": "2026-12-01T09:30:00Z",
+                 "stops": [{"reason": "manual", "action": "pause", "requested": True, "outcome": "ok"}]}) + "\n")
+            if not pentest.stopped_by_sidecar(str(rec_path), rec):
+                bad.append("stopped_by_sidecar must find the sidecar by the record's run_id, not the file name")
+            code, out = pt_main("gate", str(rec_path))
+            if "records no stop" in out:
+                bad.append(f"gate on a renamed record must read the run_id sidecar: {out}")
+
+            # the path-separator case (#112): a run_id with a path separator must not crash the readers with a ValueError
+            bad_path, bad_rec = write_run("office/../evil-20261201T090000Z-bb02", "bad.json")
+            try:
+                if pentest.stopped_by_sidecar(str(bad_path), bad_rec):  # must not raise, and must not claim a stop
+                    bad.append("stopped_by_sidecar must read a run_id with a separator as no sidecar")
+            except Exception as e:
+                bad.append(f"stopped_by_sidecar crashed on a run_id with a separator: {type(e).__name__}")
+            sidecars_before = set(runs.glob("*.stopped.json"))  # part A left one; the refused stop must add none
+            for cmd, extra in (("stop", ["--artex-url", fake.url, "--artex-user", "tester"]),
+                               ("handover", ["--json"]), ("validate", ["--baseline", str(runs / "b.json")]),
+                               ("gate", [])):
+                try:
+                    code, out = pt_main(cmd, str(bad_path), *extra)
+                except Exception as e:
+                    bad.append(f"{cmd} crashed on a run_id with a separator: {type(e).__name__}: {e}")
+                    continue
+                if "Traceback" in out:
+                    bad.append(f"{cmd} printed a traceback on a bad run_id: {out[:200]}")
+                if cmd == "stop":  # stop must refuse before the backend, not pause the task or write a sidecar
+                    if code == 0 or "refused" not in out:
+                        bad.append(f"stop must refuse a path-separator run_id: exit {code}: {out[:200]}")
+                    if set(runs.glob("*.stopped.json")) != sidecars_before:
+                        bad.append("stop wrote a stop sidecar for a refused run_id")
+    finally:
+        fake.close()
+        os.environ.clear()
+        os.environ.update(old)
+    return bad
+
+
+@test
 def pentest_purple_loop_skips_the_sidecars():
     """The purple loop reads run records, not the sidecars. A `<run_id>.stopped.json` or `<run_id>.purged.json` beside
     a reviewed run must not be parsed as a run record: both carry the run's run_id, so without the skip they shadow the
@@ -4316,6 +4594,10 @@ def pentest_artex_interrupt_before_a_task_id_and_a_poll_bug():
             bad.append(f"a poll bug must end aborted: {res['state']}")
         if (res.get("stop") or {}).get("reason") != "server":
             bad.append(f"a non-interrupt bug must record reason 'server', not 'ctrl-c': {res.get('stop')}")
+        if any("the run was interrupted" in n for n in res.get("notes") or []):  # (#112) a bug is not an interrupt
+            bad.append(f"a poll bug must not be noted as interrupted: {res.get('notes')}")
+        if not any("stopped by a bug" in n for n in res.get("notes") or []):
+            bad.append(f"a poll bug's note must name the cause: {res.get('notes')}")
     finally:
         fake.close()
         if old is None:
@@ -5259,6 +5541,146 @@ def pentest_pentagi_unclean_ends_and_scope():
             bad.append(f"an interrupted adapter must stop and finish the flow and return a record: {res.get('state')}, {fake.actions()}")
     finally:
         fake.close()
+        if old is None:
+            os.environ.pop("PENTAGI_TOKEN", None)
+        else:
+            os.environ["PENTAGI_TOKEN"] = old
+    return bad
+
+
+@test
+def pentest_pentagi_an_interrupt_after_the_flow_is_created_always_names_it():
+    """Once the flow is created, no second Ctrl-C (or bug) on the stop, the task-read, or the finish call may escape
+    run(). The adapter returns an aborted record that names the server flow, so the run is never lost and no flow is
+    left running unnamed (#129, the pattern of the ARTEX adapter). A SystemExit still propagates."""
+    bad = []
+    old = os.environ.get("PENTAGI_TOKEN")
+    os.environ["PENTAGI_TOKEN"] = "tok-canary-pentagi"
+    plan = {"scope_name": "office", "targets": ["192.0.2.10"], "exclusions": [], "noise": "quiet", "seconds": 60,
+            "authorised_by": pt_scope()["authorised_by"], "owner": "Example IT", "model_hosts": [], "run_id": "x"}
+
+    def ctrl_c(_):
+        raise KeyboardInterrupt
+
+    def bug_sleep(_):
+        raise RuntimeError("canary-bug-poll")
+
+    try:
+        # Each row: the PUT action or GET path the interrupt lands on, the server statuses, the poll sleep, the exception
+        # the call raises, and whether run() should propagate it. A poll Ctrl-C comes first where sleep is ctrl_c; a poll
+        # bug where sleep is bug_sleep; the "none" rows never match a call, so only the poll sleep raises.
+        for where, statuses, sleep, exc, propagates in (
+                ("stop", ("running", "running"), ctrl_c, KeyboardInterrupt, False),    # 1st Ctrl-C in poll, 2nd on stop
+                ("finish", ("running", "running"), ctrl_c, KeyboardInterrupt, False),  # 1st Ctrl-C in poll, 2nd on finish
+                ("none", ("running", "running"), bug_sleep, RuntimeError, False),      # a bug in the poll: stop reason server
+                ("stop", ("running",), time.sleep, KeyboardInterrupt, False),          # timeout, then Ctrl-C on stop
+                ("tasks", ("running",), time.sleep, KeyboardInterrupt, False),         # timeout, then Ctrl-C on task read
+                ("finish", ("finished",), time.sleep, KeyboardInterrupt, False),       # the flow completed, Ctrl-C on finish
+                ("stop", ("running",), time.sleep, RuntimeError("canary-bug-7f3a"), False),  # a bug, not a Ctrl-C
+                ("finish", ("finished",), time.sleep, SystemExit(2), True)):           # SystemExit propagates
+            fake = FakePentagi(statuses=statuses, task_status="finished")
+            short = sleep is time.sleep
+            try:
+                b = pentagi_mod.PentagiBackend(pentagi_url=fake.url, pentagi_model_url="http://127.0.0.1:11434",
+                                               pentagi_egress_checked=True, poll_seconds=0.001, sleep=sleep)
+                real_call = b.call
+
+                def call(method, path, body=None, *a, _w=where, _e=exc, **k):
+                    put = method == "PUT" and isinstance(body, dict) and body.get("action") == _w
+                    read = _w == "tasks" and method == "GET" and "/tasks/" in path
+                    if put or read:
+                        raise _e
+                    return real_call(method, path, body, *a, **k)
+
+                b.call = call
+                tag = f"{where} {getattr(exc, '__name__', type(exc).__name__)} {statuses}"
+                if b.preflight(dict(plan, seconds=0.05 if short else 60)):
+                    bad.append(f"{tag}: pre-flight refused")
+                    continue
+                try:
+                    res = b.run(dict(plan, seconds=0.05 if short else 60))
+                except SystemExit:
+                    if not propagates:
+                        bad.append(f"{tag}: run() must not raise SystemExit")
+                    continue
+                except BaseException as e:  # the bug: an interrupt escapes run() and the flow id is lost
+                    bad.append(f"{tag}: run() let {type(e).__name__} escape without a record")
+                    continue
+                if propagates:
+                    bad.append(f"{tag}: run() swallowed a SystemExit")
+                    continue
+                if res.get("state") != "aborted":
+                    bad.append(f"{tag}: an interrupt must end the run aborted: {res.get('state')}")
+                if res.get("server") != {"backend": "pentagi", "ref": "42"}:
+                    bad.append(f"{tag}: the server flow is not recorded: {res.get('server')}")
+                stop_rec = res.get("stop")
+                if stop_rec:
+                    want = "timeout" if sleep is time.sleep else ("ctrl-c" if sleep is ctrl_c else "server")  # by the poll's own end
+                    if stop_rec.get("reason") != want:  # a later Ctrl-C must not re-pin the stop's reason
+                        bad.append(f"{tag}: stop reason {stop_rec.get('reason')!r}, want {want!r}")
+                    if stop_rec.get("reason") not in pentest_check.STOP_REASONS:  # the gate rejects any other value
+                        bad.append(f"{tag}: stop reason {stop_rec.get('reason')!r} is not a gate reason")
+                blob = json.dumps(res)
+                if "tok-canary-pentagi" in blob or "canary-bug" in blob:  # neither the token nor a bug message reaches the record
+                    bad.append(f"{tag}: a canary reached the record")
+                if where == "stop" and not propagates:  # the cut stop (Ctrl-C or bug) is recorded, and names the flow to stop by hand
+                    stop = res.get("stop") or {}
+                    if stop.get("requested") is not False or "42" not in stop.get("outcome", ""):
+                        bad.append(f"{tag}: the interrupted stop is not recorded: {stop}")
+                    if not any("stop flow 42 on the server now" in n for n in res.get("notes") or []):
+                        bad.append(f"{tag}: no note tells the operator to stop the flow: {res.get('notes')}")
+                    sd = res.get("state_detail", "")  # the record must not claim a stop that did not reach the server
+                    if "the stop was not confirmed" not in sd or "stop flow 42" not in sd or "asked to stop" in sd:
+                        bad.append(f"{tag}: state_detail does not reflect the unconfirmed stop: {sd!r}")
+                    if fake.actions() != ["finish"]:  # the stop was cut before the server; finish still releases the workers
+                        bad.append(f"{tag}: after a cut stop only the finish should reach the server: {fake.actions()}")
+            finally:
+                fake.close()
+    finally:
+        if old is None:
+            os.environ.pop("PENTAGI_TOKEN", None)
+        else:
+            os.environ["PENTAGI_TOKEN"] = old
+    return bad
+
+
+@test
+def pentest_pentagi_a_bug_or_ctrl_c_building_the_result_still_names_the_flow():
+    """After the flow is created, stopped and finished, a bug or a Ctrl-C while the adapter builds the result from the
+    flow's own text must not escape run() and lose the flow ref through the shared backstop (#129, the result window)."""
+    bad = []
+    old = os.environ.get("PENTAGI_TOKEN")
+    os.environ["PENTAGI_TOKEN"] = "tok-canary-pentagi"
+    plan = {"scope_name": "office", "targets": ["192.0.2.10"], "exclusions": [], "noise": "quiet", "seconds": 60,
+            "authorised_by": pt_scope()["authorised_by"], "owner": "Example IT", "model_hosts": [], "run_id": "x"}
+    saved = pentagi_mod.findings_block
+    try:
+        for exc in (RuntimeError("canary-bug-build-9c2"), KeyboardInterrupt()):
+            fake = FakePentagi(statuses=("finished",), task_status="finished")
+            try:
+                def boom(_results, _e=exc):
+                    raise _e
+                pentagi_mod.findings_block = boom
+                b = pentagi_mod.PentagiBackend(pentagi_url=fake.url, pentagi_model_url="http://127.0.0.1:11434",
+                                               pentagi_egress_checked=True, poll_seconds=0.001, sleep=time.sleep)
+                tag = type(exc).__name__
+                try:
+                    res = b.run(dict(plan, seconds=0.05))
+                except BaseException as e:
+                    bad.append(f"{tag}: run() let {type(e).__name__} escape when the result build raised")
+                    res = {}
+                if res.get("state") != "aborted":
+                    bad.append(f"{tag}: a cut result build must end the run aborted: {res.get('state')}")
+                if res.get("server") != {"backend": "pentagi", "ref": "42"}:
+                    bad.append(f"{tag}: the server flow must still be named: {res.get('server')}")
+                if "canary-bug-build" in json.dumps(res):  # a bug's message must never reach the record
+                    bad.append(f"{tag}: the bug message reached the record")
+                if not any("stop it on the server" in n for n in res.get("notes") or []):
+                    bad.append(f"{tag}: a note must point the operator at the server flow: {res.get('notes')}")
+            finally:
+                pentagi_mod.findings_block = saved
+                fake.close()
+    finally:
         if old is None:
             os.environ.pop("PENTAGI_TOKEN", None)
         else:

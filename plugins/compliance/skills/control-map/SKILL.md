@@ -50,6 +50,8 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 | `evidence` | A path in the repository, a CI run URL, a dashboard URL or a ticket. One a reviewer can open |
 | `status` | `implemented`, `partial`, `missing`, `not-applicable`, `to-confirm` |
 | `gap` | What is missing, in one sentence of the team's own words, or empty |
+| `case` | One real case that shows what the rule prevents, or empty. The template has a few, with their sources on `docs/compliance/rule-cases.md`. The team's own case belongs here only in the team's own copy (step 11) |
+| `origin` | What is known about the link between a case and a law. Starts with `proven` (a case led to a law with the same aim, and the cell names the law), `not named` (the text of this law or framework names no case of the page; other laws were not searched), or `not checked` (nobody has searched the text, as for every licensed standard) |
 
 `to-confirm` marks a mapping this skill proposed and the owner has not yet checked against the licensed text.
 
@@ -62,7 +64,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
    cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/control-map.csv" compliance/
    ```
 
-   The template has one row per ISO/IEC 27001:2022 Annex A control number, the NIS2 points of Art 20, Art 21(2) and Art 23, a set of GDPR articles, one placeholder row for VDA ISA, the SOC 2 criterion numbers, the ISO/IEC 42001 clause and Annex A numbers, the ISO 22301 clause numbers, the NIST CSF 2.0 functions, categories, and subcategories, and the DORA, DORA RTS, and AI Act rows that agent-run testing touches (step 6). A map made from an older template lacks those four rows: add them when the team runs agent-run testing. It may lack the SOC 2, NIST CSF 2.0, ISO/IEC 42001, and ISO 22301 rows too: when one of them is in scope, append its rows from the template. If `compliance/control-map.csv` exists, work in it.
+   The template has one row per ISO/IEC 27001:2022 Annex A control number, the NIS2 points of Art 20, Art 21(2) and Art 23, a set of GDPR articles, one placeholder row for VDA ISA, the SOC 2 criterion numbers, the ISO/IEC 42001 clause and Annex A numbers, the ISO 22301 clause numbers, the NIST CSF 2.0 functions, categories, and subcategories, and the DORA, DORA RTS, and AI Act rows that agent-run testing touches (step 6). A map made from an older template lacks those four rows: add them when the team runs agent-run testing. It may lack the SOC 2, NIST CSF 2.0, ISO/IEC 42001, and ISO 22301 rows too: when one of them is in scope, append its rows from the template. If `compliance/control-map.csv` exists, work in it. A map without the columns `case` and `origin` keeps working: offer to add them in step 11.
 2. **Set the scope.** Ask which frameworks apply. Remove the rows of frameworks out of scope, after the user confirms. For TISAX, ask the user for the question numbers of their catalogue version and objectives, and add one row per number. For GDPR, add the articles the team's processing touches.
 3. **List the controls.** Build a list of the team's controls from the inputs: one line each, in the team's words, with an id `CTL-NNN` (or the team's own scheme), an owner and an evidence link. Read the repository to find evidence; ask the user for controls that live outside it (HR, office, contracts).
 4. **Map.** For each control, propose the row numbers it covers and set `status: to-confirm`. Propose from the team's own description of the control. Where a row has no control, set `status: missing` and write the gap. Mark `not-applicable` only with a reason in `gap` that the owner confirms.
@@ -138,7 +140,48 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
        print(f"domain {d}: {n[d]} rows, checks fitted {c}, skills fitted {s}, coverage {'checked' if c else 'recorded' if s else 'none'}")
    EOF
    ```
-11. **Report.**
+11. **Cases.** A rule is easier to keep when people know what it prevents. Copy the page with the sources without overwriting:
+
+   ```bash
+   mkdir -p docs/compliance
+   cp -n "${CLAUDE_PLUGIN_ROOT}/templates/compliance/rule-cases.md" docs/compliance/
+   ```
+
+   Fill the front matter: `owner`, `reviewed: no` until somebody on the team has opened the sources again (then that day), and `review_by` as today plus 365 days. Most cases sit on the NIST CSF 2.0 rows, so they leave the map when step 2 removes that framework. The page still lists all of them. A case next to a rule does not mean that it led to the rule; only an `origin` that starts with `proven` says that. Never write `proven` without an official text on the law that names the case or points to it.
+
+   **A map from before these columns.** Ask the user first. After a yes, this adds the two columns at the end, fills them from the template by framework and number, and leaves every other cell as it is. A row that the template does not have gets an empty `case` and `not checked`, because the template says nothing about it. For an article of a law that the page names as searched, `not named` is right.
+
+   ```bash
+   python3 - compliance/control-map.csv "${CLAUDE_PLUGIN_ROOT}/templates/compliance/control-map.csv" <<'EOF'
+   import csv, io, os, sys
+   mine, template = sys.argv[1:3]
+   raw = open(mine, newline="", encoding="utf-8").read()
+   mark = "\ufeff" if raw.startswith("\ufeff") else ""  # Excel writes one
+   rows = list(csv.reader(io.StringIO(raw[len(mark):], newline="")))
+   if not rows or not {"framework", "number"} <= set(rows[0]):
+       sys.exit("no header with framework and number; nothing changed")
+   if "case" in rows[0] or "origin" in rows[0]:
+       sys.exit("the map has a column case or origin already; nothing changed")
+   known = {(r["framework"], r["number"]): [r["case"], r["origin"]] for r in csv.DictReader(open(template, newline="", encoding="utf-8"))}
+   at = rows[0].index("framework"), rows[0].index("number")
+   width = len(rows[0])
+   for n, r in enumerate(rows, 1):
+       if len(r) > width:
+           sys.exit(f"row {n} (about line {n}) has more cells than the header; nothing changed")
+   out = [rows[0] + ["case", "origin"]]
+   for r in rows[1:]:
+       r = r + [""] * (width - len(r)) if r else r
+       out.append(r + known.get((r[at[0]], r[at[1]]), ["", "not checked"]) if r else r)
+   with open(mine + ".new", "w", newline="", encoding="utf-8") as f:
+       f.write(mark)
+       csv.writer(f, lineterminator="\r\n" if "\r\n" in raw else "\n").writerows(out)
+   os.replace(mine + ".new", mine)
+   print(f"{len(out) - 1} rows, two columns added")
+   EOF
+   ```
+
+   **The team's own case** is the strongest one: what happened, when, and what it cost. Before anybody writes it down, ask where this file lives and who reads it. **It stays in the company's own copy.** In a public repository, or in a copy for a customer, an auditor, or a supplier, leave it out. A case in a public repository stays in its history, also after somebody deletes it. Name no person in it.
+12. **Report.**
 
    ```bash
    python3 - compliance/control-map.csv <<'EOF'
@@ -154,15 +197,16 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 
 - `compliance/control-map.csv` with numbers, control ids, owners, evidence links, status and gaps.
 - `docs/compliance/soc2-csf-crosswalk.md` when SOC 2 or NIST CSF 2.0 is in scope, `docs/compliance/iso42001-crosswalk.md` when ISO/IEC 42001 is, and `docs/compliance/iso22301-crosswalk.md` when ISO 22301 is.
+- `docs/compliance/rule-cases.md`, the sources of the cases in the map.
 - `compliance/competence-register.csv` when the map has competence rows, and `docs/compliance/cissp-coverage.md` when the team asked for CISSP coverage.
 - A short report: rows per framework and status, the `missing` rows with their gaps, the `to-confirm` rows grouped by owner, and evidence links that did not resolve.
 
 ## Rules
 
 - Licensed standards by number only. No standards text, titles or paraphrases anywhere, see the licence boundary above.
-- Never overwrite or delete `compliance/control-map.csv`. Remove rows only after the user confirms the scope.
+- Never overwrite or delete `compliance/control-map.csv`. The one exception is the script of step 11, which adds two columns after the user's yes and keeps the value of every other cell. Remove rows only after the user confirms the scope.
 - The map shows what exists. Certification bodies and assessors decide on conformity.
-- No secrets, personal data or customer names in the table. An evidence link gives the location of the evidence.
+- No secrets, personal data or customer names in the table. The team's own case never goes into a public repository or into a copy that leaves the company (step 11). An evidence link gives the location of the evidence.
 - Do not commit or push. The user does.
 
 ## Overlay
