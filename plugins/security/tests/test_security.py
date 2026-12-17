@@ -5280,12 +5280,17 @@ def pentest_pentagi_an_interrupt_after_the_flow_is_created_always_names_it():
     def ctrl_c(_):
         raise KeyboardInterrupt
 
+    def bug_sleep(_):
+        raise RuntimeError("canary-bug-poll")
+
     try:
         # Each row: the PUT action or GET path the interrupt lands on, the server statuses, the poll sleep, the exception
-        # the call raises, and whether run() should propagate it. A poll Ctrl-C comes first where sleep is ctrl_c.
+        # the call raises, and whether run() should propagate it. A poll Ctrl-C comes first where sleep is ctrl_c; a poll
+        # bug where sleep is bug_sleep; the "none" rows never match a call, so only the poll sleep raises.
         for where, statuses, sleep, exc, propagates in (
                 ("stop", ("running", "running"), ctrl_c, KeyboardInterrupt, False),    # 1st Ctrl-C in poll, 2nd on stop
                 ("finish", ("running", "running"), ctrl_c, KeyboardInterrupt, False),  # 1st Ctrl-C in poll, 2nd on finish
+                ("none", ("running", "running"), bug_sleep, RuntimeError, False),      # a bug in the poll: stop reason server
                 ("stop", ("running",), time.sleep, KeyboardInterrupt, False),          # timeout, then Ctrl-C on stop
                 ("tasks", ("running",), time.sleep, KeyboardInterrupt, False),         # timeout, then Ctrl-C on task read
                 ("finish", ("finished",), time.sleep, KeyboardInterrupt, False),       # the flow completed, Ctrl-C on finish
@@ -5328,7 +5333,7 @@ def pentest_pentagi_an_interrupt_after_the_flow_is_created_always_names_it():
                     bad.append(f"{tag}: the server flow is not recorded: {res.get('server')}")
                 stop_rec = res.get("stop")
                 if stop_rec:
-                    want = "ctrl-c" if not short else "timeout"  # a poll Ctrl-C vs a budget timeout before the stop
+                    want = "timeout" if sleep is time.sleep else ("ctrl-c" if sleep is ctrl_c else "server")  # by the poll's own end
                     if stop_rec.get("reason") != want:  # a later Ctrl-C must not re-pin the stop's reason
                         bad.append(f"{tag}: stop reason {stop_rec.get('reason')!r}, want {want!r}")
                     if stop_rec.get("reason") not in pentest_check.STOP_REASONS:  # the gate rejects any other value
@@ -5358,38 +5363,42 @@ def pentest_pentagi_an_interrupt_after_the_flow_is_created_always_names_it():
 
 
 @test
-def pentest_pentagi_a_bug_building_the_result_still_names_the_flow():
-    """After the flow is created, stopped and finished, a bug while the adapter builds the result from the flow's own
-    text must not escape run() and lose the flow ref through the shared backstop (#129, the result-building window)."""
+def pentest_pentagi_a_bug_or_ctrl_c_building_the_result_still_names_the_flow():
+    """After the flow is created, stopped and finished, a bug or a Ctrl-C while the adapter builds the result from the
+    flow's own text must not escape run() and lose the flow ref through the shared backstop (#129, the result window)."""
     bad = []
     old = os.environ.get("PENTAGI_TOKEN")
     os.environ["PENTAGI_TOKEN"] = "tok-canary-pentagi"
     plan = {"scope_name": "office", "targets": ["192.0.2.10"], "exclusions": [], "noise": "quiet", "seconds": 60,
             "authorised_by": pt_scope()["authorised_by"], "owner": "Example IT", "model_hosts": [], "run_id": "x"}
-    fake = FakePentagi(statuses=("finished",), task_status="finished")
     saved = pentagi_mod.findings_block
     try:
-        def boom(_results):
-            raise RuntimeError("canary-bug-build-9c2")
-        pentagi_mod.findings_block = boom
-        b = pentagi_mod.PentagiBackend(pentagi_url=fake.url, pentagi_model_url="http://127.0.0.1:11434",
-                                       pentagi_egress_checked=True, poll_seconds=0.001, sleep=time.sleep)
-        try:
-            res = b.run(dict(plan, seconds=0.05))
-        except BaseException as e:
-            bad.append(f"run() let {type(e).__name__} escape when the result build raised")
-            res = {}
-        if res.get("state") != "aborted":
-            bad.append(f"a bug building the result must end the run aborted: {res.get('state')}")
-        if res.get("server") != {"backend": "pentagi", "ref": "42"}:
-            bad.append(f"the server flow must still be named: {res.get('server')}")
-        if "canary-bug-build" in json.dumps(res):
-            bad.append("the bug message reached the record")
-        if not any("stop it on the server" in n for n in res.get("notes") or []):
-            bad.append(f"a note must point the operator at the server flow: {res.get('notes')}")
+        for exc in (RuntimeError("canary-bug-build-9c2"), KeyboardInterrupt()):
+            fake = FakePentagi(statuses=("finished",), task_status="finished")
+            try:
+                def boom(_results, _e=exc):
+                    raise _e
+                pentagi_mod.findings_block = boom
+                b = pentagi_mod.PentagiBackend(pentagi_url=fake.url, pentagi_model_url="http://127.0.0.1:11434",
+                                               pentagi_egress_checked=True, poll_seconds=0.001, sleep=time.sleep)
+                tag = type(exc).__name__
+                try:
+                    res = b.run(dict(plan, seconds=0.05))
+                except BaseException as e:
+                    bad.append(f"{tag}: run() let {type(e).__name__} escape when the result build raised")
+                    res = {}
+                if res.get("state") != "aborted":
+                    bad.append(f"{tag}: a cut result build must end the run aborted: {res.get('state')}")
+                if res.get("server") != {"backend": "pentagi", "ref": "42"}:
+                    bad.append(f"{tag}: the server flow must still be named: {res.get('server')}")
+                if "canary-bug-build" in json.dumps(res):  # a bug's message must never reach the record
+                    bad.append(f"{tag}: the bug message reached the record")
+                if not any("stop it on the server" in n for n in res.get("notes") or []):
+                    bad.append(f"{tag}: a note must point the operator at the server flow: {res.get('notes')}")
+            finally:
+                pentagi_mod.findings_block = saved
+                fake.close()
     finally:
-        pentagi_mod.findings_block = saved
-        fake.close()
         if old is None:
             os.environ.pop("PENTAGI_TOKEN", None)
         else:
