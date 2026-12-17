@@ -354,7 +354,7 @@ NIST CSF 2.0,ID.RA-08,"Processes for receiving, analyzing, and responding to vul
 NIST CSF 2.0,ID.RA-09,The authenticity and integrity of hardware and software are assessed prior to acquisition and use,,,,,,,none found
 NIST CSF 2.0,ID.RA-10,Critical suppliers are assessed prior to acquisition,,,,,,,none found
 NIST CSF 2.0,ID.IM,Improvement,,,,,,,none found
-NIST CSF 2.0,ID.IM-01,Improvements are identified from evaluations,,,,,,"Enron, US, 2001: controls existed and were not properly carried out. Bankruptcy, more than 4,000 jobs.","proven: US Sarbanes-Oxley Act, 2002, a law with the same aim"
+NIST CSF 2.0,ID.IM-01,Improvements are identified from evaluations,,,,,,"Enron, US, 2001: controls existed and were not properly carried out. Bankruptcy, more than 4,000 jobs.","proven: US Sarbanes-Oxley Act, 2002, section 404, a yearly check whether controls work. It covers financial reporting only, so it is narrower than this rule"
 NIST CSF 2.0,ID.IM-02,"Improvements are identified from security tests and exercises, including those done in coordination with suppliers and relevant third parties",,,,,,,none found
 NIST CSF 2.0,ID.IM-03,"Improvements are identified from execution of operational processes, procedures, and activities",,,,,,,none found
 NIST CSF 2.0,ID.IM-04,"Incident response plans and other cybersecurity plans that affect operations are established, communicated, maintained, and improved",,,,,,"ZEGO, Germany, 2026: almost six weeks without production after an attack, then an insolvency filing. Jaguar Land Rover, UK, 2025: five weeks without production.",none found
@@ -364,7 +364,7 @@ NIST CSF 2.0,PR.AA-01,"Identities and credentials for authorized users, services
 NIST CSF 2.0,PR.AA-02,Identities are proofed and bound to credentials based on the context of interactions,,,,,,,none found
 NIST CSF 2.0,PR.AA-03,"Users, services, and hardware are authenticated",,,,,,"KNP, UK, 2023: hackers got in, it is believed through a guessed password. Three months later the group went into administration.",none found
 NIST CSF 2.0,PR.AA-04,"Identity assertions are protected, conveyed, and verified",,,,,,,none found
-NIST CSF 2.0,PR.AA-05,"Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties",,,,,,"Colonial Pipeline, US, 2021: hackers came in through remote access that was not meant to be in use. The pipeline shut down.","proven: US pipeline security directive, May 2021, on reporting attacks"
+NIST CSF 2.0,PR.AA-05,"Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties",,,,,,"Colonial Pipeline, US, 2021: hackers came in through remote access that was not meant to be in use. The pipeline shut down.","proven: US pipeline security directives, made after the attack. Since July 2022 they demand controls against unauthorized access"
 NIST CSF 2.0,PR.AA-06,"Physical access to assets is managed, monitored, and enforced commensurate with risk",,,,,,,none found
 NIST CSF 2.0,PR.AT,Awareness and Training,,,,,,,none found
 NIST CSF 2.0,PR.AT-01,Personnel are provided with awareness and training so that they possess the knowledge and skills to perform general tasks with cybersecurity risks in mind,,,,,,"Arup, UK and Hong Kong, 2024: an employee paid out USD 25 million after a video call with faked colleagues.",none found
