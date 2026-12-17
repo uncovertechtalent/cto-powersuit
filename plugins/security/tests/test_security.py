@@ -3323,6 +3323,7 @@ def pentest_artex_reads_back_the_sandbox_egress():
     cases = [("sandbox off", {"sandbox_mode": "off"}, "not 'required'"),
              ("wider list", {"add_cidrs": ["203.0.113.0/24"]}, "beyond it"),
              ("missing entry", {"drop_domains": ["app.example.internal"]}, "not enforced"),
+             ("extra allow rule", {"allow_rule_count": 2}, "widen egress"),
              ("scope unreadable", {"scope_error": "x"}, "could not read the task scope"),
              ("route unknown", "404", "egress")]
     for name, egress, needle in cases:
@@ -3341,10 +3342,38 @@ def pentest_artex_reads_back_the_sandbox_egress():
                     bad.append(f"{name}: state_detail {r.get('state_detail')!r} does not name the reason {needle!r}")
                 if not fake.posted("/api/tasks/7/control"):
                     bad.append(f"{name}: the task must be asked to pause")
-                if name != "route unknown" and not any("sandbox egress read back" in n for n in r["notes"]):
-                    bad.append(f"{name}: the record must say what egress was read back: {r['notes']}")
+                if name != "route unknown":
+                    if not any("sandbox egress read back" in n for n in r["notes"]):
+                        bad.append(f"{name}: the record must say what egress was read back: {r['notes']}")
+                    if r.get("assembly", {}).get("egress", {}).get("sandbox_mode") is None:
+                        bad.append(f"{name}: the aborted record must keep the egress read-back in assembly: {r.get('assembly')}")
         finally:
             fake.close()
+    return bad
+
+
+@test
+def pentest_artex_egress_mismatch_reads_values_defensively():
+    """egress_mismatch compares the enforced allowlist to the scope by canonical host or network, so an address and its
+    /32 are one; it refuses a non-numeric allow rule count rather than coerce it, an empty mode, and a scope-read error."""
+    bad = []
+    mm = artex_mod.egress_mismatch
+    entries = [("ip", "192.0.2.10"), ("host", "app.example.internal")]
+    ok = {"sandbox_mode": "required", "scope_error": "", "allow_rule_count": 0,
+          "domains": ["app.example.internal"], "cidrs": ["192.0.2.10/32"]}  # the /32 spelling of the bare ip entry
+    if mm(ok, entries):
+        bad.append(f"an address and its /32 must match: {mm(ok, entries)!r}")
+    checks = [(dict(ok, sandbox_mode=""), "no sandbox mode"),
+              (dict(ok, sandbox_mode="off"), "not 'required'"),
+              (dict(ok, allow_rule_count="two"), "could not be read"),
+              (dict(ok, allow_rule_count=3), "widen egress"),
+              (dict(ok, scope_error="boom"), "could not read the task scope"),
+              (dict(ok, cidrs=["192.0.2.10/32", "203.0.113.0/24"]), "beyond it"),
+              (dict(ok, domains=[]), "not enforced")]
+    for eg, needle in checks:
+        got = mm(eg, entries)
+        if needle not in got:
+            bad.append(f"{needle!r} not in egress_mismatch result {got!r}")
     return bad
 
 
