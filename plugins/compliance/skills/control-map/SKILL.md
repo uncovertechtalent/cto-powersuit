@@ -51,7 +51,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 | `status` | `implemented`, `partial`, `missing`, `not-applicable`, `to-confirm` |
 | `gap` | What is missing, in one sentence of the team's own words, or empty |
 | `case` | One real case that shows what the rule prevents, or empty. The template has a few, with their sources on `docs/compliance/rule-cases.md`. The team's own case belongs here only in the team's own copy (step 11) |
-| `origin` | Whether a case led to the rule or to a law with the same aim: starts with `proven`, `none found`, or `not checked` |
+| `origin` | What is known about the link between a case and a law. Starts with `proven` (a case led to a law with the same aim, and the cell names the law), `not named` (the text of this law or framework names no case of the page; other laws were not searched), or `not checked` (nobody has searched the text, as for every licensed standard) |
 
 `to-confirm` marks a mapping this skill proposed and the owner has not yet checked against the licensed text.
 
@@ -149,7 +149,7 @@ Standards are licensed texts. Under the terms of the standards publishers, proce
 
    Fill the front matter: `owner`, `reviewed` only when somebody opened the sources again, `review_by` 365 days later. A case next to a rule does not mean that it led to the rule; only an `origin` that starts with `proven` says that. Never write `proven` without an official text on the law that names the case or points to it.
 
-   **A map from before these columns.** Ask the user first. After a yes, this adds the two columns at the end, fills them from the template by framework and number, and leaves every other cell as it is. A row that the template does not have gets an empty `case` and `not checked`.
+   **A map from before these columns.** Ask the user first. After a yes, this adds the two columns at the end, fills them from the template by framework and number, and leaves every other cell as it is. A row that the template does not have gets an empty `case` and `not checked`, because nobody has searched its text.
 
    ```bash
    python3 - compliance/control-map.csv "${CLAUDE_PLUGIN_ROOT}/templates/compliance/control-map.csv" <<'EOF'

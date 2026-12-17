@@ -63,7 +63,7 @@ class WiderMap(unittest.TestCase):
                 cm = Path(d) / "repo" / "compliance" / "control-map.csv"
                 lines = cm.read_text(encoding="utf-8").splitlines()
                 self.assertEqual(lines[0] + "\n", CM_HEADER)
-                cm.write_text("\n".join([lines[0] + ",case,origin"] + [l + ',"Equifax, US, 2017: a hole.",none found' for l in lines[1:]]) + "\n", encoding="utf-8")
+                cm.write_text("\n".join([lines[0] + ",case,origin"] + [l + ',"Equifax, US, 2017: a hole.",not named' for l in lines[1:]]) + "\n", encoding="utf-8")
                 new = cp.check(Ctx(Path(d) / "repo"))
             self.assertEqual((new["result"], snippets(new)), (old["result"], snippets(old)), case)
 

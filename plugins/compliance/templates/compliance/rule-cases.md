@@ -12,11 +12,19 @@ A rule is easier to keep when people know what it prevents. The control map (`co
 | Column | What it says |
 |---|---|
 | `case` | One real case that shows what the rule prevents. Empty when we have none |
-| `origin` | Whether a case led to this rule, or to a law with the same aim: `proven`, `none found`, or `not checked` |
+| `origin` | What we know about the link between a case and a law. The cell starts with `proven`, `not named`, or `not checked` |
 
-A case next to a rule does not mean that the case led to the rule. Only `proven` says that, and only when an official text on the law names the case or points to it.
+A case next to a rule does not mean that the case led to the rule. The first words of `origin` say how much is known:
 
-For `none found` on the rows of NIS2, the GDPR, DORA, the EU AI Act, and NIST CSF 2.0, we searched the full texts on 2026-12-16 for fourteen well-known cases, among them Enron, Equifax, WannaCry, SolarWinds, and Colonial Pipeline. None is named. Rows of licensed standards say `not checked`, because this suite does not process their texts.
+| `origin` | What it means |
+|---|---|
+| `proven` | A case led to a law with the same aim as this rule. An official text about that law names the case. The cell names the law |
+| `not named` | The text of this law or framework names none of the cases on this page. Nobody searched for other laws with the same aim, so a link is still possible |
+| `not checked` | Nobody has searched the text. This covers every licensed standard, because this suite does not process their texts |
+
+The authors of the CTO powersuit searched the full texts of NIS2, the GDPR, DORA, Delegated Regulation (EU) 2025/1190, the EU AI Act, and NIST CSF 2.0 on 2026-12-17. They searched for the name of every case on this page, and for WannaCry, Petya and NotPetya, SolarWinds, Kaseya, Log4j, Wirecard, Snowden, Cambridge Analytica, Heartbleed, Mirai, and Pegasus. None is named.
+
+No lawyer has read the cases or the column `origin`.
 
 ## Cases
 
@@ -40,7 +48,7 @@ For `none found` on the rows of NIS2, the GDPR, DORA, the EU AI Act, and NIST CS
 
 ## Your own case
 
-The strongest case is your own. Write it into `case` in your copy of the control map: what happened, when, and what it cost. Keep it there. A copy that leaves the company, such as one for a customer or an auditor, goes out without it unless you decide otherwise.
+The strongest case is your own. Write it into `case` in your own copy of the control map: what happened, when, and what it cost. Keep it there. Do not put it into a public repository, whose history keeps it, or into a copy for a customer, an auditor, or a supplier. Name no person in it.
 
 ## Changes
 

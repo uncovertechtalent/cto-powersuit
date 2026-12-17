@@ -144,9 +144,11 @@ class CaseTest(unittest.TestCase):
     def test_origin_and_licensed_standards(self):
         for r in map_rows()[1:]:
             case, origin = r[8:]
-            self.assertRegex(origin, r"^(proven|none found|not checked)\b", r[:2])
-            if r[0].startswith(("ISO", "SOC 2", "VDA ISA")):
-                self.assertEqual((case, origin), ("", "not checked"), r[:2])
+            self.assertRegex(origin, r"^(proven: |not named\b|not checked$)", r[:2])
+            licensed = r[0].startswith(("ISO", "SOC 2", "VDA ISA"))
+            self.assertEqual(licensed, origin == "not checked", r[:2])  # every open text was searched, no licensed one
+            if licensed:
+                self.assertEqual(case, "", r[:2])
             if origin.startswith("proven"):
                 self.assertTrue(case, r[:2])
 
@@ -159,7 +161,18 @@ class CaseTest(unittest.TestCase):
     def test_the_skill_says_where_an_own_case_belongs(self):
         text = (PLUGIN / "skills/control-map/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("**It stays in the company's own copy.** In a public repository,", text)
-        self.assertIn("Keep it there.", (TEMPLATES / "rule-cases.md").read_text(encoding="utf-8"))
+        page = (TEMPLATES / "rule-cases.md").read_text(encoding="utf-8")
+        for rule in ("Keep it there.", "Do not put it into a public repository", "Name no person in it."):
+            self.assertIn(rule, page)
+        self.assertNotIn("unless you decide", page + text)
+
+    def test_the_three_words_mean_the_same_in_skill_and_page(self):
+        text = (PLUGIN / "skills/control-map/SKILL.md").read_text(encoding="utf-8")
+        page = (TEMPLATES / "rule-cases.md").read_text(encoding="utf-8")
+        for word in ("`proven`", "`not named`", "`not checked`"):
+            self.assertIn(word, text)
+            self.assertIn(f"| {word} |", page)
+        self.assertNotIn("none found", page + text)
 
 
 class OlderMapTest(unittest.TestCase):
@@ -191,7 +204,7 @@ class OlderMapTest(unittest.TestCase):
         after = self.rows(text)
         self.assertEqual([r[:8] for r in after], before)
         self.assertEqual(after[0][8:], ["case", "origin"])
-        self.assertTrue(after[1][8].startswith("Equifax") and after[1][9] == "none found")
+        self.assertTrue(after[1][8].startswith("Equifax") and after[1][9] == "not named")
         self.assertEqual([r[8:] for r in after[2:4]], [["", "not checked"]] * 2)
         self.assertTrue(after[4][8].startswith("Booking.com"))
         self.assertEqual(len(after), 5)
