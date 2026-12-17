@@ -6,7 +6,7 @@ The order is a plan, not a promise. There are no dates: a release ships when its
 
 ## 0.9: controls for testing your own systems
 
-`/security:pentest` runs a test of your own systems inside controls: written permission, a fixed list of targets, a real stop, a record with evidence, and a purge of the data. The controls belong to the suite and not to the scanner behind them. Most of them shipped with 0.8.0. This release closes the gaps we know and explains the controls on one page.
+`/security:pentest` runs a test of your own systems inside controls: written permission, a fixed list of targets, a real stop, a record with evidence, and a purge of the data. The controls belong to the suite and not to the scanner behind them. Most of them shipped with 0.8.0. This release will close the gaps we know and explain the controls on one page.
 
 | Function | Module | State | What it adds |
 |---|---|---|---|
@@ -41,7 +41,7 @@ From 1.0 on, a team can pin the suite and upgrade without breakage until 2.0. As
 |---|---|---|---|
 | Audit builder | `fit` | Helps a team build and run one audit per tool it uses, then ranks the findings across all of them. | |
 | Connectors for other tools | `vault` | The same for other tools a team already uses, such as its tracker, wiki, and chat. GitHub comes with 0.9. | |
-| Validated ARTEX run | `security` | A complete `/security:pentest` run on the ARTEX backend that reproduces its baseline through `pentest.py validate`. The adapter stays labelled experimental until then. The result holds for the versions and settings we tested, so each team still validates its own setup. | |
+| Validated ARTEX run | `security` | A complete `/security:pentest` run on the ARTEX backend that reproduces its baseline through `pentest.py validate`. The adapter is labelled experimental. The result will hold for the versions and settings we test, so each team still validates its own setup. | |
 | Detection review, next steps | `security`, `red-team` | Extends `/security:purple`: harm caused by a test must open an incident, and AI pressure tests get a check of which guard caught what. | [#85](https://github.com/uncovertechtalent/cto-powersuit/issues/85) |
 | Email authentication check | `security` | SPF, DKIM, and DMARC for each domain. | [#54](https://github.com/uncovertechtalent/cto-powersuit/issues/54) |
 | Security headers check | `security` | HTTP security headers, and version numbers a server gives away. | [#55](https://github.com/uncovertechtalent/cto-powersuit/issues/55) |
