@@ -5306,7 +5306,7 @@ def pentest_pentagi_an_interrupt_after_the_flow_is_created_always_names_it():
                     return real_call(method, path, body, *a, **k)
 
                 b.call = call
-                tag = f"{where} {exc.__class__.__name__} {statuses}"
+                tag = f"{where} {getattr(exc, '__name__', type(exc).__name__)} {statuses}"
                 if b.preflight(dict(plan, seconds=0.05 if short else 60)):
                     bad.append(f"{tag}: pre-flight refused")
                     continue
@@ -5338,6 +5338,11 @@ def pentest_pentagi_an_interrupt_after_the_flow_is_created_always_names_it():
                         bad.append(f"{tag}: the interrupted stop is not recorded: {stop}")
                     if not any("stop flow 42 on the server now" in n for n in res.get("notes") or []):
                         bad.append(f"{tag}: no note tells the operator to stop the flow: {res.get('notes')}")
+                    sd = res.get("state_detail", "")  # the record must not claim a stop that did not reach the server
+                    if "the stop was not confirmed" not in sd or "stop flow 42" not in sd or "asked to stop" in sd:
+                        bad.append(f"{tag}: state_detail does not reflect the unconfirmed stop: {sd!r}")
+                    if fake.actions() != ["finish"]:  # the stop was cut before the server; finish still releases the workers
+                        bad.append(f"{tag}: after a cut stop only the finish should reach the server: {fake.actions()}")
             finally:
                 fake.close()
     finally:
