@@ -10,8 +10,8 @@ The order is a plan, not a promise. There are no dates: a release ships when its
 
 | Function | Module | State | What it adds |
 |---|---|---|---|
-| Known gaps closed | `security` | planned | The points our own reviews left open in stopping, recording, and checking a run, each with a test. |
-| One page on the controls | `security` | planned | What each control does, which record proves it, and what it does not do. |
+| Known gaps closed | `security` | done | The points our own reviews left open in stopping, recording, and checking a run, each with a test. |
+| One page on the controls | `security` | done | What each control does, which record proves it, and what it does not do. |
 | GitHub connector | `vault` | on `main` | `/vault:connect` copies the issues, pull requests, and documents of a GitHub repository into the vault as labelled notes, read-only and only within a scope that a person approved. |
 
 This release also ships what else is on `main` and not yet released: the files in [`changelog.d/`](changelog.d/).
@@ -40,7 +40,7 @@ From 1.0 on, a team can pin the suite and upgrade without breakage until 2.0. As
 | Function | Module | What it adds | Issue |
 |---|---|---|---|
 | Audit builder | `fit` | Helps a team build and run one audit per tool it uses, then ranks the findings across all of them. | |
-| Connectors for other tools | `vault` | `/vault:connect` for other tools a team already uses, such as its tracker, wiki, and chat. The GitHub connector comes with 0.9. | |
+| Connectors for other tools | `vault` | `/vault:connect` for other tools a team already uses, such as its tracker, wiki, and chat. The GitHub connector came with 0.9. | |
 | Validated ARTEX run | `security` | A complete `/security:pentest` run on the ARTEX backend that reproduces its baseline through `pentest.py validate`. The adapter is labelled experimental. The result will hold for the versions and settings we test, so each team still validates its own setup. | |
 | Detection review, next steps | `security`, `red-team` | Extends `/security:purple`: harm caused by a test must open an incident, and AI pressure tests get a check of which guard caught what. | [#85](https://github.com/uncovertechtalent/cto-powersuit/issues/85) |
 | Email authentication check | `security` | SPF, DKIM, and DMARC for each domain. | [#54](https://github.com/uncovertechtalent/cto-powersuit/issues/54) |
