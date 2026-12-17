@@ -4,13 +4,17 @@ This page lists the functions we still intend to add to the CTO powersuit, group
 
 The order is a plan, not a promise. There are no dates: a release ships when its work is done and its checks pass. The modules you can install today are in the [README](README.md#modules), and what has shipped is in the [changelog](CHANGELOG.md).
 
-## 0.9: a proven pentest function
+## 0.9: controls for testing your own systems
 
-This release also ships what is on `main` and not yet released: the files in [`changelog.d/`](changelog.d/).
+`/security:pentest` runs a test of your own systems inside controls: written permission, a fixed list of targets, a real stop, a record with evidence, and a purge of the data. The controls belong to the suite and not to the scanner behind them. Most of them shipped with 0.8.0. This release closes the gaps we know and explains the controls on one page.
 
-| Function | Module | What it adds |
-|---|---|---|
-| Validated ARTEX run | `security` | A complete `/security:pentest` run on the ARTEX backend that reproduces its baseline through `pentest.py validate`. The adapter is labelled experimental until then. The result holds for the versions and settings we tested, so each team still validates its own setup. |
+| Function | Module | State | What it adds |
+|---|---|---|---|
+| Known gaps closed | `security` | planned | The points our own reviews left open in stopping, recording, and checking a run, each with a test. |
+| One page on the controls | `security` | planned | What each control does, which record proves it, and what it does not do. |
+| GitHub connector | `vault` | on `main` | `/vault:connect` copies the issues, pull requests, and documents of a GitHub repository into the vault as labelled notes, read-only and only within a scope that a person approved. |
+
+This release also ships what else is on `main` and not yet released: the files in [`changelog.d/`](changelog.d/).
 
 ## 0.10: data sovereignty, first version
 
@@ -36,7 +40,8 @@ From 1.0 on, a team can pin the suite and upgrade without breakage until 2.0. As
 | Function | Module | What it adds | Issue |
 |---|---|---|---|
 | Audit builder | `fit` | Helps a team build and run one audit per tool it uses, then ranks the findings across all of them. | |
-| More connectors | `vault` | `/vault:connect` reads GitHub. Next come other tools a team already uses, such as its tracker, wiki, and chat. | |
+| Connectors for other tools | `vault` | The same for other tools a team already uses, such as its tracker, wiki, and chat. GitHub comes with 0.9. | |
+| Validated ARTEX run | `security` | A complete `/security:pentest` run on the ARTEX backend that reproduces its baseline through `pentest.py validate`. The adapter stays labelled experimental until then. The result holds for the versions and settings we tested, so each team still validates its own setup. | |
 | Detection review, next steps | `security`, `red-team` | Extends `/security:purple`: harm caused by a test must open an incident, and AI pressure tests get a check of which guard caught what. | [#85](https://github.com/uncovertechtalent/cto-powersuit/issues/85) |
 | Email authentication check | `security` | SPF, DKIM, and DMARC for each domain. | [#54](https://github.com/uncovertechtalent/cto-powersuit/issues/54) |
 | Security headers check | `security` | HTTP security headers, and version numbers a server gives away. | [#55](https://github.com/uncovertechtalent/cto-powersuit/issues/55) |
