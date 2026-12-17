@@ -2,7 +2,7 @@
 
 connect.py knows nothing about GitHub. It calls four functions here, and the next tool gets its own file with the same
 four: list (what is there), read (the text of one item), gone (is a missing item really gone), links (what a text
-points to).
+points to). It also names the variable of its key as TOKEN_VAR, so that connect.py can keep the key away from the search.
 
 Read-only by construction. Six kinds of address at api.github.com are known, each with GET, and any other is refused
 before it is sent: the repository, its issue list, its comment list, its file list, one file, and one issue to confirm

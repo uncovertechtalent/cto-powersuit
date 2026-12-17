@@ -501,7 +501,11 @@ def reindex(vault):
     uv = shutil.which("uv")
     if not script.is_file() or not uv:
         return "the search of the vault plugin, or uv, is not there"
-    p = subprocess.run([uv, "run", "-q", "--script", str(script), "index", "--background"], env=dict(os.environ, VAULT_PATH=str(vault)),
+    # The key of a tool is for this command only. uv, the packages of the search, and the process that builds search by
+    # meaning after the run do not need it.
+    keys = {source.TOKEN_VAR for source in SOURCES.values()}
+    env = {k: v for k, v in os.environ.items() if k not in keys}
+    p = subprocess.run([uv, "run", "-q", "--script", str(script), "index", "--background"], env=dict(env, VAULT_PATH=str(vault)),
                        capture_output=True, text=True)
     return None if p.returncode == 0 else (p.stderr.strip().splitlines() or ["the index run failed"])[-1]
 
