@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Tests for the shipped control map and the SOC 2, NIST CSF 2.0 and ISO/IEC 42001 and ISO 22301 crosswalks.
 
-- Every row of the control map has the eight columns, and no framework number appears twice.
+- Every row of the control map has the ten columns, and no framework number appears twice.
+- case and origin: origin starts with one of three words, rows of licensed standards name no case, and every case has a
+  row with a link on the page rule-cases.md, and the other way round.
+- The script in the skill that adds the two columns to an older map changes no other cell, and only once.
 - SOC 2: 61 criterion numbers in the known series sizes, with an empty title (the criteria are copyrighted).
 - NIST CSF 2.0: 6 functions, 22 categories and 106 subcategories, each with NIST's name or outcome as title.
 - ISO/IEC 42001: 27 clause and 38 Annex A numbers, and ISO 22301: 38 clause numbers, with an empty title (the standards are licensed).
@@ -14,7 +17,9 @@ Usage: python3 plugins/compliance/tests/test_control_map.py
 import collections
 import csv
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -75,25 +80,25 @@ def shipped_elements():
 class ControlMapTest(unittest.TestCase):
     def test_columns_and_unique_numbers(self):
         rows = map_rows()
-        self.assertEqual(rows[0], "framework,number,title,control_id,owner,evidence,status,gap".split(","))
-        self.assertEqual([r for r in rows if len(r) != 8], [])
+        self.assertEqual(rows[0], "framework,number,title,control_id,owner,evidence,status,gap,case,origin".split(","))
+        self.assertEqual([r for r in rows if len(r) != 10], [])
         keys = collections.Counter((r[0], r[1]) for r in rows[1:])
         self.assertEqual([k for k, n in keys.items() if n > 1], [])
 
     def test_soc2_rows_are_numbers_only(self):
         rows = [r for r in map_rows() if r[0] == SOC]
         self.assertEqual(collections.Counter(r[1].split(".")[0] for r in rows), collections.Counter(SERIES))
-        self.assertEqual([r[1] for r in rows if any(r[2:])], [])
+        self.assertEqual([r[1] for r in rows if any(r[2:8])], [])
 
     def test_iso42001_rows_are_numbers_only(self):
         rows = [r for r in map_rows() if r[0] == AIMS]
         self.assertEqual([r[1] for r in rows], AIMS_NUMBERS)
-        self.assertEqual([r[1] for r in rows if any(r[2:])], [])
+        self.assertEqual([r[1] for r in rows if any(r[2:8])], [])
 
     def test_iso22301_rows_are_numbers_only(self):
         rows = [r for r in map_rows() if r[0] == BCM]
         self.assertEqual([r[1] for r in rows], BCM_NUMBERS)
-        self.assertEqual([r[1] for r in rows if any(r[2:])], [])
+        self.assertEqual([r[1] for r in rows if any(r[2:8])], [])
 
     def test_pinned_rows_have_no_record(self):
         """No module of the suite leaves a record for this number; the page must say so, not claim one."""
@@ -104,10 +109,97 @@ class ControlMapTest(unittest.TestCase):
         rows = [r for r in map_rows() if r[0] == CSF]
         kinds = collections.Counter(len(r[1]) for r in rows)
         self.assertEqual(kinds, {2: 6, 5: 22, 8: 106})
-        self.assertEqual([r[1] for r in rows if not r[2] or any(r[3:])], [])
+        self.assertEqual([r[1] for r in rows if not r[2] or any(r[3:8])], [])
         numbers = {r[1] for r in rows}
         self.assertEqual([n for n in numbers if len(n) > 2 and n[:2] not in numbers], [])
         self.assertEqual([n for n in numbers if len(n) == 8 and n[:5] not in numbers], [])
+
+
+def named_cases(cell):
+    """The names in a case cell: each case starts with its name, a comma or a colon after it, and has a year before the colon."""
+    return {m.group(1) for m in re.finditer(r"(?:^|(?<=\. ))([A-Z](?:[^.,:]|\.(?! ))*), (?:[^.:,]*, )?20\d\d[^.:]*:", cell)}
+
+
+def listed_cases():
+    """{number: names} of the table on rule-cases.md; every row needs a link."""
+    out = collections.defaultdict(set)
+    for line in (TEMPLATES / "rule-cases.md").read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^\| (NIST CSF|GDPR|EU AI Act) (\S+(?: \d+)?) \| ([^|,]+), 20\d\d[^|]* \| (.+) \|$", line)
+        if m:
+            assert re.search(r"\]\(https://[^)\s]+\)", m.group(4)), line
+            framework = CSF if m.group(1) == "NIST CSF" else m.group(1)
+            out[(framework, m.group(2))].add(m.group(3))
+    return dict(out)
+
+
+def skill_script():
+    """The script of step 11, as it stands in the skill."""
+    text = (PLUGIN / "skills/control-map/SKILL.md").read_text(encoding="utf-8")
+    body = re.search(r"python3 - compliance/control-map\.csv \"\$\{CLAUDE_PLUGIN_ROOT\}/templates/compliance/control-map\.csv\" <<'EOF'\n(.*?)\n   EOF", text, re.S).group(1)
+    return "\n".join(line[3:] for line in body.split("\n"))
+
+
+class CaseTest(unittest.TestCase):
+    def test_origin_and_licensed_standards(self):
+        for r in map_rows()[1:]:
+            case, origin = r[8:]
+            self.assertRegex(origin, r"^(proven|none found|not checked)\b", r[:2])
+            if r[0].startswith(("ISO", "SOC 2", "VDA ISA")):
+                self.assertEqual((case, origin), ("", "not checked"), r[:2])
+            if origin.startswith("proven"):
+                self.assertTrue(case, r[:2])
+
+    def test_every_case_has_its_source_and_every_source_its_case(self):
+        cells = {(r[0], r[1]): named_cases(r[8]) for r in map_rows()[1:] if r[8]}
+        self.assertEqual([k for k, names in cells.items() if not names], [])
+        self.assertEqual(cells, listed_cases())
+        self.assertEqual(sum(map(len, cells.values())), 15)
+
+    def test_the_skill_says_where_an_own_case_belongs(self):
+        text = (PLUGIN / "skills/control-map/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("**It stays in the company's own copy.** In a public repository,", text)
+        self.assertIn("Keep it there.", (TEMPLATES / "rule-cases.md").read_text(encoding="utf-8"))
+
+
+class OlderMapTest(unittest.TestCase):
+    """A map from before the columns case and origin: the script of step 11 on a copy of it."""
+
+    def add(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            mine = Path(d) / "control-map.csv"
+            mine.write_bytes(text.encode("utf-8"))
+            p = subprocess.run([sys.executable, "-c", "import sys; sys.argv[0:1] = ['-']; exec(" + repr(skill_script()) + ")", str(mine),
+                                str(TEMPLATES / "control-map.csv")], capture_output=True, text=True)
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["control-map.csv"])
+            return p, mine.read_bytes().decode("utf-8")
+
+    OLD = ("framework,number,title,control_id,owner,evidence,status,gap\n"
+           'NIST CSF 2.0,PR.PS-02,"Software, maintained",CTL-1;CTL-2,Ops,"docs/a ""b"".md",partial,"two\nlines"\n'
+           "ISO/IEC 27001:2022,A.5.1,,CTL-3,Ops,,missing,\n"
+           "Our own list,7,,,,,,\n")
+
+    def test_it_adds_two_columns_and_changes_nothing_else(self):
+        before = list(csv.reader(self.OLD.splitlines(keepends=True)))
+        p, text = self.add(self.OLD)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        after = list(csv.reader(text.splitlines(keepends=True)))
+        self.assertEqual([r[:8] for r in after], before)
+        self.assertEqual(after[0][8:], ["case", "origin"])
+        self.assertTrue(after[1][8].startswith("Equifax") and after[1][9] == "none found")
+        self.assertEqual([r[8:] for r in after[2:]], [["", "not checked"]] * 2)
+
+    def test_it_keeps_windows_line_ends(self):
+        p, text = self.add("framework,number,title,control_id,owner,evidence,status,gap\r\nGDPR,Art 32,,,,,,\r\n")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(text.count("\r\n"), text.count("\n"))
+        self.assertIn("Vastaamo", text)
+
+    def test_a_second_run_changes_nothing(self):
+        _, once = self.add(self.OLD)
+        p, twice = self.add(once)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("nothing changed", p.stderr)
+        self.assertEqual(twice, once)
 
 
 class CrosswalkTest(unittest.TestCase):

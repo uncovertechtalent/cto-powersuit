@@ -52,6 +52,22 @@ def snippets(result):
     return sorted((h["file"].split("/")[-1], h["line"], h["snippet"]) for h in result["hits"])
 
 
+class WiderMap(unittest.TestCase):
+    """The control map got two columns in 0.8.0. A map with and without them gives the same result."""
+
+    def test_eight_and_ten_columns_give_the_same(self):
+        for case in ("pass", "fail"):
+            old = cp.check(Ctx(FIXTURES / case))
+            with tempfile.TemporaryDirectory() as d:
+                shutil.copytree(FIXTURES / case, Path(d) / "repo")
+                cm = Path(d) / "repo" / "compliance" / "control-map.csv"
+                lines = cm.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(lines[0] + "\n", CM_HEADER)
+                cm.write_text("\n".join([lines[0] + ",case,origin"] + [l + ',"Equifax, US, 2017: a hole.",none found' for l in lines[1:]]) + "\n", encoding="utf-8")
+                new = cp.check(Ctx(Path(d) / "repo"))
+            self.assertEqual((new["result"], snippets(new)), (old["result"], snippets(old)), case)
+
+
 class Fixtures(unittest.TestCase):
     def test_fail_fixture_gives_its_snippets(self):
         r = cp.check(Ctx(FIXTURES / "fail"))
