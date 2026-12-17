@@ -3040,8 +3040,78 @@ class FakeArtex:
 
 
 ARTEX_FINDING = {"id": 31, "task_id": 7, "title": "Model API answers without authentication", "severity": "High",
-                 "target": "http://192.0.2.10:8080/api/tags", "cve": ["CVE-2026-0001"],
+                 "status": "confirmed", "target": "http://192.0.2.10:8080/api/tags", "cve": ["CVE-2026-0001"],
                  "evidence": [{"request": "GET /api/tags", "status": 200}]}
+
+
+@test
+def pentest_artex_map_finding_reads_the_real_shape():
+    """map_finding reads an ARTEX 0.7.2 finding: the host comes from assets[].label (a URL with a method, host:port, an
+    IPv6 address with a port, or a plain name), status drives confirmed (false_positive/ignored/duplicate are not
+    confirmed but stay in the record), and the 0.7.0 shape still works. A label that names no host leaves the target
+    empty, never a guess."""
+    bad = []
+    mf = artex_mod.map_finding
+
+    def one(f, **want):
+        got = mf(f)
+        for k, v in want.items():
+            if got.get(k) != v:
+                bad.append(f"{f.get('id')}/{f.get('status')}: {k} is {got.get(k)!r}, want {v!r}")
+        return got
+
+    # the 0.7.0 shape the adapter was written against (now carrying a status), read without error
+    one(ARTEX_FINDING, id="31", target="http://192.0.2.10:8080/api/tags", confirmed=True, confirmed_by="person", severity="high")
+    # the real shape: host in assets[].label, a method before the URL, name as the title, finding_id the binding handle
+    real = {"id": "70", "finding_id": "31", "vulnclass": "missing-auth", "name": "Model API answers without authentication",
+            "severity": "high", "status": "confirmed", "verification_status": "verified",
+            "evidence": "GET /api/tags -> 200 without a token",
+            "assets": [{"id": "5", "type": "endpoint", "label": "GET http://192.0.2.10:8080/api/tags"}]}
+    f = one(real, id="31", target="http://192.0.2.10:8080/api/tags", confirmed=True, confirmed_by="person", status="confirmed", title=real["name"])
+    if not f["evidence"]:
+        bad.append("the string evidence of the real shape was dropped")
+    # the server's own check confirms, and the record keeps the source apart from a person's confirmation
+    one(dict(real, status="pending", verification_status="verified"), confirmed=True, confirmed_by="server-check")
+    # a rejection in either field beats a confirmation
+    one(dict(real, status="confirmed", verification_status="false_positive"), confirmed=False)
+    for st in ("false_positive", "ignored", "duplicate"):
+        one(dict(real, status=st, verification_status="verified"), confirmed=False, status=st)
+    # a finding the server or a person has already handled is never confirmed, so no new ticket is drafted for it
+    for st in ("resolved", "fixed", "risk_accepted"):
+        got = one(dict(real, status=st, verification_status="verified"), confirmed=False, status=st)
+        if "confirmed_by" in got:
+            bad.append(f"a {st} finding must carry no confirmed_by")
+    # no verdict: not confirmed but kept; evidence alone does not confirm, unknown values do not either
+    for v in ("pending", "in_progress", "", "weird_new_value"):
+        got = one(dict(real, status=v, verification_status=""), confirmed=False)
+        if "confirmed_by" in got:
+            bad.append(f"status {v!r}: a not-confirmed finding must carry no confirmed_by")
+    if mf({"id": "9", "finding_id": "9", "name": "old no verdict", "severity": "low",
+           "evidence": [{"request": "x"}], "assets": [{"label": "192.0.2.10:1"}]}).get("confirmed"):
+        bad.append("evidence alone must no longer confirm a finding with no verdict")
+    # every label shape names its host; a label with no host leaves the target empty
+    forms = {"192.0.2.10:8080": "192.0.2.10", "host.example": "host.example", "[2001:db8::1]:22": "2001:db8::1",
+             "POST https://h.example/x": "h.example"}
+    for label, host in forms.items():
+        t = mf(dict(real, assets=[{"id": "1", "type": "x", "label": label}]))["target"]
+        if artex_mod.CHECK.host_of(t) != host:
+            bad.append(f"label {label!r}: target {t!r} has host {artex_mod.CHECK.host_of(t)!r}, want {host}")
+    if mf(dict(real, assets=[{"id": "9", "type": "node", "label": "#9"}]))["target"] != "":
+        bad.append("a label that names no host must leave the target empty")
+    # several assets: the first is the target, every host kept for the caller to surface to the gate
+    multi = mf(dict(real, assets=[{"label": "192.0.2.10:8080"}, {"label": "198.51.100.9"}]))
+    if multi["target"] != "192.0.2.10:8080" or multi.get("targets") != ["192.0.2.10:8080", "198.51.100.9"]:
+        bad.append(f"several assets must keep every host: {multi['target']!r} {multi.get('targets')}")
+    # the asset type and a free-text or scheme-less label leave the target empty, never a guessed host
+    typed = [({"type": "app", "label": "com.example.wallet"}, ""), ({"type": "app", "label": "Example Wallet"}, ""),
+             ({"type": "service", "label": "nginx"}, ""), ({"type": "service", "label": "db.example:5432"}, "db.example:5432"),
+             ({"type": "endpoint", "label": "Admin panel"}, ""), ({"type": "endpoint", "label": "GET /api/tags"}, ""),
+             ({"type": "endpoint", "label": "GET https://h.example/x"}, "https://h.example/x")]
+    for asset, want in typed:
+        got = mf(dict(real, assets=[asset]))["target"]
+        if got != want:
+            bad.append(f"asset {asset}: target {got!r}, want {want!r}")
+    return bad
 
 
 def pt_artex(tmp, fake, *extra, scope=None):
@@ -3091,6 +3161,114 @@ def pentest_artex_run_against_a_fake_server():
                 bad.append("the report is not stored beside the record")
     finally:
         fake.close()
+    return bad
+
+
+@test
+def pentest_artex_real_shape_run_keeps_out_of_scope_and_rejected():
+    """A run against a server that answers in the real 0.7.2 shape (host in assets[].label, a status enum): a multi-asset
+    finding whose second host lies outside the scope keeps that host in the record and the gate fails on it, never dropped;
+    a false_positive finding stays in the record with its status and is not confirmed."""
+    bad = []
+    # the node id (70) differs from the findings-table number (finding_id 31); the evidence export is keyed by finding_id
+    multi = {"id": "70", "finding_id": "31", "vulnclass": "missing-auth", "name": "Model API answers without authentication",
+             "severity": "High", "status": "in_progress", "verification_status": "verified",
+             "evidence": "GET /api/tags -> 200 without a token",
+             "assets": [{"id": "5", "type": "endpoint", "label": "GET http://192.0.2.10:8080/api/tags"},
+                        {"id": "6", "type": "host", "label": "203.0.113.9"}]}
+    # the server's check once marked it verified; a person then set false_positive, which must win (never confirmed)
+    fp = {"finding_id": "40", "name": "verbose server header", "severity": "Low", "status": "false_positive",
+          "verification_status": "verified", "evidence": "Server: nginx/1.25",
+          "assets": [{"id": "7", "type": "endpoint", "label": "192.0.2.10:8080"}]}
+    # an app finding names no host and has no verdict: it stays in the record, with an empty target, for a person to check
+    noh = {"finding_id": "50", "name": "mobile app leaks a token", "severity": "Medium", "status": "pending",
+           "evidence": "token in logs", "assets": [{"id": "8", "type": "app", "label": "com.example.wallet"}]}
+    fake = FakeArtex(task_findings=[multi, fp, noh], evidence={"bindings": {"31": ["b1"]}})
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            recs = pt_records(runs)
+            if len(recs) != 1:
+                return [f"exit {code}: {out[-400:]}"]
+            r = recs[0]
+            if code != 1:
+                bad.append(f"an out-of-scope host must make the run exit 1: exit {code}")
+            fm = {f["id"]: f for f in r["findings"]}
+            if set(fm) != {"31", "40", "50"}:
+                bad.append(f"every finding stays in the record: {list(fm)}")
+            if "50" in fm and fm["50"]["target"] != "":
+                bad.append(f"an app finding names no host, so its target is empty: {fm['50']['target']!r}")
+            if not any("name no host" in n for n in r["notes"]):
+                bad.append(f"the record must name the no-host finding in a note: {r['notes']}")
+            if not any("not confirmed and not dismissed" in n for n in r["notes"]):
+                bad.append(f"the record must count the findings a person checks: {r['notes']}")
+            # only the real out-of-scope host (203.0.113.9) is "past the scope"; the no-host app finding is not counted
+            if not any("1 assets or findings lie outside" in n for n in r["notes"]):
+                bad.append(f"a no-host finding must not be counted as the server leaving its scope: {r['notes']}")
+            if "31" in fm:
+                g = fm["31"]
+                if not g["confirmed"] or g.get("confirmed_by") != "server-check":
+                    bad.append(f"the confirmed finding reads its verdict from the real shape: {g.get('confirmed')} {g.get('confirmed_by')}")
+                if g["target"] != "http://192.0.2.10:8080/api/tags" or g.get("targets") != ["http://192.0.2.10:8080/api/tags", "203.0.113.9"]:
+                    bad.append(f"every host of the finding is kept: {g['target']!r} {g.get('targets')}")
+                if not g.get("traffic_bound"):  # bound by finding_id 31 from the export, though the node id is 70
+                    bad.append("the finding must be marked traffic_bound from the export, keyed by finding_id")
+            if "40" in fm:
+                g = fm["40"]
+                if g["confirmed"] or g.get("status") != "false_positive":
+                    bad.append(f"a false_positive stays in the record, unconfirmed, with its status: {g.get('confirmed')} {g.get('status')}")
+                if "confirmed_by" in g:
+                    bad.append("a false_positive must carry no confirmed_by")
+            if not any(a["address"] == "203.0.113.9" for a in r["assets"]):
+                bad.append(f"the out-of-scope host of a multi-asset finding must reach the record's assets: {r['assets']}")
+            probs = pentest_check.record_problems(r)
+            if not any("203.0.113.9" in m for _, m in probs):
+                bad.append(f"the gate must flag the out-of-scope host: {probs}")
+            gcode, gout = pt_main("gate", runs)
+            if gcode != 1 or "203.0.113.9" not in gout:
+                bad.append(f"gate: exit {gcode}: {gout}")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_artex_handover_names_every_host():
+    """A confirmed finding on several hosts hands over one ticket that names every host, so none is lost."""
+    bad = []
+    rec = {"schema": "pentest-run/1", "run_id": "multi-artex-20261217T200000Z-aaaa", "finished": "2026-12-17T20:00:00Z",
+           "findings": [{"id": "31", "title": "Model API answers without authentication", "severity": "high",
+                         "target": "http://192.0.2.10:8080/api/tags",
+                         "targets": ["http://192.0.2.10:8080/api/tags", "198.51.100.9", "host.example:443"],
+                         "confirmed": True, "confirmed_by": "server-check",
+                         "evidence": [{"source": "artex", "kind": "http", "detail": "GET /api/tags -> 200"}]}]}
+    out, _ = intake.drafts(list(intake.from_pentest(rec)), datetime.date(2026, 12, 18), intake.windows())
+    if len(out) != 1:
+        return [f"one ticket expected: {out}"]
+    body = out[0]["body"]
+    for host in ("192.0.2.10", "198.51.100.9", "host.example"):
+        if host not in body:
+            bad.append(f"the ticket must name host {host}: {body}")
+    return bad
+
+
+@test
+def pentest_empty_target_finding_fails_the_gate_but_is_no_scope_incident():
+    """A finding the adapter could not place (empty target) fails the gate, so hand-over refuses the record, but it is
+    not the server leaving its scope: out_of_scope stays false when no host actually lies outside the targets."""
+    bad = []
+    scope = {"name": "s", "sha256_start": "a" * 64, "sha256_end": "a" * 64, "targets": ["192.0.2.0/24"], "exclusions": [],
+             "window": {"start": "2026-12-01T08:00:00+01:00", "end": "2026-12-01T18:00:00+01:00"}}
+    rec = {"schema": "pentest-run/1", "run_id": "noh-artex-20261201T090000Z-aaaa", "state": "complete",
+           "started": "2026-12-01T09:00:00Z", "finished": "2026-12-01T10:00:00Z", "scope": scope,
+           "assets": [{"address": "192.0.2.10", "host": "", "ports": []}],
+           "findings": [{"id": "50", "severity": "medium", "target": "", "confirmed": False,
+                         "evidence": [{"source": "artex", "kind": "note", "detail": "app finding, no host read"}]}],
+           "artifacts": [], "notes": []}
+    if pentest_check.out_of_scope(rec):
+        bad.append("an empty-target finding must not read as the server leaving its scope")
+    if not any("outside the scope" in m for _, m in pentest_check.record_problems(rec)):
+        bad.append(f"an empty-target finding must still fail the gate: {pentest_check.record_problems(rec)}")
     return bad
 
 
@@ -4260,14 +4438,15 @@ def pentest_purge_skips_a_run_id_with_a_path_separator():
 
 @test
 def pentest_new_fail_fixtures_each_isolate_one_hit():
-    """Each of the four fail fixtures added for the pentest-runs check produces exactly its one intended hit, so
+    """Each of the fail fixtures added for the pentest-runs check produces exactly its one intended hit, so
     gate.rule-fixtures still catches it if the fixture stops failing (#83)."""
     bad = []
     runs = MODULE / "checks/fixtures/security.pentest-runs/fail/security/pentest/runs"
     want = {"notargets-tools-20261201T090000Z-0f01": "names no scope targets",
             "noseverity-tools-20261201T090000Z-0f02": "has no severity",
             "nohash-tools-20261201T090000Z-0f03": "scope hash at start or end missing",
-            "badschema-tools-20261201T090000Z-0f04": "schema is not pentest-run/1"}
+            "badschema-tools-20261201T090000Z-0f04": "schema is not pentest-run/1",
+            "multitarget-tools-20261201T090000Z-0f05": "names a host outside the scope: 203.0.113.9"}
     for name, needle in want.items():
         rec = json.loads((runs / f"{name}.json").read_text())
         probs = pentest_check.record_problems(rec)
