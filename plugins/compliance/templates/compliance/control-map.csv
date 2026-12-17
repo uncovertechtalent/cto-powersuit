@@ -1,431 +1,431 @@
-framework,number,title,control_id,owner,evidence,status,gap
-ISO/IEC 27001:2022,A.5.1,,,,,,
-ISO/IEC 27001:2022,A.5.2,,,,,,
-ISO/IEC 27001:2022,A.5.3,,,,,,
-ISO/IEC 27001:2022,A.5.4,,,,,,
-ISO/IEC 27001:2022,A.5.5,,,,,,
-ISO/IEC 27001:2022,A.5.6,,,,,,
-ISO/IEC 27001:2022,A.5.7,,,,,,
-ISO/IEC 27001:2022,A.5.8,,,,,,
-ISO/IEC 27001:2022,A.5.9,,,,,,
-ISO/IEC 27001:2022,A.5.10,,,,,,
-ISO/IEC 27001:2022,A.5.11,,,,,,
-ISO/IEC 27001:2022,A.5.12,,,,,,
-ISO/IEC 27001:2022,A.5.13,,,,,,
-ISO/IEC 27001:2022,A.5.14,,,,,,
-ISO/IEC 27001:2022,A.5.15,,,,,,
-ISO/IEC 27001:2022,A.5.16,,,,,,
-ISO/IEC 27001:2022,A.5.17,,,,,,
-ISO/IEC 27001:2022,A.5.18,,,,,,
-ISO/IEC 27001:2022,A.5.19,,,,,,
-ISO/IEC 27001:2022,A.5.20,,,,,,
-ISO/IEC 27001:2022,A.5.21,,,,,,
-ISO/IEC 27001:2022,A.5.22,,,,,,
-ISO/IEC 27001:2022,A.5.23,,,,,,
-ISO/IEC 27001:2022,A.5.24,,,,,,
-ISO/IEC 27001:2022,A.5.25,,,,,,
-ISO/IEC 27001:2022,A.5.26,,,,,,
-ISO/IEC 27001:2022,A.5.27,,,,,,
-ISO/IEC 27001:2022,A.5.28,,,,,,
-ISO/IEC 27001:2022,A.5.29,,,,,,
-ISO/IEC 27001:2022,A.5.30,,,,,,
-ISO/IEC 27001:2022,A.5.31,,,,,,
-ISO/IEC 27001:2022,A.5.32,,,,,,
-ISO/IEC 27001:2022,A.5.33,,,,,,
-ISO/IEC 27001:2022,A.5.34,,,,,,
-ISO/IEC 27001:2022,A.5.35,,,,,,
-ISO/IEC 27001:2022,A.5.36,,,,,,
-ISO/IEC 27001:2022,A.5.37,,,,,,
-ISO/IEC 27001:2022,A.6.1,,,,,,
-ISO/IEC 27001:2022,A.6.2,,,,,,
-ISO/IEC 27001:2022,A.6.3,,,,,,
-ISO/IEC 27001:2022,A.6.4,,,,,,
-ISO/IEC 27001:2022,A.6.5,,,,,,
-ISO/IEC 27001:2022,A.6.6,,,,,,
-ISO/IEC 27001:2022,A.6.7,,,,,,
-ISO/IEC 27001:2022,A.6.8,,,,,,
-ISO/IEC 27001:2022,A.7.1,,,,,,
-ISO/IEC 27001:2022,A.7.2,,,,,,
-ISO/IEC 27001:2022,A.7.3,,,,,,
-ISO/IEC 27001:2022,A.7.4,,,,,,
-ISO/IEC 27001:2022,A.7.5,,,,,,
-ISO/IEC 27001:2022,A.7.6,,,,,,
-ISO/IEC 27001:2022,A.7.7,,,,,,
-ISO/IEC 27001:2022,A.7.8,,,,,,
-ISO/IEC 27001:2022,A.7.9,,,,,,
-ISO/IEC 27001:2022,A.7.10,,,,,,
-ISO/IEC 27001:2022,A.7.11,,,,,,
-ISO/IEC 27001:2022,A.7.12,,,,,,
-ISO/IEC 27001:2022,A.7.13,,,,,,
-ISO/IEC 27001:2022,A.7.14,,,,,,
-ISO/IEC 27001:2022,A.8.1,,,,,,
-ISO/IEC 27001:2022,A.8.2,,,,,,
-ISO/IEC 27001:2022,A.8.3,,,,,,
-ISO/IEC 27001:2022,A.8.4,,,,,,
-ISO/IEC 27001:2022,A.8.5,,,,,,
-ISO/IEC 27001:2022,A.8.6,,,,,,
-ISO/IEC 27001:2022,A.8.7,,,,,,
-ISO/IEC 27001:2022,A.8.8,,,,,,
-ISO/IEC 27001:2022,A.8.9,,,,,,
-ISO/IEC 27001:2022,A.8.10,,,,,,
-ISO/IEC 27001:2022,A.8.11,,,,,,
-ISO/IEC 27001:2022,A.8.12,,,,,,
-ISO/IEC 27001:2022,A.8.13,,,,,,
-ISO/IEC 27001:2022,A.8.14,,,,,,
-ISO/IEC 27001:2022,A.8.15,,,,,,
-ISO/IEC 27001:2022,A.8.16,,,,,,
-ISO/IEC 27001:2022,A.8.17,,,,,,
-ISO/IEC 27001:2022,A.8.18,,,,,,
-ISO/IEC 27001:2022,A.8.19,,,,,,
-ISO/IEC 27001:2022,A.8.20,,,,,,
-ISO/IEC 27001:2022,A.8.21,,,,,,
-ISO/IEC 27001:2022,A.8.22,,,,,,
-ISO/IEC 27001:2022,A.8.23,,,,,,
-ISO/IEC 27001:2022,A.8.24,,,,,,
-ISO/IEC 27001:2022,A.8.25,,,,,,
-ISO/IEC 27001:2022,A.8.26,,,,,,
-ISO/IEC 27001:2022,A.8.27,,,,,,
-ISO/IEC 27001:2022,A.8.28,,,,,,
-ISO/IEC 27001:2022,A.8.29,,,,,,
-ISO/IEC 27001:2022,A.8.30,,,,,,
-ISO/IEC 27001:2022,A.8.31,,,,,,
-ISO/IEC 27001:2022,A.8.32,,,,,,
-ISO/IEC 27001:2022,A.8.33,,,,,,
-ISO/IEC 27001:2022,A.8.34,,,,,,
-VDA ISA <catalogue version>,<question number>,,<control id>,<owner>,<evidence link>,<status>,<gap>
-NIS2,Art 20(1),,,,,,
-NIS2,Art 20(2),,,,,,
-NIS2,Art 21(2)(a),,,,,,
-NIS2,Art 21(2)(b),,,,,,
-NIS2,Art 21(2)(c),,,,,,
-NIS2,Art 21(2)(d),,,,,,
-NIS2,Art 21(2)(e),,,,,,
-NIS2,Art 21(2)(f),,,,,,
-NIS2,Art 21(2)(g),,,,,,
-NIS2,Art 21(2)(h),,,,,,
-NIS2,Art 21(2)(i),,,,,,
-NIS2,Art 21(2)(j),,,,,,
-NIS2,Art 23,,,,,,
-GDPR,Art 5,,,,,,
-GDPR,Art 6,,,,,,
-GDPR,Art 7,,,,,,
-GDPR,Art 12,,,,,,
-GDPR,Art 13,,,,,,
-GDPR,Art 14,,,,,,
-GDPR,Art 15,,,,,,
-GDPR,Art 16,,,,,,
-GDPR,Art 17,,,,,,
-GDPR,Art 18,,,,,,
-GDPR,Art 20,,,,,,
-GDPR,Art 21,,,,,,
-GDPR,Art 25,,,,,,
-GDPR,Art 28,,,,,,
-GDPR,Art 30,,,,,,
-GDPR,Art 32,,,,,,
-GDPR,Art 33,,,,,,
-GDPR,Art 34,,,,,,
-GDPR,Art 35,,,,,,
-GDPR,Art 37,,,,,,
-GDPR,Art 44,,,,,,
-DORA,Art 26(2),,,,,,
-DORA RTS (EU) 2025/1190,Art 9(6),,,,,,
-EU AI Act,Art 4,,,,,,
-EU AI Act,Art 26,,,,,,
-ISO/IEC 42001:2023,4.1,,,,,,
-ISO/IEC 42001:2023,4.2,,,,,,
-ISO/IEC 42001:2023,4.3,,,,,,
-ISO/IEC 42001:2023,4.4,,,,,,
-ISO/IEC 42001:2023,5.1,,,,,,
-ISO/IEC 42001:2023,5.2,,,,,,
-ISO/IEC 42001:2023,5.3,,,,,,
-ISO/IEC 42001:2023,6.1.1,,,,,,
-ISO/IEC 42001:2023,6.1.2,,,,,,
-ISO/IEC 42001:2023,6.1.3,,,,,,
-ISO/IEC 42001:2023,6.1.4,,,,,,
-ISO/IEC 42001:2023,6.2,,,,,,
-ISO/IEC 42001:2023,6.3,,,,,,
-ISO/IEC 42001:2023,7.1,,,,,,
-ISO/IEC 42001:2023,7.2,,,,,,
-ISO/IEC 42001:2023,7.3,,,,,,
-ISO/IEC 42001:2023,7.4,,,,,,
-ISO/IEC 42001:2023,7.5,,,,,,
-ISO/IEC 42001:2023,8.1,,,,,,
-ISO/IEC 42001:2023,8.2,,,,,,
-ISO/IEC 42001:2023,8.3,,,,,,
-ISO/IEC 42001:2023,8.4,,,,,,
-ISO/IEC 42001:2023,9.1,,,,,,
-ISO/IEC 42001:2023,9.2,,,,,,
-ISO/IEC 42001:2023,9.3,,,,,,
-ISO/IEC 42001:2023,10.1,,,,,,
-ISO/IEC 42001:2023,10.2,,,,,,
-ISO/IEC 42001:2023,A.2.2,,,,,,
-ISO/IEC 42001:2023,A.2.3,,,,,,
-ISO/IEC 42001:2023,A.2.4,,,,,,
-ISO/IEC 42001:2023,A.3.2,,,,,,
-ISO/IEC 42001:2023,A.3.3,,,,,,
-ISO/IEC 42001:2023,A.4.2,,,,,,
-ISO/IEC 42001:2023,A.4.3,,,,,,
-ISO/IEC 42001:2023,A.4.4,,,,,,
-ISO/IEC 42001:2023,A.4.5,,,,,,
-ISO/IEC 42001:2023,A.4.6,,,,,,
-ISO/IEC 42001:2023,A.5.2,,,,,,
-ISO/IEC 42001:2023,A.5.3,,,,,,
-ISO/IEC 42001:2023,A.5.4,,,,,,
-ISO/IEC 42001:2023,A.5.5,,,,,,
-ISO/IEC 42001:2023,A.6.1.2,,,,,,
-ISO/IEC 42001:2023,A.6.1.3,,,,,,
-ISO/IEC 42001:2023,A.6.2.2,,,,,,
-ISO/IEC 42001:2023,A.6.2.3,,,,,,
-ISO/IEC 42001:2023,A.6.2.4,,,,,,
-ISO/IEC 42001:2023,A.6.2.5,,,,,,
-ISO/IEC 42001:2023,A.6.2.6,,,,,,
-ISO/IEC 42001:2023,A.6.2.7,,,,,,
-ISO/IEC 42001:2023,A.6.2.8,,,,,,
-ISO/IEC 42001:2023,A.7.2,,,,,,
-ISO/IEC 42001:2023,A.7.3,,,,,,
-ISO/IEC 42001:2023,A.7.4,,,,,,
-ISO/IEC 42001:2023,A.7.5,,,,,,
-ISO/IEC 42001:2023,A.7.6,,,,,,
-ISO/IEC 42001:2023,A.8.2,,,,,,
-ISO/IEC 42001:2023,A.8.3,,,,,,
-ISO/IEC 42001:2023,A.8.4,,,,,,
-ISO/IEC 42001:2023,A.8.5,,,,,,
-ISO/IEC 42001:2023,A.9.2,,,,,,
-ISO/IEC 42001:2023,A.9.3,,,,,,
-ISO/IEC 42001:2023,A.9.4,,,,,,
-ISO/IEC 42001:2023,A.10.2,,,,,,
-ISO/IEC 42001:2023,A.10.3,,,,,,
-ISO/IEC 42001:2023,A.10.4,,,,,,
-ISO 22301:2019,4.1,,,,,,
-ISO 22301:2019,4.2.1,,,,,,
-ISO 22301:2019,4.2.2,,,,,,
-ISO 22301:2019,4.3,,,,,,
-ISO 22301:2019,4.4,,,,,,
-ISO 22301:2019,5.1,,,,,,
-ISO 22301:2019,5.2,,,,,,
-ISO 22301:2019,5.3,,,,,,
-ISO 22301:2019,6.1.1,,,,,,
-ISO 22301:2019,6.1.2,,,,,,
-ISO 22301:2019,6.2.1,,,,,,
-ISO 22301:2019,6.2.2,,,,,,
-ISO 22301:2019,6.3,,,,,,
-ISO 22301:2019,7.1,,,,,,
-ISO 22301:2019,7.2,,,,,,
-ISO 22301:2019,7.3,,,,,,
-ISO 22301:2019,7.4,,,,,,
-ISO 22301:2019,7.5,,,,,,
-ISO 22301:2019,8.1,,,,,,
-ISO 22301:2019,8.2.1,,,,,,
-ISO 22301:2019,8.2.2,,,,,,
-ISO 22301:2019,8.2.3,,,,,,
-ISO 22301:2019,8.3,,,,,,
-ISO 22301:2019,8.3.3,,,,,,
-ISO 22301:2019,8.3.5,,,,,,
-ISO 22301:2019,8.4.1,,,,,,
-ISO 22301:2019,8.4.2,,,,,,
-ISO 22301:2019,8.4.3,,,,,,
-ISO 22301:2019,8.4.4,,,,,,
-ISO 22301:2019,8.4.5,,,,,,
-ISO 22301:2019,8.5,,,,,,
-ISO 22301:2019,8.6,,,,,,
-ISO 22301:2019,9.1,,,,,,
-ISO 22301:2019,9.2.1,,,,,,
-ISO 22301:2019,9.2.2,,,,,,
-ISO 22301:2019,9.3,,,,,,
-ISO 22301:2019,10.1,,,,,,
-ISO 22301:2019,10.2,,,,,,
-SOC 2 TSC 2017,CC1.1,,,,,,
-SOC 2 TSC 2017,CC1.2,,,,,,
-SOC 2 TSC 2017,CC1.3,,,,,,
-SOC 2 TSC 2017,CC1.4,,,,,,
-SOC 2 TSC 2017,CC1.5,,,,,,
-SOC 2 TSC 2017,CC2.1,,,,,,
-SOC 2 TSC 2017,CC2.2,,,,,,
-SOC 2 TSC 2017,CC2.3,,,,,,
-SOC 2 TSC 2017,CC3.1,,,,,,
-SOC 2 TSC 2017,CC3.2,,,,,,
-SOC 2 TSC 2017,CC3.3,,,,,,
-SOC 2 TSC 2017,CC3.4,,,,,,
-SOC 2 TSC 2017,CC4.1,,,,,,
-SOC 2 TSC 2017,CC4.2,,,,,,
-SOC 2 TSC 2017,CC5.1,,,,,,
-SOC 2 TSC 2017,CC5.2,,,,,,
-SOC 2 TSC 2017,CC5.3,,,,,,
-SOC 2 TSC 2017,CC6.1,,,,,,
-SOC 2 TSC 2017,CC6.2,,,,,,
-SOC 2 TSC 2017,CC6.3,,,,,,
-SOC 2 TSC 2017,CC6.4,,,,,,
-SOC 2 TSC 2017,CC6.5,,,,,,
-SOC 2 TSC 2017,CC6.6,,,,,,
-SOC 2 TSC 2017,CC6.7,,,,,,
-SOC 2 TSC 2017,CC6.8,,,,,,
-SOC 2 TSC 2017,CC7.1,,,,,,
-SOC 2 TSC 2017,CC7.2,,,,,,
-SOC 2 TSC 2017,CC7.3,,,,,,
-SOC 2 TSC 2017,CC7.4,,,,,,
-SOC 2 TSC 2017,CC7.5,,,,,,
-SOC 2 TSC 2017,CC8.1,,,,,,
-SOC 2 TSC 2017,CC9.1,,,,,,
-SOC 2 TSC 2017,CC9.2,,,,,,
-SOC 2 TSC 2017,A1.1,,,,,,
-SOC 2 TSC 2017,A1.2,,,,,,
-SOC 2 TSC 2017,A1.3,,,,,,
-SOC 2 TSC 2017,C1.1,,,,,,
-SOC 2 TSC 2017,C1.2,,,,,,
-SOC 2 TSC 2017,PI1.1,,,,,,
-SOC 2 TSC 2017,PI1.2,,,,,,
-SOC 2 TSC 2017,PI1.3,,,,,,
-SOC 2 TSC 2017,PI1.4,,,,,,
-SOC 2 TSC 2017,PI1.5,,,,,,
-SOC 2 TSC 2017,P1.1,,,,,,
-SOC 2 TSC 2017,P2.1,,,,,,
-SOC 2 TSC 2017,P3.1,,,,,,
-SOC 2 TSC 2017,P3.2,,,,,,
-SOC 2 TSC 2017,P4.1,,,,,,
-SOC 2 TSC 2017,P4.2,,,,,,
-SOC 2 TSC 2017,P4.3,,,,,,
-SOC 2 TSC 2017,P5.1,,,,,,
-SOC 2 TSC 2017,P5.2,,,,,,
-SOC 2 TSC 2017,P6.1,,,,,,
-SOC 2 TSC 2017,P6.2,,,,,,
-SOC 2 TSC 2017,P6.3,,,,,,
-SOC 2 TSC 2017,P6.4,,,,,,
-SOC 2 TSC 2017,P6.5,,,,,,
-SOC 2 TSC 2017,P6.6,,,,,,
-SOC 2 TSC 2017,P6.7,,,,,,
-SOC 2 TSC 2017,P7.1,,,,,,
-SOC 2 TSC 2017,P8.1,,,,,,
-NIST CSF 2.0,GV,Govern,,,,,
-NIST CSF 2.0,GV.OC,Organizational Context,,,,,
-NIST CSF 2.0,GV.OC-01,The organizational mission is understood and informs cybersecurity risk management,,,,,
-NIST CSF 2.0,GV.OC-02,"Internal and external stakeholders are understood, and their needs and expectations regarding cybersecurity risk management are understood and considered",,,,,
-NIST CSF 2.0,GV.OC-03,"Legal, regulatory, and contractual requirements regarding cybersecurity — including privacy and civil liberties obligations — are understood and managed",,,,,
-NIST CSF 2.0,GV.OC-04,"Critical objectives, capabilities, and services that external stakeholders depend on or expect from the organization are understood and communicated",,,,,
-NIST CSF 2.0,GV.OC-05,"Outcomes, capabilities, and services that the organization depends on are understood and communicated",,,,,
-NIST CSF 2.0,GV.RM,Risk Management Strategy,,,,,
-NIST CSF 2.0,GV.RM-01,Risk management objectives are established and agreed to by organizational stakeholders,,,,,
-NIST CSF 2.0,GV.RM-02,"Risk appetite and risk tolerance statements are established, communicated, and maintained",,,,,
-NIST CSF 2.0,GV.RM-03,Cybersecurity risk management activities and outcomes are included in enterprise risk management processes,,,,,
-NIST CSF 2.0,GV.RM-04,Strategic direction that describes appropriate risk response options is established and communicated,,,,,
-NIST CSF 2.0,GV.RM-05,"Lines of communication across the organization are established for cybersecurity risks, including risks from suppliers and other third parties",,,,,
-NIST CSF 2.0,GV.RM-06,"A standardized method for calculating, documenting, categorizing, and prioritizing cybersecurity risks is established and communicated",,,,,
-NIST CSF 2.0,GV.RM-07,"Strategic opportunities (i.e., positive risks) are characterized and are included in organizational cybersecurity risk discussions",,,,,
-NIST CSF 2.0,GV.RR,"Roles, Responsibilities, and Authorities",,,,,
-NIST CSF 2.0,GV.RR-01,"Organizational leadership is responsible and accountable for cybersecurity risk and fosters a culture that is risk-aware, ethical, and continually improving",,,,,
-NIST CSF 2.0,GV.RR-02,"Roles, responsibilities, and authorities related to cybersecurity risk management are established, communicated, understood, and enforced",,,,,
-NIST CSF 2.0,GV.RR-03,"Adequate resources are allocated commensurate with the cybersecurity risk strategy, roles, responsibilities, and policies",,,,,
-NIST CSF 2.0,GV.RR-04,Cybersecurity is included in human resources practices,,,,,
-NIST CSF 2.0,GV.PO,Policy,,,,,
-NIST CSF 2.0,GV.PO-01,"Policy for managing cybersecurity risks is established based on organizational context, cybersecurity strategy, and priorities and is communicated and enforced",,,,,
-NIST CSF 2.0,GV.PO-02,"Policy for managing cybersecurity risks is reviewed, updated, communicated, and enforced to reflect changes in requirements, threats, technology, and organizational mission",,,,,
-NIST CSF 2.0,GV.OV,Oversight,,,,,
-NIST CSF 2.0,GV.OV-01,Cybersecurity risk management strategy outcomes are reviewed to inform and adjust strategy and direction,,,,,
-NIST CSF 2.0,GV.OV-02,The cybersecurity risk management strategy is reviewed and adjusted to ensure coverage of organizational requirements and risks,,,,,
-NIST CSF 2.0,GV.OV-03,Organizational cybersecurity risk management performance is evaluated and reviewed for adjustments needed,,,,,
-NIST CSF 2.0,GV.SC,Cybersecurity Supply Chain Risk Management,,,,,
-NIST CSF 2.0,GV.SC-01,"A cybersecurity supply chain risk management program, strategy, objectives, policies, and processes are established and agreed to by organizational stakeholders",,,,,
-NIST CSF 2.0,GV.SC-02,"Cybersecurity roles and responsibilities for suppliers, customers, and partners are established, communicated, and coordinated internally and externally",,,,,
-NIST CSF 2.0,GV.SC-03,"Cybersecurity supply chain risk management is integrated into cybersecurity and enterprise risk management, risk assessment, and improvement processes",,,,,
-NIST CSF 2.0,GV.SC-04,Suppliers are known and prioritized by criticality,,,,,
-NIST CSF 2.0,GV.SC-05,"Requirements to address cybersecurity risks in supply chains are established, prioritized, and integrated into contracts and other types of agreements with suppliers and other relevant third parties",,,,,
-NIST CSF 2.0,GV.SC-06,Planning and due diligence are performed to reduce risks before entering into formal supplier or other third-party relationships,,,,,
-NIST CSF 2.0,GV.SC-07,"The risks posed by a supplier, their products and services, and other third parties are understood, recorded, prioritized, assessed, responded to, and monitored over the course of the relationship",,,,,
-NIST CSF 2.0,GV.SC-08,"Relevant suppliers and other third parties are included in incident planning, response, and recovery activities",,,,,
-NIST CSF 2.0,GV.SC-09,"Supply chain security practices are integrated into cybersecurity and enterprise risk management programs, and their performance is monitored throughout the technology product and service life cycle",,,,,
-NIST CSF 2.0,GV.SC-10,Cybersecurity supply chain risk management plans include provisions for activities that occur after the conclusion of a partnership or service agreement,,,,,
-NIST CSF 2.0,ID,Identify,,,,,
-NIST CSF 2.0,ID.AM,Asset Management,,,,,
-NIST CSF 2.0,ID.AM-01,Inventories of hardware managed by the organization are maintained,,,,,
-NIST CSF 2.0,ID.AM-02,"Inventories of software, services, and systems managed by the organization are maintained",,,,,
-NIST CSF 2.0,ID.AM-03,Representations of the organization’s authorized network communication and internal and external network data flows are maintained,,,,,
-NIST CSF 2.0,ID.AM-04,Inventories of services provided by suppliers are maintained,,,,,
-NIST CSF 2.0,ID.AM-05,"Assets are prioritized based on classification, criticality, resources, and impact on the mission",,,,,
-NIST CSF 2.0,ID.AM-07,Inventories of data and corresponding metadata for designated data types are maintained,,,,,
-NIST CSF 2.0,ID.AM-08,"Systems, hardware, software, services, and data are managed throughout their life cycles",,,,,
-NIST CSF 2.0,ID.RA,Risk Assessment,,,,,
-NIST CSF 2.0,ID.RA-01,"Vulnerabilities in assets are identified, validated, and recorded",,,,,
-NIST CSF 2.0,ID.RA-02,Cyber threat intelligence is received from information sharing forums and sources,,,,,
-NIST CSF 2.0,ID.RA-03,Internal and external threats to the organization are identified and recorded,,,,,
-NIST CSF 2.0,ID.RA-04,Potential impacts and likelihoods of threats exploiting vulnerabilities are identified and recorded,,,,,
-NIST CSF 2.0,ID.RA-05,"Threats, vulnerabilities, likelihoods, and impacts are used to understand inherent risk and inform risk response prioritization",,,,,
-NIST CSF 2.0,ID.RA-06,"Risk responses are chosen, prioritized, planned, tracked, and communicated",,,,,
-NIST CSF 2.0,ID.RA-07,"Changes and exceptions are managed, assessed for risk impact, recorded, and tracked",,,,,
-NIST CSF 2.0,ID.RA-08,"Processes for receiving, analyzing, and responding to vulnerability disclosures are established",,,,,
-NIST CSF 2.0,ID.RA-09,The authenticity and integrity of hardware and software are assessed prior to acquisition and use,,,,,
-NIST CSF 2.0,ID.RA-10,Critical suppliers are assessed prior to acquisition,,,,,
-NIST CSF 2.0,ID.IM,Improvement,,,,,
-NIST CSF 2.0,ID.IM-01,Improvements are identified from evaluations,,,,,
-NIST CSF 2.0,ID.IM-02,"Improvements are identified from security tests and exercises, including those done in coordination with suppliers and relevant third parties",,,,,
-NIST CSF 2.0,ID.IM-03,"Improvements are identified from execution of operational processes, procedures, and activities",,,,,
-NIST CSF 2.0,ID.IM-04,"Incident response plans and other cybersecurity plans that affect operations are established, communicated, maintained, and improved",,,,,
-NIST CSF 2.0,PR,Protect,,,,,
-NIST CSF 2.0,PR.AA,"Identity Management, Authentication, and Access Control",,,,,
-NIST CSF 2.0,PR.AA-01,"Identities and credentials for authorized users, services, and hardware are managed by the organization",,,,,
-NIST CSF 2.0,PR.AA-02,Identities are proofed and bound to credentials based on the context of interactions,,,,,
-NIST CSF 2.0,PR.AA-03,"Users, services, and hardware are authenticated",,,,,
-NIST CSF 2.0,PR.AA-04,"Identity assertions are protected, conveyed, and verified",,,,,
-NIST CSF 2.0,PR.AA-05,"Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties",,,,,
-NIST CSF 2.0,PR.AA-06,"Physical access to assets is managed, monitored, and enforced commensurate with risk",,,,,
-NIST CSF 2.0,PR.AT,Awareness and Training,,,,,
-NIST CSF 2.0,PR.AT-01,Personnel are provided with awareness and training so that they possess the knowledge and skills to perform general tasks with cybersecurity risks in mind,,,,,
-NIST CSF 2.0,PR.AT-02,Individuals in specialized roles are provided with awareness and training so that they possess the knowledge and skills to perform relevant tasks with cybersecurity risks in mind,,,,,
-NIST CSF 2.0,PR.DS,Data Security,,,,,
-NIST CSF 2.0,PR.DS-01,"The confidentiality, integrity, and availability of data-at-rest are protected",,,,,
-NIST CSF 2.0,PR.DS-02,"The confidentiality, integrity, and availability of data-in-transit are protected",,,,,
-NIST CSF 2.0,PR.DS-10,"The confidentiality, integrity, and availability of data-in-use are protected",,,,,
-NIST CSF 2.0,PR.DS-11,"Backups of data are created, protected, maintained, and tested",,,,,
-NIST CSF 2.0,PR.PS,Platform Security,,,,,
-NIST CSF 2.0,PR.PS-01,Configuration management practices are established and applied,,,,,
-NIST CSF 2.0,PR.PS-02,"Software is maintained, replaced, and removed commensurate with risk",,,,,
-NIST CSF 2.0,PR.PS-03,"Hardware is maintained, replaced, and removed commensurate with risk",,,,,
-NIST CSF 2.0,PR.PS-04,Log records are generated and made available for continuous monitoring,,,,,
-NIST CSF 2.0,PR.PS-05,Installation and execution of unauthorized software are prevented,,,,,
-NIST CSF 2.0,PR.PS-06,"Secure software development practices are integrated, and their performance is monitored throughout the software development life cycle",,,,,
-NIST CSF 2.0,PR.IR,Technology Infrastructure Resilience,,,,,
-NIST CSF 2.0,PR.IR-01,Networks and environments are protected from unauthorized logical access and usage,,,,,
-NIST CSF 2.0,PR.IR-02,The organization’s technology assets are protected from environmental threats,,,,,
-NIST CSF 2.0,PR.IR-03,Mechanisms are implemented to achieve resilience requirements in normal and adverse situations,,,,,
-NIST CSF 2.0,PR.IR-04,Adequate resource capacity to ensure availability is maintained,,,,,
-NIST CSF 2.0,DE,Detect,,,,,
-NIST CSF 2.0,DE.CM,Continuous Monitoring,,,,,
-NIST CSF 2.0,DE.CM-01,Networks and network services are monitored to find potentially adverse events,,,,,
-NIST CSF 2.0,DE.CM-02,The physical environment is monitored to find potentially adverse events,,,,,
-NIST CSF 2.0,DE.CM-03,Personnel activity and technology usage are monitored to find potentially adverse events,,,,,
-NIST CSF 2.0,DE.CM-06,External service provider activities and services are monitored to find potentially adverse events,,,,,
-NIST CSF 2.0,DE.CM-09,"Computing hardware and software, runtime environments, and their data are monitored to find potentially adverse events",,,,,
-NIST CSF 2.0,DE.AE,Adverse Event Analysis,,,,,
-NIST CSF 2.0,DE.AE-02,Potentially adverse events are analyzed to better understand associated activities,,,,,
-NIST CSF 2.0,DE.AE-03,Information is correlated from multiple sources,,,,,
-NIST CSF 2.0,DE.AE-04,The estimated impact and scope of adverse events are understood,,,,,
-NIST CSF 2.0,DE.AE-06,Information on adverse events is provided to authorized staff and tools,,,,,
-NIST CSF 2.0,DE.AE-07,Cyber threat intelligence and other contextual information are integrated into the analysis,,,,,
-NIST CSF 2.0,DE.AE-08,Incidents are declared when adverse events meet the defined incident criteria,,,,,
-NIST CSF 2.0,RS,Respond,,,,,
-NIST CSF 2.0,RS.MA,Incident Management,,,,,
-NIST CSF 2.0,RS.MA-01,The incident response plan is executed in coordination with relevant third parties once an incident is declared,,,,,
-NIST CSF 2.0,RS.MA-02,Incident reports are triaged and validated,,,,,
-NIST CSF 2.0,RS.MA-03,Incidents are categorized and prioritized,,,,,
-NIST CSF 2.0,RS.MA-04,Incidents are escalated or elevated as needed,,,,,
-NIST CSF 2.0,RS.MA-05,The criteria for initiating incident recovery are applied,,,,,
-NIST CSF 2.0,RS.AN,Incident Analysis,,,,,
-NIST CSF 2.0,RS.AN-03,Analysis is performed to establish what has taken place during an incident and the root cause of the incident,,,,,
-NIST CSF 2.0,RS.AN-06,"Actions performed during an investigation are recorded, and the records’ integrity and provenance are preserved",,,,,
-NIST CSF 2.0,RS.AN-07,"Incident data and metadata are collected, and their integrity and provenance are preserved",,,,,
-NIST CSF 2.0,RS.AN-08,An incident’s magnitude is estimated and validated,,,,,
-NIST CSF 2.0,RS.CO,Incident Response Reporting and Communication,,,,,
-NIST CSF 2.0,RS.CO-02,Internal and external stakeholders are notified of incidents,,,,,
-NIST CSF 2.0,RS.CO-03,Information is shared with designated internal and external stakeholders,,,,,
-NIST CSF 2.0,RS.MI,Incident Mitigation,,,,,
-NIST CSF 2.0,RS.MI-01,Incidents are contained,,,,,
-NIST CSF 2.0,RS.MI-02,Incidents are eradicated,,,,,
-NIST CSF 2.0,RC,Recover,,,,,
-NIST CSF 2.0,RC.RP,Incident Recovery Plan Execution,,,,,
-NIST CSF 2.0,RC.RP-01,The recovery portion of the incident response plan is executed once initiated from the incident response process,,,,,
-NIST CSF 2.0,RC.RP-02,"Recovery actions are selected, scoped, prioritized, and performed",,,,,
-NIST CSF 2.0,RC.RP-03,The integrity of backups and other restoration assets is verified before using them for restoration,,,,,
-NIST CSF 2.0,RC.RP-04,Critical mission functions and cybersecurity risk management are considered to establish post-incident operational norms,,,,,
-NIST CSF 2.0,RC.RP-05,"The integrity of restored assets is verified, systems and services are restored, and normal operating status is confirmed",,,,,
-NIST CSF 2.0,RC.RP-06,"The end of incident recovery is declared based on criteria, and incident-related documentation is completed",,,,,
-NIST CSF 2.0,RC.CO,Incident Recovery Communication,,,,,
-NIST CSF 2.0,RC.CO-03,Recovery activities and progress in restoring operational capabilities are communicated to designated internal and external stakeholders,,,,,
-NIST CSF 2.0,RC.CO-04,Public updates on incident recovery are shared using approved methods and messaging,,,,,
+framework,number,title,control_id,owner,evidence,status,gap,case,origin
+ISO/IEC 27001:2022,A.5.1,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.2,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.3,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.4,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.5,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.6,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.7,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.8,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.9,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.10,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.11,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.12,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.13,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.14,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.15,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.16,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.17,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.18,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.19,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.20,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.21,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.22,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.23,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.24,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.25,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.26,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.27,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.28,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.29,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.30,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.31,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.32,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.33,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.34,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.35,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.36,,,,,,,,not checked
+ISO/IEC 27001:2022,A.5.37,,,,,,,,not checked
+ISO/IEC 27001:2022,A.6.1,,,,,,,,not checked
+ISO/IEC 27001:2022,A.6.2,,,,,,,,not checked
+ISO/IEC 27001:2022,A.6.3,,,,,,,,not checked
+ISO/IEC 27001:2022,A.6.4,,,,,,,,not checked
+ISO/IEC 27001:2022,A.6.5,,,,,,,,not checked
+ISO/IEC 27001:2022,A.6.6,,,,,,,,not checked
+ISO/IEC 27001:2022,A.6.7,,,,,,,,not checked
+ISO/IEC 27001:2022,A.6.8,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.1,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.2,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.3,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.4,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.5,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.6,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.7,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.8,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.9,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.10,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.11,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.12,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.13,,,,,,,,not checked
+ISO/IEC 27001:2022,A.7.14,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.1,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.2,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.3,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.4,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.5,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.6,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.7,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.8,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.9,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.10,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.11,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.12,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.13,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.14,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.15,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.16,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.17,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.18,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.19,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.20,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.21,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.22,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.23,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.24,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.25,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.26,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.27,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.28,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.29,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.30,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.31,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.32,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.33,,,,,,,,not checked
+ISO/IEC 27001:2022,A.8.34,,,,,,,,not checked
+VDA ISA <catalogue version>,<question number>,,<control id>,<owner>,<evidence link>,<status>,<gap>,,not checked
+NIS2,Art 20(1),,,,,,,,not named
+NIS2,Art 20(2),,,,,,,,not named
+NIS2,Art 21(2)(a),,,,,,,,not named
+NIS2,Art 21(2)(b),,,,,,,,not named
+NIS2,Art 21(2)(c),,,,,,,,not named
+NIS2,Art 21(2)(d),,,,,,,,not named
+NIS2,Art 21(2)(e),,,,,,,,not named
+NIS2,Art 21(2)(f),,,,,,,,not named
+NIS2,Art 21(2)(g),,,,,,,,not named
+NIS2,Art 21(2)(h),,,,,,,,not named
+NIS2,Art 21(2)(i),,,,,,,,not named
+NIS2,Art 21(2)(j),,,,,,,,not named
+NIS2,Art 23,,,,,,,,not named
+GDPR,Art 5,,,,,,,,not named
+GDPR,Art 6,,,,,,,,not named
+GDPR,Art 7,,,,,,,,not named
+GDPR,Art 12,,,,,,,,not named
+GDPR,Art 13,,,,,,,,not named
+GDPR,Art 14,,,,,,,,not named
+GDPR,Art 15,,,,,,,,not named
+GDPR,Art 16,,,,,,,,not named
+GDPR,Art 17,,,,,,,,not named
+GDPR,Art 18,,,,,,,,not named
+GDPR,Art 20,,,,,,,,not named
+GDPR,Art 21,,,,,,,,not named
+GDPR,Art 25,,,,,,,,not named
+GDPR,Art 28,,,,,,,,not named
+GDPR,Art 30,,,,,,,,not named
+GDPR,Art 32,,,,,,,"Vastaamo, Finland, 2018 to 2021: therapy notes stolen, patients blackmailed. The company went bankrupt.",not named: the case began in the year the rule took effect
+GDPR,Art 33,,,,,,,"Booking.com, Netherlands, 2019: told the authority about a breach 22 days too late. Fine of EUR 475,000.",not named: the case is later than the rule
+GDPR,Art 34,,,,,,,,not named
+GDPR,Art 35,,,,,,,,not named
+GDPR,Art 37,,,,,,,,not named
+GDPR,Art 44,,,,,,,,not named
+DORA,Art 26(2),,,,,,,,not named
+DORA RTS (EU) 2025/1190,Art 9(6),,,,,,,,not named
+EU AI Act,Art 4,,,,,,,,not named
+EU AI Act,Art 26,,,,,,,"Air Canada, 2024: its chatbot gave wrong advice on a refund, and a tribunal held the airline responsible. Nearest number only: Art 26 covers high-risk systems.",not named
+ISO/IEC 42001:2023,4.1,,,,,,,,not checked
+ISO/IEC 42001:2023,4.2,,,,,,,,not checked
+ISO/IEC 42001:2023,4.3,,,,,,,,not checked
+ISO/IEC 42001:2023,4.4,,,,,,,,not checked
+ISO/IEC 42001:2023,5.1,,,,,,,,not checked
+ISO/IEC 42001:2023,5.2,,,,,,,,not checked
+ISO/IEC 42001:2023,5.3,,,,,,,,not checked
+ISO/IEC 42001:2023,6.1.1,,,,,,,,not checked
+ISO/IEC 42001:2023,6.1.2,,,,,,,,not checked
+ISO/IEC 42001:2023,6.1.3,,,,,,,,not checked
+ISO/IEC 42001:2023,6.1.4,,,,,,,,not checked
+ISO/IEC 42001:2023,6.2,,,,,,,,not checked
+ISO/IEC 42001:2023,6.3,,,,,,,,not checked
+ISO/IEC 42001:2023,7.1,,,,,,,,not checked
+ISO/IEC 42001:2023,7.2,,,,,,,,not checked
+ISO/IEC 42001:2023,7.3,,,,,,,,not checked
+ISO/IEC 42001:2023,7.4,,,,,,,,not checked
+ISO/IEC 42001:2023,7.5,,,,,,,,not checked
+ISO/IEC 42001:2023,8.1,,,,,,,,not checked
+ISO/IEC 42001:2023,8.2,,,,,,,,not checked
+ISO/IEC 42001:2023,8.3,,,,,,,,not checked
+ISO/IEC 42001:2023,8.4,,,,,,,,not checked
+ISO/IEC 42001:2023,9.1,,,,,,,,not checked
+ISO/IEC 42001:2023,9.2,,,,,,,,not checked
+ISO/IEC 42001:2023,9.3,,,,,,,,not checked
+ISO/IEC 42001:2023,10.1,,,,,,,,not checked
+ISO/IEC 42001:2023,10.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.2.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.2.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.2.4,,,,,,,,not checked
+ISO/IEC 42001:2023,A.3.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.3.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.4.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.4.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.4.4,,,,,,,,not checked
+ISO/IEC 42001:2023,A.4.5,,,,,,,,not checked
+ISO/IEC 42001:2023,A.4.6,,,,,,,,not checked
+ISO/IEC 42001:2023,A.5.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.5.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.5.4,,,,,,,,not checked
+ISO/IEC 42001:2023,A.5.5,,,,,,,,not checked
+ISO/IEC 42001:2023,A.6.1.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.6.1.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.6.2.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.6.2.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.6.2.4,,,,,,,,not checked
+ISO/IEC 42001:2023,A.6.2.5,,,,,,,,not checked
+ISO/IEC 42001:2023,A.6.2.6,,,,,,,,not checked
+ISO/IEC 42001:2023,A.6.2.7,,,,,,,,not checked
+ISO/IEC 42001:2023,A.6.2.8,,,,,,,,not checked
+ISO/IEC 42001:2023,A.7.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.7.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.7.4,,,,,,,,not checked
+ISO/IEC 42001:2023,A.7.5,,,,,,,,not checked
+ISO/IEC 42001:2023,A.7.6,,,,,,,,not checked
+ISO/IEC 42001:2023,A.8.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.8.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.8.4,,,,,,,,not checked
+ISO/IEC 42001:2023,A.8.5,,,,,,,,not checked
+ISO/IEC 42001:2023,A.9.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.9.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.9.4,,,,,,,,not checked
+ISO/IEC 42001:2023,A.10.2,,,,,,,,not checked
+ISO/IEC 42001:2023,A.10.3,,,,,,,,not checked
+ISO/IEC 42001:2023,A.10.4,,,,,,,,not checked
+ISO 22301:2019,4.1,,,,,,,,not checked
+ISO 22301:2019,4.2.1,,,,,,,,not checked
+ISO 22301:2019,4.2.2,,,,,,,,not checked
+ISO 22301:2019,4.3,,,,,,,,not checked
+ISO 22301:2019,4.4,,,,,,,,not checked
+ISO 22301:2019,5.1,,,,,,,,not checked
+ISO 22301:2019,5.2,,,,,,,,not checked
+ISO 22301:2019,5.3,,,,,,,,not checked
+ISO 22301:2019,6.1.1,,,,,,,,not checked
+ISO 22301:2019,6.1.2,,,,,,,,not checked
+ISO 22301:2019,6.2.1,,,,,,,,not checked
+ISO 22301:2019,6.2.2,,,,,,,,not checked
+ISO 22301:2019,6.3,,,,,,,,not checked
+ISO 22301:2019,7.1,,,,,,,,not checked
+ISO 22301:2019,7.2,,,,,,,,not checked
+ISO 22301:2019,7.3,,,,,,,,not checked
+ISO 22301:2019,7.4,,,,,,,,not checked
+ISO 22301:2019,7.5,,,,,,,,not checked
+ISO 22301:2019,8.1,,,,,,,,not checked
+ISO 22301:2019,8.2.1,,,,,,,,not checked
+ISO 22301:2019,8.2.2,,,,,,,,not checked
+ISO 22301:2019,8.2.3,,,,,,,,not checked
+ISO 22301:2019,8.3,,,,,,,,not checked
+ISO 22301:2019,8.3.3,,,,,,,,not checked
+ISO 22301:2019,8.3.5,,,,,,,,not checked
+ISO 22301:2019,8.4.1,,,,,,,,not checked
+ISO 22301:2019,8.4.2,,,,,,,,not checked
+ISO 22301:2019,8.4.3,,,,,,,,not checked
+ISO 22301:2019,8.4.4,,,,,,,,not checked
+ISO 22301:2019,8.4.5,,,,,,,,not checked
+ISO 22301:2019,8.5,,,,,,,,not checked
+ISO 22301:2019,8.6,,,,,,,,not checked
+ISO 22301:2019,9.1,,,,,,,,not checked
+ISO 22301:2019,9.2.1,,,,,,,,not checked
+ISO 22301:2019,9.2.2,,,,,,,,not checked
+ISO 22301:2019,9.3,,,,,,,,not checked
+ISO 22301:2019,10.1,,,,,,,,not checked
+ISO 22301:2019,10.2,,,,,,,,not checked
+SOC 2 TSC 2017,CC1.1,,,,,,,,not checked
+SOC 2 TSC 2017,CC1.2,,,,,,,,not checked
+SOC 2 TSC 2017,CC1.3,,,,,,,,not checked
+SOC 2 TSC 2017,CC1.4,,,,,,,,not checked
+SOC 2 TSC 2017,CC1.5,,,,,,,,not checked
+SOC 2 TSC 2017,CC2.1,,,,,,,,not checked
+SOC 2 TSC 2017,CC2.2,,,,,,,,not checked
+SOC 2 TSC 2017,CC2.3,,,,,,,,not checked
+SOC 2 TSC 2017,CC3.1,,,,,,,,not checked
+SOC 2 TSC 2017,CC3.2,,,,,,,,not checked
+SOC 2 TSC 2017,CC3.3,,,,,,,,not checked
+SOC 2 TSC 2017,CC3.4,,,,,,,,not checked
+SOC 2 TSC 2017,CC4.1,,,,,,,,not checked
+SOC 2 TSC 2017,CC4.2,,,,,,,,not checked
+SOC 2 TSC 2017,CC5.1,,,,,,,,not checked
+SOC 2 TSC 2017,CC5.2,,,,,,,,not checked
+SOC 2 TSC 2017,CC5.3,,,,,,,,not checked
+SOC 2 TSC 2017,CC6.1,,,,,,,,not checked
+SOC 2 TSC 2017,CC6.2,,,,,,,,not checked
+SOC 2 TSC 2017,CC6.3,,,,,,,,not checked
+SOC 2 TSC 2017,CC6.4,,,,,,,,not checked
+SOC 2 TSC 2017,CC6.5,,,,,,,,not checked
+SOC 2 TSC 2017,CC6.6,,,,,,,,not checked
+SOC 2 TSC 2017,CC6.7,,,,,,,,not checked
+SOC 2 TSC 2017,CC6.8,,,,,,,,not checked
+SOC 2 TSC 2017,CC7.1,,,,,,,,not checked
+SOC 2 TSC 2017,CC7.2,,,,,,,,not checked
+SOC 2 TSC 2017,CC7.3,,,,,,,,not checked
+SOC 2 TSC 2017,CC7.4,,,,,,,,not checked
+SOC 2 TSC 2017,CC7.5,,,,,,,,not checked
+SOC 2 TSC 2017,CC8.1,,,,,,,,not checked
+SOC 2 TSC 2017,CC9.1,,,,,,,,not checked
+SOC 2 TSC 2017,CC9.2,,,,,,,,not checked
+SOC 2 TSC 2017,A1.1,,,,,,,,not checked
+SOC 2 TSC 2017,A1.2,,,,,,,,not checked
+SOC 2 TSC 2017,A1.3,,,,,,,,not checked
+SOC 2 TSC 2017,C1.1,,,,,,,,not checked
+SOC 2 TSC 2017,C1.2,,,,,,,,not checked
+SOC 2 TSC 2017,PI1.1,,,,,,,,not checked
+SOC 2 TSC 2017,PI1.2,,,,,,,,not checked
+SOC 2 TSC 2017,PI1.3,,,,,,,,not checked
+SOC 2 TSC 2017,PI1.4,,,,,,,,not checked
+SOC 2 TSC 2017,PI1.5,,,,,,,,not checked
+SOC 2 TSC 2017,P1.1,,,,,,,,not checked
+SOC 2 TSC 2017,P2.1,,,,,,,,not checked
+SOC 2 TSC 2017,P3.1,,,,,,,,not checked
+SOC 2 TSC 2017,P3.2,,,,,,,,not checked
+SOC 2 TSC 2017,P4.1,,,,,,,,not checked
+SOC 2 TSC 2017,P4.2,,,,,,,,not checked
+SOC 2 TSC 2017,P4.3,,,,,,,,not checked
+SOC 2 TSC 2017,P5.1,,,,,,,,not checked
+SOC 2 TSC 2017,P5.2,,,,,,,,not checked
+SOC 2 TSC 2017,P6.1,,,,,,,,not checked
+SOC 2 TSC 2017,P6.2,,,,,,,,not checked
+SOC 2 TSC 2017,P6.3,,,,,,,,not checked
+SOC 2 TSC 2017,P6.4,,,,,,,,not checked
+SOC 2 TSC 2017,P6.5,,,,,,,,not checked
+SOC 2 TSC 2017,P6.6,,,,,,,,not checked
+SOC 2 TSC 2017,P6.7,,,,,,,,not checked
+SOC 2 TSC 2017,P7.1,,,,,,,,not checked
+SOC 2 TSC 2017,P8.1,,,,,,,,not checked
+NIST CSF 2.0,GV,Govern,,,,,,,not named
+NIST CSF 2.0,GV.OC,Organizational Context,,,,,,,not named
+NIST CSF 2.0,GV.OC-01,The organizational mission is understood and informs cybersecurity risk management,,,,,,,not named
+NIST CSF 2.0,GV.OC-02,"Internal and external stakeholders are understood, and their needs and expectations regarding cybersecurity risk management are understood and considered",,,,,,,not named
+NIST CSF 2.0,GV.OC-03,"Legal, regulatory, and contractual requirements regarding cybersecurity — including privacy and civil liberties obligations — are understood and managed",,,,,,,not named
+NIST CSF 2.0,GV.OC-04,"Critical objectives, capabilities, and services that external stakeholders depend on or expect from the organization are understood and communicated",,,,,,,not named
+NIST CSF 2.0,GV.OC-05,"Outcomes, capabilities, and services that the organization depends on are understood and communicated",,,,,,,not named
+NIST CSF 2.0,GV.RM,Risk Management Strategy,,,,,,,not named
+NIST CSF 2.0,GV.RM-01,Risk management objectives are established and agreed to by organizational stakeholders,,,,,,,not named
+NIST CSF 2.0,GV.RM-02,"Risk appetite and risk tolerance statements are established, communicated, and maintained",,,,,,,not named
+NIST CSF 2.0,GV.RM-03,Cybersecurity risk management activities and outcomes are included in enterprise risk management processes,,,,,,,not named
+NIST CSF 2.0,GV.RM-04,Strategic direction that describes appropriate risk response options is established and communicated,,,,,,,not named
+NIST CSF 2.0,GV.RM-05,"Lines of communication across the organization are established for cybersecurity risks, including risks from suppliers and other third parties",,,,,,,not named
+NIST CSF 2.0,GV.RM-06,"A standardized method for calculating, documenting, categorizing, and prioritizing cybersecurity risks is established and communicated",,,,,,,not named
+NIST CSF 2.0,GV.RM-07,"Strategic opportunities (i.e., positive risks) are characterized and are included in organizational cybersecurity risk discussions",,,,,,,not named
+NIST CSF 2.0,GV.RR,"Roles, Responsibilities, and Authorities",,,,,,,not named
+NIST CSF 2.0,GV.RR-01,"Organizational leadership is responsible and accountable for cybersecurity risk and fosters a culture that is risk-aware, ethical, and continually improving",,,,,,,not named
+NIST CSF 2.0,GV.RR-02,"Roles, responsibilities, and authorities related to cybersecurity risk management are established, communicated, understood, and enforced",,,,,,,not named
+NIST CSF 2.0,GV.RR-03,"Adequate resources are allocated commensurate with the cybersecurity risk strategy, roles, responsibilities, and policies",,,,,,,not named
+NIST CSF 2.0,GV.RR-04,Cybersecurity is included in human resources practices,,,,,,,not named
+NIST CSF 2.0,GV.PO,Policy,,,,,,,not named
+NIST CSF 2.0,GV.PO-01,"Policy for managing cybersecurity risks is established based on organizational context, cybersecurity strategy, and priorities and is communicated and enforced",,,,,,,not named
+NIST CSF 2.0,GV.PO-02,"Policy for managing cybersecurity risks is reviewed, updated, communicated, and enforced to reflect changes in requirements, threats, technology, and organizational mission",,,,,,,not named
+NIST CSF 2.0,GV.OV,Oversight,,,,,,,not named
+NIST CSF 2.0,GV.OV-01,Cybersecurity risk management strategy outcomes are reviewed to inform and adjust strategy and direction,,,,,,,not named
+NIST CSF 2.0,GV.OV-02,The cybersecurity risk management strategy is reviewed and adjusted to ensure coverage of organizational requirements and risks,,,,,,,not named
+NIST CSF 2.0,GV.OV-03,Organizational cybersecurity risk management performance is evaluated and reviewed for adjustments needed,,,,,,,not named
+NIST CSF 2.0,GV.SC,Cybersecurity Supply Chain Risk Management,,,,,,,not named
+NIST CSF 2.0,GV.SC-01,"A cybersecurity supply chain risk management program, strategy, objectives, policies, and processes are established and agreed to by organizational stakeholders",,,,,,,not named
+NIST CSF 2.0,GV.SC-02,"Cybersecurity roles and responsibilities for suppliers, customers, and partners are established, communicated, and coordinated internally and externally",,,,,,,not named
+NIST CSF 2.0,GV.SC-03,"Cybersecurity supply chain risk management is integrated into cybersecurity and enterprise risk management, risk assessment, and improvement processes",,,,,,,not named
+NIST CSF 2.0,GV.SC-04,Suppliers are known and prioritized by criticality,,,,,,,not named
+NIST CSF 2.0,GV.SC-05,"Requirements to address cybersecurity risks in supply chains are established, prioritized, and integrated into contracts and other types of agreements with suppliers and other relevant third parties",,,,,,,not named
+NIST CSF 2.0,GV.SC-06,Planning and due diligence are performed to reduce risks before entering into formal supplier or other third-party relationships,,,,,,,not named
+NIST CSF 2.0,GV.SC-07,"The risks posed by a supplier, their products and services, and other third parties are understood, recorded, prioritized, assessed, responded to, and monitored over the course of the relationship",,,,,,"Marks & Spencer, UK, 2025: attackers tricked somebody at an outside firm that had access. About GBP 300 million in profit.",not named
+NIST CSF 2.0,GV.SC-08,"Relevant suppliers and other third parties are included in incident planning, response, and recovery activities",,,,,,,not named
+NIST CSF 2.0,GV.SC-09,"Supply chain security practices are integrated into cybersecurity and enterprise risk management programs, and their performance is monitored throughout the technology product and service life cycle",,,,,,,not named
+NIST CSF 2.0,GV.SC-10,Cybersecurity supply chain risk management plans include provisions for activities that occur after the conclusion of a partnership or service agreement,,,,,,,not named
+NIST CSF 2.0,ID,Identify,,,,,,,not named
+NIST CSF 2.0,ID.AM,Asset Management,,,,,,,not named
+NIST CSF 2.0,ID.AM-01,Inventories of hardware managed by the organization are maintained,,,,,,,not named
+NIST CSF 2.0,ID.AM-02,"Inventories of software, services, and systems managed by the organization are maintained",,,,,,,not named
+NIST CSF 2.0,ID.AM-03,Representations of the organization’s authorized network communication and internal and external network data flows are maintained,,,,,,,not named
+NIST CSF 2.0,ID.AM-04,Inventories of services provided by suppliers are maintained,,,,,,,not named
+NIST CSF 2.0,ID.AM-05,"Assets are prioritized based on classification, criticality, resources, and impact on the mission",,,,,,,not named
+NIST CSF 2.0,ID.AM-07,Inventories of data and corresponding metadata for designated data types are maintained,,,,,,,not named
+NIST CSF 2.0,ID.AM-08,"Systems, hardware, software, services, and data are managed throughout their life cycles",,,,,,,not named
+NIST CSF 2.0,ID.RA,Risk Assessment,,,,,,,not named
+NIST CSF 2.0,ID.RA-01,"Vulnerabilities in assets are identified, validated, and recorded",,,,,,,not named
+NIST CSF 2.0,ID.RA-02,Cyber threat intelligence is received from information sharing forums and sources,,,,,,,not named
+NIST CSF 2.0,ID.RA-03,Internal and external threats to the organization are identified and recorded,,,,,,,not named
+NIST CSF 2.0,ID.RA-04,Potential impacts and likelihoods of threats exploiting vulnerabilities are identified and recorded,,,,,,,not named
+NIST CSF 2.0,ID.RA-05,"Threats, vulnerabilities, likelihoods, and impacts are used to understand inherent risk and inform risk response prioritization",,,,,,,not named
+NIST CSF 2.0,ID.RA-06,"Risk responses are chosen, prioritized, planned, tracked, and communicated",,,,,,,not named
+NIST CSF 2.0,ID.RA-07,"Changes and exceptions are managed, assessed for risk impact, recorded, and tracked",,,,,,"Knight Capital, US, 2012: one of eight servers missed an update and ran old code. A loss of USD 460 million.",not named
+NIST CSF 2.0,ID.RA-08,"Processes for receiving, analyzing, and responding to vulnerability disclosures are established",,,,,,,not named
+NIST CSF 2.0,ID.RA-09,The authenticity and integrity of hardware and software are assessed prior to acquisition and use,,,,,,,not named
+NIST CSF 2.0,ID.RA-10,Critical suppliers are assessed prior to acquisition,,,,,,,not named
+NIST CSF 2.0,ID.IM,Improvement,,,,,,,not named
+NIST CSF 2.0,ID.IM-01,Improvements are identified from evaluations,,,,,,"Enron, US, 2001: controls existed and were not properly carried out. Bankruptcy, more than 4,000 jobs.","proven: US Sarbanes-Oxley Act, 2002, section 404, a yearly check whether controls work. It covers financial reporting only, so it is narrower than this rule"
+NIST CSF 2.0,ID.IM-02,"Improvements are identified from security tests and exercises, including those done in coordination with suppliers and relevant third parties",,,,,,,not named
+NIST CSF 2.0,ID.IM-03,"Improvements are identified from execution of operational processes, procedures, and activities",,,,,,,not named
+NIST CSF 2.0,ID.IM-04,"Incident response plans and other cybersecurity plans that affect operations are established, communicated, maintained, and improved",,,,,,"ZEGO, Germany, 2026: almost six weeks without production after an attack, then an insolvency filing. Jaguar Land Rover, UK, 2025: five weeks without production.",not named
+NIST CSF 2.0,PR,Protect,,,,,,,not named
+NIST CSF 2.0,PR.AA,"Identity Management, Authentication, and Access Control",,,,,,,not named
+NIST CSF 2.0,PR.AA-01,"Identities and credentials for authorized users, services, and hardware are managed by the organization",,,,,,"NCS, Singapore, 2023: four months after his last day a dismissed employee could still sign in as administrator. 180 test servers deleted.",not named
+NIST CSF 2.0,PR.AA-02,Identities are proofed and bound to credentials based on the context of interactions,,,,,,,not named
+NIST CSF 2.0,PR.AA-03,"Users, services, and hardware are authenticated",,,,,,"KNP, UK, 2023: hackers got in, it is believed through a guessed password. Three months later the group went into administration.",not named
+NIST CSF 2.0,PR.AA-04,"Identity assertions are protected, conveyed, and verified",,,,,,,not named
+NIST CSF 2.0,PR.AA-05,"Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties",,,,,,"Colonial Pipeline, US, 2021: hackers came in through remote access that was not meant to be in use. The pipeline shut down.","proven: US pipeline security directives, made after the attack. Since July 2022 they demand controls against unauthorized access"
+NIST CSF 2.0,PR.AA-06,"Physical access to assets is managed, monitored, and enforced commensurate with risk",,,,,,,not named
+NIST CSF 2.0,PR.AT,Awareness and Training,,,,,,,not named
+NIST CSF 2.0,PR.AT-01,Personnel are provided with awareness and training so that they possess the knowledge and skills to perform general tasks with cybersecurity risks in mind,,,,,,"Arup, UK and Hong Kong, 2024: an employee paid out USD 25 million after a video call with faked colleagues.",not named
+NIST CSF 2.0,PR.AT-02,Individuals in specialized roles are provided with awareness and training so that they possess the knowledge and skills to perform relevant tasks with cybersecurity risks in mind,,,,,,,not named
+NIST CSF 2.0,PR.DS,Data Security,,,,,,,not named
+NIST CSF 2.0,PR.DS-01,"The confidentiality, integrity, and availability of data-at-rest are protected",,,,,,,not named
+NIST CSF 2.0,PR.DS-02,"The confidentiality, integrity, and availability of data-in-transit are protected",,,,,,,not named
+NIST CSF 2.0,PR.DS-10,"The confidentiality, integrity, and availability of data-in-use are protected",,,,,,,not named
+NIST CSF 2.0,PR.DS-11,"Backups of data are created, protected, maintained, and tested",,,,,,"GitLab, 2017: nobody owned the backups, so nobody had tested them; about six hours of data lost. CloudNordic, Denmark, 2023: attackers reached the systems and the backups together; most customers lost all their data there.",not named
+NIST CSF 2.0,PR.PS,Platform Security,,,,,,,not named
+NIST CSF 2.0,PR.PS-01,Configuration management practices are established and applied,,,,,,,not named
+NIST CSF 2.0,PR.PS-02,"Software is maintained, replaced, and removed commensurate with risk",,,,,,"Equifax, US, 2017: a known hole stayed open. Data of 148 million people.",not named
+NIST CSF 2.0,PR.PS-03,"Hardware is maintained, replaced, and removed commensurate with risk",,,,,,,not named
+NIST CSF 2.0,PR.PS-04,Log records are generated and made available for continuous monitoring,,,,,,,not named
+NIST CSF 2.0,PR.PS-05,Installation and execution of unauthorized software are prevented,,,,,,,not named
+NIST CSF 2.0,PR.PS-06,"Secure software development practices are integrated, and their performance is monitored throughout the software development life cycle",,,,,,,not named
+NIST CSF 2.0,PR.IR,Technology Infrastructure Resilience,,,,,,,not named
+NIST CSF 2.0,PR.IR-01,Networks and environments are protected from unauthorized logical access and usage,,,,,,,not named
+NIST CSF 2.0,PR.IR-02,The organization’s technology assets are protected from environmental threats,,,,,,,not named
+NIST CSF 2.0,PR.IR-03,Mechanisms are implemented to achieve resilience requirements in normal and adverse situations,,,,,,,not named
+NIST CSF 2.0,PR.IR-04,Adequate resource capacity to ensure availability is maintained,,,,,,,not named
+NIST CSF 2.0,DE,Detect,,,,,,,not named
+NIST CSF 2.0,DE.CM,Continuous Monitoring,,,,,,,not named
+NIST CSF 2.0,DE.CM-01,Networks and network services are monitored to find potentially adverse events,,,,,,,not named
+NIST CSF 2.0,DE.CM-02,The physical environment is monitored to find potentially adverse events,,,,,,,not named
+NIST CSF 2.0,DE.CM-03,Personnel activity and technology usage are monitored to find potentially adverse events,,,,,,,not named
+NIST CSF 2.0,DE.CM-06,External service provider activities and services are monitored to find potentially adverse events,,,,,,,not named
+NIST CSF 2.0,DE.CM-09,"Computing hardware and software, runtime environments, and their data are monitored to find potentially adverse events",,,,,,,not named
+NIST CSF 2.0,DE.AE,Adverse Event Analysis,,,,,,,not named
+NIST CSF 2.0,DE.AE-02,Potentially adverse events are analyzed to better understand associated activities,,,,,,,not named
+NIST CSF 2.0,DE.AE-03,Information is correlated from multiple sources,,,,,,,not named
+NIST CSF 2.0,DE.AE-04,The estimated impact and scope of adverse events are understood,,,,,,,not named
+NIST CSF 2.0,DE.AE-06,Information on adverse events is provided to authorized staff and tools,,,,,,,not named
+NIST CSF 2.0,DE.AE-07,Cyber threat intelligence and other contextual information are integrated into the analysis,,,,,,,not named
+NIST CSF 2.0,DE.AE-08,Incidents are declared when adverse events meet the defined incident criteria,,,,,,,not named
+NIST CSF 2.0,RS,Respond,,,,,,,not named
+NIST CSF 2.0,RS.MA,Incident Management,,,,,,,not named
+NIST CSF 2.0,RS.MA-01,The incident response plan is executed in coordination with relevant third parties once an incident is declared,,,,,,,not named
+NIST CSF 2.0,RS.MA-02,Incident reports are triaged and validated,,,,,,,not named
+NIST CSF 2.0,RS.MA-03,Incidents are categorized and prioritized,,,,,,,not named
+NIST CSF 2.0,RS.MA-04,Incidents are escalated or elevated as needed,,,,,,,not named
+NIST CSF 2.0,RS.MA-05,The criteria for initiating incident recovery are applied,,,,,,,not named
+NIST CSF 2.0,RS.AN,Incident Analysis,,,,,,,not named
+NIST CSF 2.0,RS.AN-03,Analysis is performed to establish what has taken place during an incident and the root cause of the incident,,,,,,,not named
+NIST CSF 2.0,RS.AN-06,"Actions performed during an investigation are recorded, and the records’ integrity and provenance are preserved",,,,,,,not named
+NIST CSF 2.0,RS.AN-07,"Incident data and metadata are collected, and their integrity and provenance are preserved",,,,,,,not named
+NIST CSF 2.0,RS.AN-08,An incident’s magnitude is estimated and validated,,,,,,,not named
+NIST CSF 2.0,RS.CO,Incident Response Reporting and Communication,,,,,,,not named
+NIST CSF 2.0,RS.CO-02,Internal and external stakeholders are notified of incidents,,,,,,,not named
+NIST CSF 2.0,RS.CO-03,Information is shared with designated internal and external stakeholders,,,,,,,not named
+NIST CSF 2.0,RS.MI,Incident Mitigation,,,,,,,not named
+NIST CSF 2.0,RS.MI-01,Incidents are contained,,,,,,,not named
+NIST CSF 2.0,RS.MI-02,Incidents are eradicated,,,,,,,not named
+NIST CSF 2.0,RC,Recover,,,,,,,not named
+NIST CSF 2.0,RC.RP,Incident Recovery Plan Execution,,,,,,,not named
+NIST CSF 2.0,RC.RP-01,The recovery portion of the incident response plan is executed once initiated from the incident response process,,,,,,,not named
+NIST CSF 2.0,RC.RP-02,"Recovery actions are selected, scoped, prioritized, and performed",,,,,,,not named
+NIST CSF 2.0,RC.RP-03,The integrity of backups and other restoration assets is verified before using them for restoration,,,,,,,not named
+NIST CSF 2.0,RC.RP-04,Critical mission functions and cybersecurity risk management are considered to establish post-incident operational norms,,,,,,,not named
+NIST CSF 2.0,RC.RP-05,"The integrity of restored assets is verified, systems and services are restored, and normal operating status is confirmed",,,,,,,not named
+NIST CSF 2.0,RC.RP-06,"The end of incident recovery is declared based on criteria, and incident-related documentation is completed",,,,,,,not named
+NIST CSF 2.0,RC.CO,Incident Recovery Communication,,,,,,,not named
+NIST CSF 2.0,RC.CO-03,Recovery activities and progress in restoring operational capabilities are communicated to designated internal and external stakeholders,,,,,,,not named
+NIST CSF 2.0,RC.CO-04,Public updates on incident recovery are shared using approved methods and messaging,,,,,,,not named
