@@ -703,6 +703,22 @@ class Reindex(Case):
             self.assertIn("not there", cn.reindex(self.vault))
         self.assertRegex(script.read_text(encoding="utf-8"), r'@cli.command\(\)\n(?:@click.*\n)*@click.option\("--background"[^\n]*\n(?:@click.*\n)*def index\(')
 
+    @unittest.skipIf(os.name == "nt", "needs a shell script")
+    def test_the_search_does_not_get_the_key(self):
+        """The index run starts uv, the packages of the search, and a process that stays. None of them needs the key."""
+        tools = self.vault.parent / "bin"
+        tools.mkdir()
+        (tools / "uv").write_text('#!/bin/sh\n/usr/bin/env > "$0.env"\n')
+        (tools / "uv").chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{tools}:/usr/bin:/bin", gh.TOKEN_VAR: "the-read-only-key", "VSEARCH_EMBED_THREADS": "1"}):
+            self.assertIsNone(cn.reindex(self.vault))
+            self.assertEqual(os.environ[gh.TOKEN_VAR], "the-read-only-key")  # the caller's own environment stays as it was
+        seen = (tools / "uv.env").read_text()
+        self.assertNotIn("the-read-only-key", seen)
+        self.assertNotIn(gh.TOKEN_VAR, seen)
+        self.assertIn(f"VAULT_PATH={self.vault}\n", seen)
+        self.assertIn("VSEARCH_EMBED_THREADS=1\n", seen)  # the settings of the search still arrive
+
     def test_a_dry_run_leaves_the_search_alone(self):
         (self.vault / ".connect/github.json").write_text(json.dumps(self.scope))
         with mock.patch.object(cn, "reindex") as run, contextlib.redirect_stdout(io.StringIO()):
