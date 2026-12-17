@@ -4193,6 +4193,21 @@ def pentest_runs_gitignore_covers_every_artifact_and_merges():
         pentest.ensure_runs_gitignore(old)
         if (old / ".gitignore").read_text() != text:
             bad.append("a second call changed the .gitignore (not idempotent)")
+        # a .gitignore with a non-UTF-8 byte must not raise and lose the run; it is merged, the team's bytes survive
+        raw = Path(tmp) / "raw"
+        raw.mkdir()
+        (raw / ".gitignore").write_bytes(b"# caf\xe9 notes\n*.report.md\n")
+        try:
+            pentest.ensure_runs_gitignore(raw)
+        except Exception as e:
+            bad.append(f"ensure_runs_gitignore raised on a non-UTF-8 file: {type(e).__name__}")
+        data = (raw / ".gitignore").read_bytes()
+        if b"\xe9" not in data:
+            bad.append("the team's non-UTF-8 byte was lost in the merge")
+        lines = data.decode("utf-8", "surrogateescape").splitlines()
+        for pat in want:
+            if pat not in lines:
+                bad.append(f"the merged non-UTF-8 .gitignore is missing {pat}")
     return bad
 
 
