@@ -4104,6 +4104,104 @@ def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
 
 
 @test
+def pentest_runs_description_names_its_rules():
+    """The gate prints pentest_runs.DESCRIPTION, so it must name the rules it enforces: the scope-targets rule, the
+    severity rule, and the window rule with its condition, aligned with SKILL step 3 (vault-almu)."""
+    bad = []
+    d = pentest_check.DESCRIPTION
+    for needle in ("names at least one scope target", "carry a severity and evidence",
+                   "when the record carries both run times and the window"):
+        if needle not in d:
+            bad.append(f"DESCRIPTION does not name: {needle!r}")
+    return bad
+
+
+@test
+def pentest_llm_profile_help_matches_the_remote_model_rule():
+    """The --llm-profile help must not claim the endpoint "must be local": a rented model host declared in the scope is
+    allowed without --allow-remote-model, and only a remote endpoint needs the flag (vault-cl39)."""
+    bad = []
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            pentest.main(["run", "--help"])
+    except SystemExit:
+        pass
+    text = " ".join(buf.getvalue().split())  # collapse argparse's line wrapping before matching
+    if "--llm-profile" not in text:
+        bad.append("the run help does not list --llm-profile")
+    if "local or a model host you declared" not in text:  # the rule: a declared rented host is allowed without the flag
+        bad.append("the --llm-profile help does not state that a declared model host is allowed")
+    if "a remote one needs --allow-remote-model" not in text:
+        bad.append("the --llm-profile help does not state that a remote endpoint needs --allow-remote-model")
+    return bad
+
+
+@test
+def pentest_gate_and_stop_use_the_run_id_safely():
+    """The gate finds a run's stop sidecar by the record's run_id, not by the record's file name, so a record that was
+    renamed still carries its hand stop (vault-cmlo.2). A run_id with a path separator does not crash stop, hand-over,
+    validate or the gate with a ValueError; it is refused or read as no sidecar (vault-cmlo.3)."""
+    bad = []
+    old = dict(os.environ)
+    fake = FakeArtex()
+    try:
+        os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = Path(tmp)
+            (runs / "b.json").write_text(json.dumps({"schema": "pentest-baseline/1", "name": "b", "findings": []}))
+
+            def write_run(run_id, name):
+                rec = {"schema": "pentest-run/1", "run_id": run_id,
+                       "backend": {"name": "artex", "version": "0.7.0", "experimental": False, "trusted": False},
+                       "model": {"route": "none", "name": ""},
+                       "scope": {"name": "office", "sha256_start": "a" * 64, "sha256_end": "a" * 64,
+                                 "targets": ["192.0.2.0/24"], "exclusions": [],
+                                 "window": {"start": "2026-12-01T08:00:00+01:00", "end": "2026-12-01T18:00:00+01:00"}},
+                       "started": "2026-12-01T09:00:00Z", "finished": "2026-12-01T10:00:00Z", "budget": {"seconds": 60},
+                       "state": "timeout", "assets": [], "findings": [], "notes": [], "artifacts": [],
+                       "server": {"backend": "artex", "ref": "7"}}
+                p = runs / name
+                p.write_text(json.dumps(rec, indent=1) + "\n")
+                return p, rec
+
+            # vault-cmlo.2: the record file is renamed; the sidecar keeps the <run_id> name; the gate still finds it
+            run_id = "office-artex-20261201T090000Z-aa01"
+            rec_path, rec = write_run(run_id, "renamed-by-hand.json")
+            (runs / f"{run_id}.stopped.json").write_text(json.dumps(
+                {"schema": "pentest-stop-marker/1", "run_id": run_id, "at": "2026-12-01T09:30:00Z",
+                 "stops": [{"reason": "manual", "action": "pause", "requested": True, "outcome": "ok"}]}) + "\n")
+            if not pentest.stopped_by_sidecar(str(rec_path), rec):
+                bad.append("stopped_by_sidecar must find the sidecar by the record's run_id, not the file name")
+            code, out = pt_main("gate", str(rec_path))
+            if "records no stop" in out:
+                bad.append(f"gate on a renamed record must read the run_id sidecar: {out}")
+
+            # vault-cmlo.3: a run_id with a path separator must not crash the readers with a ValueError
+            bad_path, bad_rec = write_run("office/../evil-20261201T090000Z-bb02", "bad.json")
+            try:
+                if pentest.stopped_by_sidecar(str(bad_path), bad_rec):  # must not raise, and must not claim a stop
+                    bad.append("stopped_by_sidecar must read a run_id with a separator as no sidecar")
+            except Exception as e:
+                bad.append(f"stopped_by_sidecar crashed on a run_id with a separator: {type(e).__name__}")
+            for cmd, extra in (("stop", ["--artex-url", fake.url, "--artex-user", "tester"]),
+                               ("handover", ["--json"]), ("validate", ["--baseline", str(runs / "b.json")]),
+                               ("gate", [])):
+                try:
+                    code, out = pt_main(cmd, str(bad_path), *extra)
+                except Exception as e:
+                    bad.append(f"{cmd} crashed on a run_id with a separator: {type(e).__name__}: {e}")
+                    continue
+                if "Traceback" in out:
+                    bad.append(f"{cmd} printed a traceback on a bad run_id: {out[:200]}")
+    finally:
+        fake.close()
+        os.environ.clear()
+        os.environ.update(old)
+    return bad
+
+
+@test
 def pentest_purple_loop_skips_the_sidecars():
     """The purple loop reads run records, not the sidecars. A `<run_id>.stopped.json` or `<run_id>.purged.json` beside
     a reviewed run must not be parsed as a run record: both carry the run's run_id, so without the skip they shadow the
@@ -4316,6 +4414,10 @@ def pentest_artex_interrupt_before_a_task_id_and_a_poll_bug():
             bad.append(f"a poll bug must end aborted: {res['state']}")
         if (res.get("stop") or {}).get("reason") != "server":
             bad.append(f"a non-interrupt bug must record reason 'server', not 'ctrl-c': {res.get('stop')}")
+        if any("the run was interrupted" in n for n in res.get("notes") or []):  # vault-cmlo.4: a bug is not an interrupt
+            bad.append(f"a poll bug must not be noted as interrupted: {res.get('notes')}")
+        if not any("stopped by a bug" in n for n in res.get("notes") or []):
+            bad.append(f"a poll bug's note must name the cause: {res.get('notes')}")
     finally:
         fake.close()
         if old is None:
