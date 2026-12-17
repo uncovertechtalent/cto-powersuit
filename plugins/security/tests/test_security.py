@@ -4104,9 +4104,145 @@ def pentest_stop_writes_a_sidecar_and_leaves_the_record_unchanged():
 
 
 @test
+def pentest_mask_findings_redacts_evidence_text():
+    """mask_findings redacts secret values in a finding's evidence detail and source, leaves the target, severity, cve
+    and title, counts the redactions, and does not mutate its input (from the controls review)."""
+    bad = []
+    kinds = pentest.secret_kinds()
+    token = "Bearer " + "Z" * 24  # built at run time so this file carries no secret pattern
+    findings = [{"id": "F1", "title": "an endpoint answered without auth", "target": "192.0.2.10",
+                 "severity": "high", "cve": ["CVE-2026-0001"], "confirmed": True,
+                 "evidence": [{"source": f"GET / with {token}", "kind": "http", "detail": f"the response carried {token}"}]}]
+    out, n = pentest.mask_findings(findings, kinds)
+    f = out[0]
+    if n < 2:
+        bad.append(f"the detail and the source secret should both be counted: {n}")
+    blob = json.dumps(f["evidence"])
+    if token in blob:
+        bad.append("the secret survived in the evidence text")
+    if "Bearer ****" not in blob:
+        bad.append(f"the secret was not replaced by its mask: {blob}")
+    if f["target"] != "192.0.2.10" or f["severity"] != "high" or f["cve"] != ["CVE-2026-0001"] or "endpoint" not in f["title"]:
+        bad.append("mask_findings changed a field it must leave (target/severity/cve/title)")
+    if findings[0]["evidence"][0]["detail"] != f"the response carried {token}":
+        bad.append("mask_findings mutated its input")
+    return bad
+
+
+@test
+def pentest_run_masks_finding_evidence_in_the_record():
+    """cmd_run masks secret values in a finding's evidence text when it writes the record, so the record's own sha256 is
+    taken over the masked content and the secret is never committed. The mask runs at creation, not retroactively."""
+    bad = []
+    token = "Bearer " + "Q" * 24  # built at run time; the file carries no secret pattern
+    finding = {"id": 31, "task_id": 7, "title": "endpoint leaks a token", "severity": "High",
+               "target": "http://192.0.2.10:8080/api/tags", "cve": [],
+               "evidence": [{"request": f"GET /api/tags\nAuthorization: {token}", "status": 200}]}
+    fake = FakeArtex(findings=[finding])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            recs = pt_records(runs)
+            if len(recs) != 1:
+                return [f"expected one record: exit {code}: {out[-300:]}"]
+            r = recs[0]
+            blob = json.dumps(r.get("findings"))
+            if token in blob:
+                bad.append("the secret survived in the record's finding evidence")
+            if "Bearer ****" not in blob:
+                bad.append(f"the evidence secret was not masked in the record: {blob[:300]}")
+            if not any("redacted from finding evidence" in n for n in r.get("notes") or []):
+                bad.append(f"no scrub note for the finding evidence: {r.get('notes')}")
+            # the record on disk is the masked content: its bytes contain the mask, not the token
+            raw = (Path(runs) / f"{r['run_id']}.json").read_text()
+            if token in raw:
+                bad.append("the record file on disk still holds the secret")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_runs_gitignore_covers_every_artifact_and_merges():
+    """The runs .gitignore ignores every raw-artifact extension, including the scanner output files. A fresh directory
+    gets the full set; a directory with an older .gitignore gets the missing patterns appended, keeping the team's own
+    lines, and a second call changes nothing."""
+    bad = []
+    want = ("*.report.md", "*.evidence.zip", "*.nmap.xml", "*.nuclei.jsonl", "*.findings.jsonl", "*.vulnerabilities.txt")
+    with tempfile.TemporaryDirectory() as tmp:
+        fresh = Path(tmp) / "fresh"
+        fresh.mkdir()
+        pentest.ensure_runs_gitignore(fresh)
+        lines = (fresh / ".gitignore").read_text().splitlines()
+        for pat in want:
+            if pat not in lines:
+                bad.append(f"a fresh .gitignore is missing {pat}")
+        old = Path(tmp) / "old"
+        old.mkdir()
+        (old / ".gitignore").write_text("# old\n*.report.md\n*.evidence.zip\nnotes.txt\n")
+        pentest.ensure_runs_gitignore(old)
+        text = (old / ".gitignore").read_text()
+        lines = text.splitlines()
+        for pat in want:
+            if pat not in lines:
+                bad.append(f"the merged .gitignore is missing {pat}")
+        if "notes.txt" not in lines:
+            bad.append("the merge dropped the team's own line")
+        if lines.count("*.report.md") != 1 or lines.count("*.evidence.zip") != 1:
+            bad.append("the merge duplicated a pattern already present")
+        pentest.ensure_runs_gitignore(old)
+        if (old / ".gitignore").read_text() != text:
+            bad.append("a second call changed the .gitignore (not idempotent)")
+    return bad
+
+
+@test
+def pentest_purge_skips_a_run_id_with_a_path_separator():
+    """purge must not build a marker path from a run_id with a path separator: it skips the record with a note rather
+    than writing the marker outside the runs folder or raising when the parent folder is missing (#112)."""
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        runs = Path(tmp)
+        rec = {"schema": "pentest-run/1", "run_id": "office/../evil-20261201T090000Z-bb02",
+               "scope": {"name": "x", "retention_days": 1}, "finished": "2020-01-01T00:00:00Z",
+               "state": "complete", "artifacts": []}
+        (runs / "badpurge.json").write_text(json.dumps(rec))
+        try:
+            code, out = pt_main("purge", str(runs), "--apply")
+        except Exception as e:
+            return [f"purge crashed on a path-separator run_id: {type(e).__name__}: {e}"]
+        if "Traceback" in out:
+            bad.append(f"purge printed a traceback: {out[:200]}")
+        if "path separator" not in out:
+            bad.append(f"purge did not report skipping the bad run_id: {out[:200]}")
+        if list(runs.glob("*.purged.json")):
+            bad.append("purge wrote a marker for a path-separator run_id")
+    return bad
+
+
+@test
+def pentest_new_fail_fixtures_each_isolate_one_hit():
+    """Each of the four fail fixtures added for the pentest-runs check produces exactly its one intended hit, so
+    gate.rule-fixtures still catches it if the fixture stops failing (#83)."""
+    bad = []
+    runs = MODULE / "checks/fixtures/security.pentest-runs/fail/security/pentest/runs"
+    want = {"notargets-tools-20261201T090000Z-0f01": "names no scope targets",
+            "noseverity-tools-20261201T090000Z-0f02": "has no severity",
+            "nohash-tools-20261201T090000Z-0f03": "scope hash at start or end missing",
+            "badschema-tools-20261201T090000Z-0f04": "schema is not pentest-run/1"}
+    for name, needle in want.items():
+        rec = json.loads((runs / f"{name}.json").read_text())
+        probs = pentest_check.record_problems(rec)
+        msgs = [m for _, m in probs]
+        if len(probs) != 1 or needle not in msgs[0]:
+            bad.append(f"{name}: expected one hit containing {needle!r}, got {probs}")
+    return bad
+
+
+@test
 def pentest_runs_description_names_its_rules():
     """The gate prints pentest_runs.DESCRIPTION, so it must name the rules it enforces: the scope-targets rule, the
-    severity rule, and the window rule with its condition, aligned with SKILL step 3 (vault-almu)."""
+    severity rule, and the window rule with its condition, aligned with SKILL step 3 (#83)."""
     bad = []
     d = pentest_check.DESCRIPTION
     for needle in ("names at least one scope target", "carry a severity and evidence",
@@ -4119,7 +4255,7 @@ def pentest_runs_description_names_its_rules():
 @test
 def pentest_llm_profile_help_matches_the_remote_model_rule():
     """The --llm-profile help must not claim the endpoint "must be local": a rented model host declared in the scope is
-    allowed without --allow-remote-model, and only a remote endpoint needs the flag (vault-cl39)."""
+    allowed without --allow-remote-model, and only a remote endpoint needs the flag (#100)."""
     bad = []
     buf = io.StringIO()
     try:
@@ -4140,8 +4276,8 @@ def pentest_llm_profile_help_matches_the_remote_model_rule():
 @test
 def pentest_gate_and_stop_use_the_run_id_safely():
     """The gate finds a run's stop sidecar by the record's run_id, not by the record's file name, so a record that was
-    renamed still carries its hand stop (vault-cmlo.2). A run_id with a path separator does not crash stop, hand-over,
-    validate or the gate with a ValueError; it is refused or read as no sidecar (vault-cmlo.3)."""
+    renamed still carries its hand stop (#112). A run_id with a path separator does not crash stop, hand-over,
+    validate or the gate with a ValueError; it is refused or read as no sidecar (#112)."""
     bad = []
     old = dict(os.environ)
     fake = FakeArtex()
@@ -4165,7 +4301,7 @@ def pentest_gate_and_stop_use_the_run_id_safely():
                 p.write_text(json.dumps(rec, indent=1) + "\n")
                 return p, rec
 
-            # vault-cmlo.2: the record file is renamed; the sidecar keeps the <run_id> name; the gate still finds it
+            # the renamed-record case (#112): the record file is renamed; the sidecar keeps the <run_id> name; the gate still finds it
             run_id = "office-artex-20261201T090000Z-aa01"
             rec_path, rec = write_run(run_id, "renamed-by-hand.json")
             (runs / f"{run_id}.stopped.json").write_text(json.dumps(
@@ -4177,13 +4313,14 @@ def pentest_gate_and_stop_use_the_run_id_safely():
             if "records no stop" in out:
                 bad.append(f"gate on a renamed record must read the run_id sidecar: {out}")
 
-            # vault-cmlo.3: a run_id with a path separator must not crash the readers with a ValueError
+            # the path-separator case (#112): a run_id with a path separator must not crash the readers with a ValueError
             bad_path, bad_rec = write_run("office/../evil-20261201T090000Z-bb02", "bad.json")
             try:
                 if pentest.stopped_by_sidecar(str(bad_path), bad_rec):  # must not raise, and must not claim a stop
                     bad.append("stopped_by_sidecar must read a run_id with a separator as no sidecar")
             except Exception as e:
                 bad.append(f"stopped_by_sidecar crashed on a run_id with a separator: {type(e).__name__}")
+            sidecars_before = set(runs.glob("*.stopped.json"))  # part A left one; the refused stop must add none
             for cmd, extra in (("stop", ["--artex-url", fake.url, "--artex-user", "tester"]),
                                ("handover", ["--json"]), ("validate", ["--baseline", str(runs / "b.json")]),
                                ("gate", [])):
@@ -4194,6 +4331,11 @@ def pentest_gate_and_stop_use_the_run_id_safely():
                     continue
                 if "Traceback" in out:
                     bad.append(f"{cmd} printed a traceback on a bad run_id: {out[:200]}")
+                if cmd == "stop":  # stop must refuse before the backend, not pause the task or write a sidecar
+                    if code == 0 or "refused" not in out:
+                        bad.append(f"stop must refuse a path-separator run_id: exit {code}: {out[:200]}")
+                    if set(runs.glob("*.stopped.json")) != sidecars_before:
+                        bad.append("stop wrote a stop sidecar for a refused run_id")
     finally:
         fake.close()
         os.environ.clear()
@@ -4414,7 +4556,7 @@ def pentest_artex_interrupt_before_a_task_id_and_a_poll_bug():
             bad.append(f"a poll bug must end aborted: {res['state']}")
         if (res.get("stop") or {}).get("reason") != "server":
             bad.append(f"a non-interrupt bug must record reason 'server', not 'ctrl-c': {res.get('stop')}")
-        if any("the run was interrupted" in n for n in res.get("notes") or []):  # vault-cmlo.4: a bug is not an interrupt
+        if any("the run was interrupted" in n for n in res.get("notes") or []):  # (#112) a bug is not an interrupt
             bad.append(f"a poll bug must not be noted as interrupted: {res.get('notes')}")
         if not any("stopped by a bug" in n for n in res.get("notes") or []):
             bad.append(f"a poll bug's note must name the cause: {res.get('notes')}")
