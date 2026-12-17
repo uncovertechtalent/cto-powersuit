@@ -719,6 +719,10 @@ class Reindex(Case):
         self.assertIn(f"VAULT_PATH={self.vault}\n", seen)
         self.assertIn("VSEARCH_EMBED_THREADS=1\n", seen)  # the settings of the search still arrive
 
+    def test_every_tool_names_the_variable_of_its_key(self):
+        for tool, source in cn.SOURCES.items():
+            self.assertRegex(getattr(source, "TOKEN_VAR", ""), r"^CONNECT_[A-Z0-9_]+$", tool)
+
     def test_a_dry_run_leaves_the_search_alone(self):
         (self.vault / ".connect/github.json").write_text(json.dumps(self.scope))
         with mock.patch.object(cn, "reindex") as run, contextlib.redirect_stdout(io.StringIO()):
