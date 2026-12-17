@@ -2981,6 +2981,8 @@ class FakeArtex:
                 if path == "/api/tasks" and method == "POST":
                     return self.reply(200, {"id": 7})
                 if path == "/api/tasks/7/scope":
+                    if (body or {}).get("kind") not in ("company", "root_domain", "subdomain", "ip", "cidr", "icp", "keyword"):
+                        return self.reply(400, {"error": f"unsupported kind: {(body or {}).get('kind')}"})  # as the real server
                     return self.reply(200, {"ok": True})
                 if path == "/api/tasks/7/egress":
                     if fake.egress == "404":  # a server that does not know the egress route
@@ -3156,7 +3158,7 @@ def pentest_artex_run_against_a_fake_server():
     fake = FakeArtex(findings=[ARTEX_FINDING, dict(ARTEX_FINDING, id=99, task_id=3), dict(ARTEX_FINDING, id=55, task_id=None)])
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, "--backend-version", "0.7.0", "--backend-commit", "e5c7bfc", scope=pt_scope_hostname())
+            code, out, runs = pt_artex(tmp, fake, "--backend-version", "0.7.0", "--backend-commit", "e5c7bfc", scope=pt_scope())
             recs = pt_records(runs)
             if code != 0 or len(recs) != 1:
                 return [f"exit {code}: {out}"]
@@ -3175,7 +3177,7 @@ def pentest_artex_run_against_a_fake_server():
             if not created or len(created[0]["goal"]) < 80 or "192.0.2.0/24" not in created[0]["goal"] or created[0]["llm_profile_id"] != 1:
                 bad.append(f"create task body: {created}")
             scope_vals = [b["value"] for b in fake.posted("/api/tasks/7/scope")]
-            if "192.0.2.1" in scope_vals or "192.0.2.0/24" in scope_vals or "app.example.internal" not in scope_vals or len(scope_vals) != 9:
+            if "192.0.2.1" in scope_vals or "192.0.2.0/24" in scope_vals or len(scope_vals) != 8:
                 bad.append(f"scope entries must cut the excluded address out of the network: {scope_vals}")
             order = [p for m, p, _, _ in fake.requests]
             if order[:4] != ["/api/auth/login", "/api/health", "/api/tasks", "/api/llm/profiles"]:
@@ -3213,7 +3215,7 @@ def pentest_artex_real_shape_run_keeps_out_of_scope_and_rejected():
     fake = FakeArtex(task_findings=[multi, fp, noh], evidence={"bindings": {"31": ["b1"]}})
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
             recs = pt_records(runs)
             if len(recs) != 1:
                 return [f"exit {code}: {out[-400:]}"]
@@ -3308,7 +3310,7 @@ def pentest_artex_reads_back_the_sandbox_egress():
     fake = FakeArtex()  # default: the enforced allowlist is exactly the scope, mode required
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
             recs = pt_records(runs)
             if code != 0 or len(recs) != 1:
                 bad.append(f"a sandbox that enforces the scope must let the run complete: exit {code}: {out[-300:]}")
@@ -3322,7 +3324,7 @@ def pentest_artex_reads_back_the_sandbox_egress():
         fake.close()
     cases = [("sandbox off", {"sandbox_mode": "off"}, "not 'required'"),
              ("wider list", {"add_cidrs": ["203.0.113.0/24"]}, "beyond it"),
-             ("missing entry", {"drop_domains": ["app.example.internal"]}, "not enforced"),
+             ("missing entry", {"drop_cidrs": ["192.0.2.128/25"]}, "not enforced"),
              ("extra allow rule", {"allow_rule_count": 2}, "widen egress"),
              ("scope unreadable", {"scope_error": "x"}, "could not read the task scope"),
              ("route unknown", "404", "egress")]
@@ -3330,7 +3332,7 @@ def pentest_artex_reads_back_the_sandbox_egress():
         fake = FakeArtex(egress=egress)
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+                code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
                 recs = pt_records(runs)
                 if code == 0 or len(recs) != 1:
                     bad.append(f"{name}: an unenforced sandbox must abort the run: exit {code}: {out[-200:]}")
@@ -3358,9 +3360,9 @@ def pentest_artex_egress_mismatch_reads_values_defensively():
     /32 are one; it refuses a non-numeric allow rule count rather than coerce it, an empty mode, and a scope-read error."""
     bad = []
     mm = artex_mod.egress_mismatch
-    entries = [("ip", "192.0.2.10"), ("host", "app.example.internal")]
+    entries = [("ip", "192.0.2.10"), ("cidr", "198.51.100.0/24")]
     ok = {"sandbox_mode": "required", "scope_error": "", "allow_rule_count": 0,
-          "domains": ["app.example.internal"], "cidrs": ["192.0.2.10/32"]}  # the /32 spelling of the bare ip entry
+          "domains": [], "cidrs": ["192.0.2.10/32", "198.51.100.0/24"]}  # the /32 spelling of the bare ip entry
     if mm(ok, entries):
         bad.append(f"an address and its /32 must match: {mm(ok, entries)!r}")
     checks = [(dict(ok, sandbox_mode=""), "no sandbox mode"),
@@ -3369,8 +3371,8 @@ def pentest_artex_egress_mismatch_reads_values_defensively():
               ({k: v for k, v in ok.items() if k != "allow_rule_count"}, "could not be read"),
               (dict(ok, allow_rule_count=3), "widen egress"),
               (dict(ok, scope_error="boom"), "could not read the task scope"),
-              (dict(ok, cidrs=["192.0.2.10/32", "203.0.113.0/24"]), "beyond it"),
-              (dict(ok, domains=[]), "not enforced")]
+              (dict(ok, cidrs=["192.0.2.10/32", "198.51.100.0/24", "203.0.113.0/24"]), "beyond it"),
+              (dict(ok, cidrs=["192.0.2.10/32"]), "not enforced")]
     for eg, needle in checks:
         got = mm(eg, entries)
         if needle not in got:
@@ -3386,7 +3388,7 @@ def pentest_artex_refuses_a_server_older_than_the_egress_route():
     fake = FakeArtex(health_version="0.7.1")
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
             if code != 3 or "needs v0.7.2 or later" not in out:
                 bad.append(f"an older server must be refused in pre-flight: exit {code}: {out[-300:]}")
             if fake.posted("/api/tasks"):
@@ -3415,22 +3417,18 @@ def pentest_artex_scope_refuses_a_host_exclusion_below_a_target_host():
 
 
 @test
-def pentest_artex_notes_the_subdomain_breadth_of_a_host_target():
-    """A host target is enforced by domain suffix, so the record notes that the sandbox also lets its subdomains
-    through, which the exact-match gate catches only in the results."""
+def pentest_artex_refuses_a_host_name_target():
+    """The ARTEX scope route takes addresses and networks only (it refuses the kind the adapter would send for a host
+    name), so the adapter refuses a host-name target in pre-flight and asks for the address. No task is created."""
     bad = []
     fake = FakeArtex()
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
-            recs = pt_records(runs)
-            if code != 0 or len(recs) != 1:
-                return [f"exit {code}: {out[-300:]}"]
-            notes = " ".join(recs[0]["notes"])
-            if "allows each host target by domain suffix" not in notes:
-                bad.append(f"the record must note the subdomain breadth of a host target: {recs[0]['notes']}")
-            if "app.example.internal" not in notes:
-                bad.append("the subdomain note must name the host target")
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope(targets=["192.0.2.0/24", "app.example.internal"], exclusions=[]))
+            if code != 3 or "addresses and networks only, not a host name" not in out:
+                bad.append(f"a host-name target must be refused in pre-flight: exit {code}: {out[-300:]}")
+            if fake.posted("/api/tasks"):
+                bad.append("no task is created when a host-name target is refused")
     finally:
         fake.close()
     return bad
@@ -3455,7 +3453,7 @@ def pentest_artex_evidence_import():
         stored = evidence not in (None, "notzip")  # a readable zip was served
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+                code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
                 recs = pt_records(runs)
                 if code != 0 or len(recs) != 1:
                     bad.append(f"{name}: exit {code}: {out[-300:]}")
@@ -3605,7 +3603,7 @@ def pentest_secret_scrub_of_evidence():
     fake = FakeArtex(findings=[ARTEX_FINDING], evidence={"bindings": {"31": ["b1"]}, "secret": sk})
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
             recs = pt_records(runs)
             if code != 0 or len(recs) != 1:
                 return [f"exit {code}: {out[-300:]}"]
@@ -4483,7 +4481,7 @@ def pentest_run_masks_finding_evidence_in_the_record():
     fake = FakeArtex(findings=[finding])
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
             recs = pt_records(runs)
             if len(recs) != 1:
                 return [f"expected one record: exit {code}: {out[-300:]}"]
@@ -5093,7 +5091,7 @@ def pentest_assembly_recorded_and_settings_reread():
     fake = FakeArtex()
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, "--backend-version", "0.7.0", scope=pt_scope_hostname())
+            code, out, runs = pt_artex(tmp, fake, "--backend-version", "0.7.0", scope=pt_scope())
             r = pt_records(runs)[0]
             a = r.get("assembly") or {}
             if not re.fullmatch(r"[0-9a-f]{64}", a.get("goal_sha256", "")):
@@ -5113,7 +5111,7 @@ def pentest_assembly_recorded_and_settings_reread():
                      settings_after={"traffic_capture": False, "agent_traffic_binding": True})
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
             r = pt_records(runs)[0]
             if not any("changed during the run" in n for n in r["notes"]):
                 bad.append(f"a setting that changed during the run is not noted: {r['notes']}")
