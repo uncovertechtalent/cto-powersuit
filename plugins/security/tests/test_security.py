@@ -2915,7 +2915,7 @@ class FakeArtex:
 
     def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
                  task_findings=None, assets=None, redirect=False, settings="on", control_fails=False, settings_after=None,
-                 health_version="0.7.0", evidence=None, egress="scope"):
+                 health_version="0.7.2", evidence=None, egress="scope"):
         import http.server, threading
         self.requests = []
         # The egress read-back (GET /api/tasks/{id}/egress). "scope" (default): the real behaviour, the enforced allowlist
@@ -3301,9 +3301,9 @@ def pentest_empty_target_finding_fails_the_gate_but_is_no_scope_incident():
 
 @test
 def pentest_artex_reads_back_the_sandbox_egress():
-    """Before a task runs, the adapter reads GET /api/tasks/{id}/egress: the sandbox must enforce egress (mode required)
-    to exactly the scope. A clean read-back is kept in the record; the sandbox off, a wider list, a missing entry, an
-    unreadable scope, or a server that does not know the route each pause the task and abort the run with the reason."""
+    """Once the scope is sent, the adapter reads GET /api/tasks/{id}/egress: the sandbox must enforce egress (mode
+    required) to exactly the scope. A clean read-back is kept in the record; the sandbox off, a wider list, a missing
+    entry, an unreadable scope, or a server that does not know the route each pause the task and abort the run."""
     bad = []
     fake = FakeArtex()  # default: the enforced allowlist is exactly the scope, mode required
     try:
@@ -3366,6 +3366,7 @@ def pentest_artex_egress_mismatch_reads_values_defensively():
     checks = [(dict(ok, sandbox_mode=""), "no sandbox mode"),
               (dict(ok, sandbox_mode="off"), "not 'required'"),
               (dict(ok, allow_rule_count="two"), "could not be read"),
+              ({k: v for k, v in ok.items() if k != "allow_rule_count"}, "could not be read"),
               (dict(ok, allow_rule_count=3), "widen egress"),
               (dict(ok, scope_error="boom"), "could not read the task scope"),
               (dict(ok, cidrs=["192.0.2.10/32", "203.0.113.0/24"]), "beyond it"),
@@ -3374,6 +3375,64 @@ def pentest_artex_egress_mismatch_reads_values_defensively():
         got = mm(eg, entries)
         if needle not in got:
             bad.append(f"{needle!r} not in egress_mismatch result {got!r}")
+    return bad
+
+
+@test
+def pentest_artex_refuses_a_server_older_than_the_egress_route():
+    """The egress read-back needs the endpoint v0.7.2 added, so a server reporting an older version is refused in
+    pre-flight, before a task is created."""
+    bad = []
+    fake = FakeArtex(health_version="0.7.1")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            if code != 3 or "needs v0.7.2 or later" not in out:
+                bad.append(f"an older server must be refused in pre-flight: exit {code}: {out[-300:]}")
+            if fake.posted("/api/tasks"):
+                bad.append("no task is created when the server is refused in pre-flight")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_artex_scope_refuses_a_host_exclusion_below_a_target_host():
+    """A host exclusion below a host target is refused before any backend runs: the gate and the ARTEX sandbox cannot
+    carve a name out, so the scope must exclude a host by its address. No task is created."""
+    bad = []
+    fake = FakeArtex()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope(targets=["app.example.internal"], exclusions=["admin.app.example.internal"]))
+            if code != 2 or "a host-name exclusion must fall under a host-name target" not in out:
+                bad.append(f"a host exclusion below a target host must be refused at scope validation: exit {code}: {out[-300:]}")
+            if fake.posted("/api/tasks"):
+                bad.append("no task is created when the scope is invalid")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_artex_notes_the_subdomain_breadth_of_a_host_target():
+    """A host target is enforced by domain suffix, so the record notes that the sandbox also lets its subdomains
+    through, which the exact-match gate catches only in the results."""
+    bad = []
+    fake = FakeArtex()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope_hostname())
+            recs = pt_records(runs)
+            if code != 0 or len(recs) != 1:
+                return [f"exit {code}: {out[-300:]}"]
+            notes = " ".join(recs[0]["notes"])
+            if "allows each host target by domain suffix" not in notes:
+                bad.append(f"the record must note the subdomain breadth of a host target: {recs[0]['notes']}")
+            if "app.example.internal" not in notes:
+                bad.append("the subdomain note must name the host target")
+    finally:
+        fake.close()
     return bad
 
 
@@ -5039,7 +5098,7 @@ def pentest_assembly_recorded_and_settings_reread():
             a = r.get("assembly") or {}
             if not re.fullmatch(r"[0-9a-f]{64}", a.get("goal_sha256", "")):
                 bad.append(f"goal hash is not a sha256: {a.get('goal_sha256')}")
-            if a.get("server_version") != "0.7.0":
+            if a.get("server_version") != "0.7.2":  # the fake server's health version, which the egress read-back needs
                 bad.append(f"server version: {a.get('server_version')}")
             s = a.get("settings") or {}
             if s.get("traffic_capture") is not True or s.get("agent_traffic_binding") is not True or s.get("context_window_k") != 120:
