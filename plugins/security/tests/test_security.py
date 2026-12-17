@@ -5326,6 +5326,9 @@ def pentest_pentagi_an_interrupt_after_the_flow_is_created_always_names_it():
                     bad.append(f"{tag}: an interrupt must end the run aborted: {res.get('state')}")
                 if res.get("server") != {"backend": "pentagi", "ref": "42"}:
                     bad.append(f"{tag}: the server flow is not recorded: {res.get('server')}")
+                stop_rec = res.get("stop")
+                if stop_rec and stop_rec.get("reason") not in pentest_check.STOP_REASONS:  # the gate rejects any other value
+                    bad.append(f"{tag}: stop reason {stop_rec.get('reason')!r} is not a gate reason")
                 blob = json.dumps(res)
                 if "tok-canary-pentagi" in blob or "canary-bug" in blob:  # neither the token nor a bug message reaches the record
                     bad.append(f"{tag}: a canary reached the record")
