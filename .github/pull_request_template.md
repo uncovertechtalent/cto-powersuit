@@ -20,6 +20,6 @@
 
 ## Footer
 
-<Write the seat that did the work as the masthead names it (for example "the CTO seat (engineering)" or "the CTO seat (security)"). Keep each sentence only when it is true for this pull request; add the review sentence after the review has run on the current head. Name a skill only if it ran for this pull request, at most two. Never a client, host, finding, private term, or session id.>
+<Write the seat that did the work as the masthead names it (for example "the CTO seat (engineering)" or "the CTO seat (security)"). Keep each sentence only when it is true for this pull request. After the change review is posted on the current head, append: Reviewed with [`/sdlc:change-review`](https://machinebehavior.io/cto-powersuit/sdlc/) from the [CTO powersuit](https://github.com/uncovertechtalent/cto-powersuit). Name a skill only if it ran for this pull request, at most two. Never a client, host, finding, private term, or session id.>
 
-<sub>Written by Claude for the CTO seat (engineering), held by Stefan Coetzee. Reviewed with [`/sdlc:change-review`](https://machinebehavior.io/cto-powersuit/sdlc/) from the [CTO powersuit](https://github.com/uncovertechtalent/cto-powersuit).</sub>
+<sub>Written by Claude for the CTO seat (engineering), held by Stefan Coetzee.</sub>
