@@ -4,18 +4,6 @@ This page lists the functions we still intend to add to the CTO powersuit, group
 
 The order is a plan, not a promise. There are no dates: a release ships when its work is done and its checks pass. The modules you can install today are in the [README](README.md#modules), and what has shipped is in the [changelog](CHANGELOG.md).
 
-## 0.9: controls for testing your own systems
-
-`/security:pentest` runs a test of your own systems inside controls: written permission, a fixed list of targets, a real stop, a record with evidence, and a purge of the data. The controls belong to the suite and not to the scanner behind them. Most of them shipped with 0.8.0. This release will close the gaps we know and explain the controls on one page.
-
-| Function | Module | State | What it adds |
-|---|---|---|---|
-| Known gaps closed | `security` | done | The points our own reviews left open in stopping, recording, and checking a run, each with a test. |
-| One page on the controls | `security` | done | What each control does, which record proves it, and what it does not do. |
-| GitHub connector | `vault` | on `main` | `/vault:connect` copies the issues, pull requests, and documents of a GitHub repository into the vault as labelled notes, read-only and only within a scope that a person approved. |
-
-This release also ships what else is on `main` and not yet released: the files in [`changelog.d/`](changelog.d/).
-
 ## 0.10: data sovereignty, first version
 
 A new module with three parts.
