@@ -16,7 +16,8 @@
   person with their name, or the server), and the wait between the request and the decision; the `attended` flag says
   whether a person answered. A decision the adapter sent is recorded as its own even when the response is lost (the
   intent is kept before the call and matched to the server's row), so a lost response is never read as a person's; on an
-  interrupt, the adapter's own decisions are still recorded. Read in the source of
+  interrupt during the poll loop, the adapter's own decisions are still recorded; an interrupt while the results are
+  fetched does not yet rebuild them (a known limit). Read in the source of
   ARTEX 0.7.2 and tried against the adapter's stand-in server only, not against a live 0.7.2 server; one proven refusal
   on the real server is the later proof run's job, not part of this change.
 
