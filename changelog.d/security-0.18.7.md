@@ -37,4 +37,7 @@
   turbo took (turbo auto-accepts and the adapter sets it off). Denying an out-of-scope request is never a problem. The
   run record schema gained the optional `assembly.target_gate`, `assembly.turbo`, `assembly.attended` and top-level
   `approvals` fields (each decision with its targets, resolved addresses, answer and actor); the additions are optional,
-  so records written before this version still validate.
+  so records written before this version still validate. The answerer fails closed on a target entry it cannot read (a
+  non-object entry, or a resolved_ips that is not a list): the whole request is denied rather than approved on the
+  entries it could read. An IPv6 host with a port is recorded as `[addr]:port`, so the gate check reads the address and
+  not the port as part of it.

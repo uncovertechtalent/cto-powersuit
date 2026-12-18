@@ -3616,6 +3616,57 @@ def pentest_artex_gate_fails_an_out_of_scope_approval():
 
 
 @test
+def pentest_artex_ipv6_target_is_bracketed_for_the_gate():
+    """An IPv6 host with a port is recorded as [addr]:port, the form the gate check's host_of reads, so a correct
+    in-scope approval passes and an out-of-scope one fails, under both an exact-address and a network scope."""
+    bad = []
+    reqs = [{"host": "2001:db8::1", "port": 443, "ips": ["2001:db8::1"]}]
+    if artex_mod.target_strs(reqs) != ["[2001:db8::1]:443"]:
+        bad.append(f"an IPv6 host with a port must be bracketed: {artex_mod.target_strs(reqs)}")
+    base = {"schema": "pentest-run/1", "run_id": "v6-artex-20261201T090000Z-aaaa", "state": "complete",
+            "started": "2026-12-01T09:00:00Z", "finished": "2026-12-01T10:00:00Z",
+            "assets": [], "findings": [], "artifacts": [], "notes": []}
+    win = {"start": "2026-12-01T08:00:00+01:00", "end": "2026-12-01T18:00:00+01:00"}
+    ap_in = [{"id": "1", "answer": "allowed", "decided_by": "adapter", "targets": ["[2001:db8::1]:443"]}]
+    for label, targets, approvals, want_fail in [
+            ("exact in scope", ["2001:db8::1"], ap_in, False),
+            ("exact out of scope", ["2001:db8::2"], ap_in, True),
+            ("network in scope", ["2001:db8::/64"], ap_in, False),
+            ("network out of scope", ["2001:db8:1::/64"], ap_in, True)]:
+        rec = dict(base, scope={"name": label, "sha256_start": "a" * 64, "sha256_end": "a" * 64,
+                                "targets": targets, "exclusions": [], "window": win}, approvals=approvals)
+        hit = any(f.startswith("approvals") for f, _ in pentest_check.record_problems(rec))
+        if hit != want_fail:
+            bad.append(f"{label}: approval-gate hit {hit}, want {want_fail}: {pentest_check.record_problems(rec)}")
+    return bad
+
+
+@test
+def pentest_artex_unreadable_target_entry_fails_closed():
+    """A request with an entry the adapter cannot read (not an object, or a resolved_ips that is not a list) is denied,
+    never approved on the entries it could read: the unreadable entry is kept with an empty host, so request_in_scope
+    returns false for the whole request. Condition 3: the answerer approves only what is already in scope."""
+    bad = []
+    rt, ris = artex_mod.request_targets, artex_mod.request_in_scope
+    targets, excl = ["192.0.2.0/24"], []
+    # one in-scope entry and one that is not an object
+    d1 = {"audit": {"targets": [{"host": "192.0.2.10", "port": 443, "resolved_ips": ["192.0.2.10"]}, "not-an-object"]}}
+    if ris(rt(d1), targets, excl):
+        bad.append(f"a non-object target entry must deny the request: {rt(d1)}")
+    # one in-scope entry and one whose resolved_ips is not a list (a string that could hide an out-of-scope address)
+    d2 = {"audit": {"targets": [{"host": "192.0.2.10", "port": 443, "resolved_ips": ["192.0.2.10"]},
+                                 {"host": "192.0.2.11", "port": 443, "resolved_ips": "203.0.113.9"}]}}
+    if ris(rt(d2), targets, excl):
+        bad.append(f"a non-list resolved_ips must deny the request: {rt(d2)}")
+    # a clean request with both entries in scope is still approved
+    d3 = {"audit": {"targets": [{"host": "192.0.2.10", "port": 443, "resolved_ips": ["192.0.2.10"]},
+                                 {"host": "192.0.2.11", "port": 80, "resolved_ips": ["192.0.2.11"]}]}}
+    if not ris(rt(d3), targets, excl):
+        bad.append(f"two in-scope entries must be approved: {rt(d3)}")
+    return bad
+
+
+@test
 def pentest_artex_aborts_when_the_server_does_not_apply_the_gate():
     """The adapter reads the task's gate and turbo back after setup (both editable mid-run): a server that does not
     report the gate on, or reports turbo on, pauses the task and aborts the run, and the aborted record keeps the
