@@ -2917,7 +2917,8 @@ class FakeArtex:
 
     def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
                  task_findings=None, assets=None, redirect=False, settings="on", control_fails=False, settings_after=None,
-                 health_version="0.7.2", evidence=None, egress="scope", pending=None, task_gate=True, task_turbo=False):
+                 health_version="0.7.2", evidence=None, egress="scope", pending=None, task_gate=True, task_turbo=False,
+                 task_gate_seq=None, task_turbo_seq=None):
         import http.server, threading
         self.requests = []
         # The target gate's approval requests, seeded per test. Each is a dict; defaults fill the rest. status
@@ -2937,6 +2938,7 @@ class FakeArtex:
         # that overrides fields of that default answer (sandbox_mode, domains, cidrs, allow_rule_count, scope_error).
         self.egress = egress
         self.task_gate, self.task_turbo = task_gate, task_turbo  # what GET /api/tasks/{id} reports for the gate read-back
+        self.task_gate_seq, self.task_turbo_seq = task_gate_seq, task_turbo_seq  # per-read sequences, to flip the gate mid-run
         self.evidence = evidence  # the md-zip evidence export: None -> 404; "notzip" -> a bad body; a dict -> a built zip
         self.control_fails = control_fails
         self.settings_after = settings_after
@@ -3031,9 +3033,12 @@ class FakeArtex:
                 if path == "/api/tasks/7/control" and method == "POST":
                     return self.reply(500, {"error": "no such task"}) if fake.control_fails else self.reply(200, {"status": "paused"})
                 if path == "/api/tasks/7":
-                    st = fake.statuses[min(fake.polls, len(fake.statuses) - 1)]
+                    i = min(fake.polls, len(fake.statuses) - 1)
+                    st = fake.statuses[i]
+                    gate = fake.task_gate_seq[min(fake.polls, len(fake.task_gate_seq) - 1)] if fake.task_gate_seq else fake.task_gate
+                    turbo = fake.task_turbo_seq[min(fake.polls, len(fake.task_turbo_seq) - 1)] if fake.task_turbo_seq else fake.task_turbo
                     fake.polls += 1
-                    d = {"id": 7, "status": st, "tokens": 1234, "target_gate": fake.task_gate, "turbo": fake.task_turbo}
+                    d = {"id": 7, "status": st, "tokens": 1234, "target_gate": gate, "turbo": turbo}
                     if fake.task_findings is not None:
                         d["findings"] = fake.task_findings
                     return self.reply(200, d)
@@ -3638,6 +3643,72 @@ def pentest_artex_aborts_when_the_server_does_not_apply_the_gate():
                     bad.append(f"{name}: the aborted record must keep the turbo it read: {a}")
         finally:
             fake.close()
+    return bad
+
+
+@test
+def pentest_artex_aborts_on_a_mid_run_gate_flip():
+    """The gate and turbo state are editable mid-run. The adapter reads them from the task on every poll: a flip to the
+    gate off part-way through pauses the task, ends the run aborted, and the record keeps both the setup reading and the
+    value it changed to."""
+    bad = []
+    fake = FakeArtex(statuses=("running", "running", "running"), task_gate_seq=[True, True, False])
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
+            recs = pt_records(runs)
+            if code == 0 or len(recs) != 1:
+                return [f"a mid-run gate flip must abort: exit {code}: {out[-200:]}"]
+            r = recs[0]
+            if r["state"] != "aborted" or "gate posture mid-run" not in " ".join(r["notes"]):
+                bad.append(f"state {r['state']!r}; notes {r['notes']}")
+            a = r.get("assembly", {})
+            if a.get("target_gate") is not True or a.get("target_gate_after") is not False:
+                bad.append(f"the record must keep the setup reading and the flipped value: {a}")
+            if not fake.posted("/api/tasks/7/control"):
+                bad.append("the task must be asked to pause on a flip")
+    finally:
+        fake.close()
+    return bad
+
+
+@test
+def pentest_artex_lost_decide_response_is_not_a_person():
+    """A decide call the server applied but whose response was lost (a timeout or reset, not a 409) is still the
+    adapter's decision, never recorded as a person's: the adapter keeps the intent before the POST and the read-back
+    matches the server's row to it."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    pending = [{"id": 501, "targets": [{"host": "192.0.2.10", "port": 443, "ips": ["192.0.2.10"]}]}]
+    fake = FakeArtex(statuses=("running", "running", "completed"), pending=pending)
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=lambda _: None)
+        if b.preflight(ARTEX_PLAN):
+            return ["pre-flight refused"]
+        real = b.call
+
+        def apply_then_lose(method, path, body=None, raw=False):
+            if method == "POST" and path.endswith("/decide"):
+                real(method, path, body, raw)  # the server applies the decision
+                raise artex_mod.ArtexError("POST /api/intercept/pending/501/decide: timed out")  # the response is lost
+            return real(method, path, body, raw)
+
+        b.call = apply_then_lose
+        res = b.run(ARTEX_PLAN)
+        ap = {a["id"]: a for a in res.get("approvals") or []}
+        if ap.get("501", {}).get("decided_by") != "adapter":
+            bad.append(f"a lost decide response must stay the adapter's, not a person's: {ap.get('501')}")
+        if res.get("assembly", {}).get("attended") is not False:
+            bad.append(f"a lost response must not mark the run attended: {res.get('assembly')}")
+        if not any("was not received" in n for n in res.get("notes") or []):
+            bad.append(f"the record must note the lost decide response: {res.get('notes')}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
     return bad
 
 

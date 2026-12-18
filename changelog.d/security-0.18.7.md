@@ -8,12 +8,15 @@
   request only when every host and resolved address it names is inside the scope, denies an out-of-scope request and a
   request that names no target, and never approves anything general on its own. With `--attended`, a person answers the
   in-scope requests in ARTEX's web UI instead; the adapter still denies the out-of-scope ones, and the run record is
-  marked attended. The adapter reads the task's gate and turbo state back from the server after setup (both are
-  editable mid-run) and aborts the run if the server does not report the gate on and turbo off, the same detect-and-pause
-  shape as the sandbox egress read-back. The record's `assembly` keeps the gate and turbo state as read back, and a new
-  `approvals` list holds every decision with its targets, resolved addresses, answer, who answered (the adapter, a
+  marked attended. The adapter reads the task's gate and turbo state back from the server after setup and on every poll
+  (both are editable mid-run) and aborts the run if the server does not report the gate on and turbo off, or changes
+  either under the run, the same detect-and-pause shape as the sandbox egress read-back; a mid-run change is kept in
+  `assembly.target_gate_after` / `turbo_after`. The record's `assembly` keeps the gate and turbo state as read back, and
+  a new `approvals` list holds every decision with its targets, resolved addresses, answer, who answered (the adapter, a
   person with their name, or the server), and the wait between the request and the decision; the `attended` flag says
-  whether a person answered. On an interrupt, the adapter's own decisions are still recorded. Read in the source of
+  whether a person answered. A decision the adapter sent is recorded as its own even when the response is lost (the
+  intent is kept before the call and matched to the server's row), so a lost response is never read as a person's; on an
+  interrupt, the adapter's own decisions are still recorded. Read in the source of
   ARTEX 0.7.2 and tried against the adapter's stand-in server only, not against a live 0.7.2 server; one proven refusal
   on the real server is the later proof run's job, not part of this change.
 
