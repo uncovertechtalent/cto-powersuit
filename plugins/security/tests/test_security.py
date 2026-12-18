@@ -3615,8 +3615,10 @@ def pentest_artex_gate_fails_an_out_of_scope_approval():
                                     "target_ips": ["203.0.113.9"]}])
     if not any("out-of-scope target" in m for _, m in pentest_check.record_problems(ip_out)):
         bad.append(f"an allowed decision whose resolved address is out of scope must fail the gate: {pentest_check.record_problems(ip_out)}")
-    # an allowed target that is not a literal address fails the gate, however a URL-tolerant parser would read its host
-    for form in ("203.0.113.9@192.0.2.10:443", "192.0.2.10/x", "user@192.0.2.10"):
+    # an allowed target that is not a literal address fails the gate, however a URL-tolerant parser would read its host.
+    # The last two smuggle an in-scope address after a port-shaped tail, the form that would slip past host_of.
+    for form in ("203.0.113.9@192.0.2.10:443", "192.0.2.10/x", "user@192.0.2.10",
+                 "203.0.113.9:1@192.0.2.10", "[203.0.113.9]:1@192.0.2.10"):
         rec = dict(base, approvals=[{"id": "7", "answer": "allowed", "decided_by": "person", "targets": [form]}])
         if not any("not a literal address" in m for _, m in pentest_check.record_problems(rec)):
             bad.append(f"a non-literal allowed target must fail the gate: {form!r}: {pentest_check.record_problems(rec)}")
