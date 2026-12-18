@@ -2932,7 +2932,8 @@ class FakeArtex:
                 "targets": p.get("targets", []), "status": p.get("status", "pending"),
                 "decided_by": p.get("decided_by", ""), "approver": p.get("approver", ""),
                 "decision_source": p.get("decision_source", "target"),
-                "created_at": p.get("created_at", "2026-12-18T10:00:00Z"), "decided_at": p.get("decided_at", None)})
+                "created_at": p.get("created_at", "2026-12-18T10:00:00Z"), "decided_at": p.get("decided_at", None),
+                "audit_raw": p.get("audit_raw", None)})  # when set, the detail serves this as `audit` (e.g. a non-object)
         # The egress read-back (GET /api/tasks/{id}/egress). "scope" (default): the real behaviour, the enforced allowlist
         # is exactly the scope that was posted, mode required. "404": the server does not know the route. Otherwise a dict
         # that overrides fields of that default answer (sandbox_mode, domains, cidrs, allow_rule_count, scope_error).
@@ -3087,6 +3088,8 @@ class FakeArtex:
         return dict(self.pending_dto(p), decided_by=p["decided_by"], decided_at=p["decided_at"])
 
     def detail_dto(self, p):  # an InterceptDetail: the row plus the audit, where the targets and the approver live
+        if p.get("audit_raw") is not None:  # a malformed audit (e.g. a non-object), to test defensive reads
+            return dict(self.row_dto(p), audit=p["audit_raw"])
         return dict(self.row_dto(p), audit={"approver": p["approver"], "targets": [
             {"host": t["host"], "port": t.get("port", 0), "resolved_ips": t.get("ips", []), "outcome": "requested"}
             for t in p["targets"]]})
@@ -3612,6 +3615,11 @@ def pentest_artex_gate_fails_an_out_of_scope_approval():
                                     "target_ips": ["203.0.113.9"]}])
     if not any("out-of-scope target" in m for _, m in pentest_check.record_problems(ip_out)):
         bad.append(f"an allowed decision whose resolved address is out of scope must fail the gate: {pentest_check.record_problems(ip_out)}")
+    # an allowed target that is not a literal address fails the gate, however a URL-tolerant parser would read its host
+    for form in ("203.0.113.9@192.0.2.10:443", "192.0.2.10/x", "user@192.0.2.10"):
+        rec = dict(base, approvals=[{"id": "7", "answer": "allowed", "decided_by": "person", "targets": [form]}])
+        if not any("not a literal address" in m for _, m in pentest_check.record_problems(rec)):
+            bad.append(f"a non-literal allowed target must fail the gate: {form!r}: {pentest_check.record_problems(rec)}")
     return bad
 
 
@@ -3663,6 +3671,15 @@ def pentest_artex_unreadable_target_entry_fails_closed():
                                  {"host": "192.0.2.11", "port": 80, "resolved_ips": ["192.0.2.11"]}]}}
     if not ris(rt(d3), targets, excl):
         bad.append(f"two in-scope entries must be approved: {rt(d3)}")
+    # a host that is not a literal address is denied, however a URL-tolerant parser would read it (at-sign, path, userinfo)
+    for host in ("203.0.113.9@192.0.2.10", "192.0.2.10/x", "user:pass@192.0.2.10", "example.internal"):
+        d = {"audit": {"targets": [{"host": host, "port": 443, "resolved_ips": []}]}}
+        if ris(rt(d), targets, excl):
+            bad.append(f"a non-literal host must be denied: {host!r}")
+    # a resolved address that is not a literal is denied too
+    d7 = {"audit": {"targets": [{"host": "192.0.2.10", "port": 443, "resolved_ips": ["203.0.113.9@192.0.2.10"]}]}}
+    if ris(rt(d7), targets, excl):
+        bad.append(f"a non-literal resolved address must be denied: {rt(d7)}")
     return bad
 
 
@@ -3673,7 +3690,8 @@ def pentest_artex_aborts_when_the_server_does_not_apply_the_gate():
     posture it read."""
     bad = []
     for name, kw, needle in [("gate off", {"task_gate": False}, "target gate as on"),
-                             ("turbo on", {"task_turbo": True}, "turbo as")]:
+                             ("turbo on", {"task_turbo": True}, "turbo as"),
+                             ("gate non-bool", {"task_gate": "true"}, "target gate as on")]:
         fake = FakeArtex(**kw)
         try:
             with tempfile.TemporaryDirectory() as tmp:
@@ -3692,8 +3710,37 @@ def pentest_artex_aborts_when_the_server_does_not_apply_the_gate():
                     bad.append(f"{name}: the aborted record must keep the gate it read: {a}")
                 if name == "turbo on" and a.get("turbo") is not True:
                     bad.append(f"{name}: the aborted record must keep the turbo it read: {a}")
+                if name == "gate non-bool" and a.get("target_gate") is not None:  # a non-bool is coerced to null
+                    bad.append(f"{name}: a non-boolean gate must be recorded as null, not the raw value: {a}")
         finally:
             fake.close()
+    return bad
+
+
+@test
+def pentest_artex_malformed_audit_does_not_abort_a_finished_run():
+    """A non-object `audit` in a request's detail must not crash collect_approvals: a finished run stays complete, the
+    approver is read as empty, and the decision is still recorded."""
+    bad = []
+    pending = [{"id": 701, "status": "allowed", "decided_by": "human", "audit_raw": "not-an-object",
+                "targets": [{"host": "192.0.2.10", "port": 443, "ips": ["192.0.2.10"]}]}]
+    fake = FakeArtex(statuses=("running", "completed"), pending=pending)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
+            recs = pt_records(runs)
+            if len(recs) != 1:
+                return [f"exit {code}: {out[-200:]}"]
+            r = recs[0]
+            if r["state"] != "complete":
+                bad.append(f"a malformed audit must not turn a finished run into {r['state']!r}: {r.get('state_detail')}")
+            if any("stopped by a bug" in n or "stopped while reading" in n for n in r["notes"]):
+                bad.append(f"a malformed audit must not read as a bug: {r['notes']}")
+            ap = {a["id"]: a for a in r.get("approvals") or []}
+            if "701" not in ap or ap["701"].get("decided_by") != "person":
+                bad.append(f"the decision must still be recorded: {r.get('approvals')}")
+    finally:
+        fake.close()
     return bad
 
 

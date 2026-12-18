@@ -40,4 +40,9 @@
   so records written before this version still validate. The answerer fails closed on a target entry it cannot read (a
   non-object entry, or a resolved_ips that is not a list): the whole request is denied rather than approved on the
   entries it could read. An IPv6 host with a port is recorded as `[addr]:port`, so the gate check reads the address and
-  not the port as part of it.
+  not the port as part of it. The answerer approves a request only when its host and every resolved address is a literal
+  IP address (no URL-style parsing), so a confusable host (an at-sign, a path or a userinfo form) cannot be reduced to an
+  in-scope address; the gate check refuses an `allowed` decision whose recorded target is not a literal address, so the
+  record cannot pass what the answerer should have denied. A non-object `audit` in a request's detail no longer turns a
+  finished run into an aborted one, a non-boolean gate or turbo value is recorded as null rather than a raw string, and
+  the recorded tool, agent and source are length-capped.
