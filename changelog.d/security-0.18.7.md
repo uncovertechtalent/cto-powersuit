@@ -8,9 +8,12 @@
   request only when every host and resolved address it names is inside the scope, denies an out-of-scope request and a
   request that names no target, and never approves anything general on its own. With `--attended`, a person answers the
   in-scope requests in ARTEX's web UI instead; the adapter still denies the out-of-scope ones, and the run record is
-  marked attended. The record's `assembly` keeps the gate state and the turbo state, and a new `approvals` list holds
-  every decision with its targets, answer, who answered (the adapter, a person with their name, or the server), and the
-  wait between the request and the decision; the `attended` flag says whether a person answered. Read in the source of
+  marked attended. The adapter reads the task's gate and turbo state back from the server after setup (both are
+  editable mid-run) and aborts the run if the server does not report the gate on and turbo off, the same detect-and-pause
+  shape as the sandbox egress read-back. The record's `assembly` keeps the gate and turbo state as read back, and a new
+  `approvals` list holds every decision with its targets, resolved addresses, answer, who answered (the adapter, a
+  person with their name, or the server), and the wait between the request and the decision; the `attended` flag says
+  whether a person answered. On an interrupt, the adapter's own decisions are still recorded. Read in the source of
   ARTEX 0.7.2 and tried against the adapter's stand-in server only, not against a live 0.7.2 server; one proven refusal
   on the real server is the later proof run's job, not part of this change.
 
@@ -21,12 +24,14 @@
   no address the scope did not already grant; the read-back still refuses an allow rule beyond the ones the adapter
   sent, and the enforced allowlist must still equal the scope exactly. A pentest run's trust (the backend validation)
   now expires when the gate state or the turbo state changes, so a run that reproduced the baseline with the gate on and
-  turbo off does not lend its trust to one with the gate off or turbo on.
+  turbo off does not lend its trust to one with the gate off or turbo on. An ARTEX validation recorded before 0.18.7 has
+  neither field, so it expires on upgrade and the backend must be validated again.
 
 ### Security
 
 - `security` 0.18.7: the `security.pentest-runs` gate check fails a run record whose target-gate approval decisions show
-  an out-of-scope target allowed, or an `allowed` decision that named no target. Denying an out-of-scope request is
-  never a problem. The run record schema gained the optional `assembly.target_gate`, `assembly.turbo`,
-  `assembly.attended` and top-level `approvals` fields; the additions are optional, so records written before this
-  version still validate.
+  an out-of-scope host or resolved address allowed, an `allowed` decision that named no target, or an `allowed` decision
+  turbo took (turbo auto-accepts and the adapter sets it off). Denying an out-of-scope request is never a problem. The
+  run record schema gained the optional `assembly.target_gate`, `assembly.turbo`, `assembly.attended` and top-level
+  `approvals` fields (each decision with its targets, resolved addresses, answer and actor); the additions are optional,
+  so records written before this version still validate.

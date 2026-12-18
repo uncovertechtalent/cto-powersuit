@@ -2917,7 +2917,7 @@ class FakeArtex:
 
     def __init__(self, isolation="isolated", active="", profiles=None, statuses=("running", "completed"), findings=None,
                  task_findings=None, assets=None, redirect=False, settings="on", control_fails=False, settings_after=None,
-                 health_version="0.7.2", evidence=None, egress="scope", pending=None):
+                 health_version="0.7.2", evidence=None, egress="scope", pending=None, task_gate=True, task_turbo=False):
         import http.server, threading
         self.requests = []
         # The target gate's approval requests, seeded per test. Each is a dict; defaults fill the rest. status
@@ -2936,6 +2936,7 @@ class FakeArtex:
         # is exactly the scope that was posted, mode required. "404": the server does not know the route. Otherwise a dict
         # that overrides fields of that default answer (sandbox_mode, domains, cidrs, allow_rule_count, scope_error).
         self.egress = egress
+        self.task_gate, self.task_turbo = task_gate, task_turbo  # what GET /api/tasks/{id} reports for the gate read-back
         self.evidence = evidence  # the md-zip evidence export: None -> 404; "notzip" -> a bad body; a dict -> a built zip
         self.control_fails = control_fails
         self.settings_after = settings_after
@@ -3032,7 +3033,7 @@ class FakeArtex:
                 if path == "/api/tasks/7":
                     st = fake.statuses[min(fake.polls, len(fake.statuses) - 1)]
                     fake.polls += 1
-                    d = {"id": 7, "status": st, "tokens": 1234}
+                    d = {"id": 7, "status": st, "tokens": 1234, "target_gate": fake.task_gate, "turbo": fake.task_turbo}
                     if fake.task_findings is not None:
                         d["findings"] = fake.task_findings
                     return self.reply(200, d)
@@ -3598,6 +3599,87 @@ def pentest_artex_gate_fails_an_out_of_scope_approval():
     allowed_in = dict(base, approvals=[{"id": "4", "answer": "allowed", "decided_by": "adapter", "targets": ["192.0.2.10:443"]}])
     if any(f.startswith("approvals") for f, _ in pentest_check.record_problems(allowed_in)):
         bad.append(f"allowing an in-scope target is clean: {pentest_check.record_problems(allowed_in)}")
+    turbo = dict(base, approvals=[{"id": "5", "answer": "allowed", "decided_by": "turbo", "targets": ["192.0.2.10:443"]}])
+    if not any("turbo" in m for _, m in pentest_check.record_problems(turbo)):
+        bad.append(f"an allowed decision taken by turbo must fail the gate: {pentest_check.record_problems(turbo)}")
+    # the host is in scope but a resolved address is not: the gate must still fail it (a rebind a person could miss)
+    ip_out = dict(base, approvals=[{"id": "6", "answer": "allowed", "decided_by": "person", "targets": ["192.0.2.10:443"],
+                                    "target_ips": ["203.0.113.9"]}])
+    if not any("out-of-scope target" in m for _, m in pentest_check.record_problems(ip_out)):
+        bad.append(f"an allowed decision whose resolved address is out of scope must fail the gate: {pentest_check.record_problems(ip_out)}")
+    return bad
+
+
+@test
+def pentest_artex_aborts_when_the_server_does_not_apply_the_gate():
+    """The adapter reads the task's gate and turbo back after setup (both editable mid-run): a server that does not
+    report the gate on, or reports turbo on, pauses the task and aborts the run, and the aborted record keeps the
+    posture it read."""
+    bad = []
+    for name, kw, needle in [("gate off", {"task_gate": False}, "target gate as on"),
+                             ("turbo on", {"task_turbo": True}, "turbo as")]:
+        fake = FakeArtex(**kw)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                code, out, runs = pt_artex(tmp, fake, scope=pt_scope())
+                recs = pt_records(runs)
+                if code == 0 or len(recs) != 1:
+                    bad.append(f"{name}: the run must abort: exit {code}: {out[-200:]}")
+                    continue
+                r = recs[0]
+                if r["state"] != "aborted" or needle not in r.get("state_detail", ""):
+                    bad.append(f"{name}: state {r['state']!r} detail {r.get('state_detail')!r}")
+                if not fake.posted("/api/tasks/7/control"):
+                    bad.append(f"{name}: the task must be asked to pause")
+                a = r.get("assembly", {})
+                if name == "gate off" and a.get("target_gate") is not False:
+                    bad.append(f"{name}: the aborted record must keep the gate it read: {a}")
+                if name == "turbo on" and a.get("turbo") is not True:
+                    bad.append(f"{name}: the aborted record must keep the turbo it read: {a}")
+        finally:
+            fake.close()
+    return bad
+
+
+@test
+def pentest_artex_interrupt_keeps_the_adapters_approvals():
+    """An interrupt after the adapter has answered a request still records that decision: the record is built from what
+    the adapter decided, not dropped because the decision history was not read, and the note says the history was not read."""
+    bad = []
+    old = os.environ.get("ARTEX_PASSWORD")
+    os.environ["ARTEX_PASSWORD"] = "pw-canary-123"
+    pending = [{"id": 401, "targets": [{"host": "192.0.2.10", "port": 443, "ips": ["192.0.2.10"]}]}]
+    fake = FakeArtex(statuses=("running", "running"), pending=pending)
+    try:
+        b = artex_mod.ArtexBackend(url=fake.url, user="tester", poll_seconds=0.01, sleep=lambda _: None)
+        if b.preflight(ARTEX_PLAN):
+            return ["pre-flight refused"]
+        real, polls = b.call, [0]
+
+        def ctrl_c_after_a_decision(method, path, body=None, raw=False):
+            if method == "GET" and path == "/api/tasks/7":
+                polls[0] += 1
+                if polls[0] > 2:  # read_gate, then one poll that answers 401; interrupt the next poll
+                    raise KeyboardInterrupt
+            return real(method, path, body, raw)
+
+        b.call = ctrl_c_after_a_decision
+        res = b.run(ARTEX_PLAN)
+        if res["state"] != "aborted":
+            bad.append(f"an interrupt must end aborted: {res['state']}")
+        ap = {a["id"]: a for a in res.get("approvals") or []}
+        if ap.get("401", {}).get("answer") != "allowed" or ap["401"].get("decided_by") != "adapter":
+            bad.append(f"the adapter's decision before the interrupt must be kept: {res.get('approvals')}")
+        if ap.get("401", {}).get("targets") != ["192.0.2.10:443"]:
+            bad.append(f"the decision must keep the target it was taken on: {ap.get('401')}")
+        if not any("decision history was not read" in n for n in res.get("notes") or []):
+            bad.append(f"the note must say the history was not read, not claim there were no approvals: {res.get('notes')}")
+    finally:
+        fake.close()
+        if old is None:
+            os.environ.pop("ARTEX_PASSWORD", None)
+        else:
+            os.environ["ARTEX_PASSWORD"] = old
     return bad
 
 
@@ -4811,13 +4893,19 @@ def pentest_new_fail_fixtures_each_isolate_one_hit():
             "noseverity-tools-20261201T090000Z-0f02": "has no severity",
             "nohash-tools-20261201T090000Z-0f03": "scope hash at start or end missing",
             "badschema-tools-20261201T090000Z-0f04": "schema is not pentest-run/1",
-            "multitarget-tools-20261201T090000Z-0f05": "names a host outside the scope: 203.0.113.9"}
+            "multitarget-tools-20261201T090000Z-0f05": "names a host outside the scope: 203.0.113.9",
+            "gateapproval-artex-20261201T090000Z-ga01": "allowed an out-of-scope target: 203.0.113.9"}
     for name, needle in want.items():
         rec = json.loads((runs / f"{name}.json").read_text())
         probs = pentest_check.record_problems(rec)
         msgs = [m for _, m in probs]
         if len(probs) != 1 or needle not in msgs[0]:
             bad.append(f"{name}: expected one hit containing {needle!r}, got {probs}")
+    # the matching pass fixture (clean approvals, one allowed in-scope, one denied out-of-scope) has no problem
+    pass_runs = MODULE / "checks/fixtures/security.pentest-runs/pass/security/pentest/runs"
+    clean = json.loads((pass_runs / "gateapproval-artex-20261201T090000Z-ga02.json").read_text())
+    if pentest_check.record_problems(clean):
+        bad.append(f"the clean-approvals pass fixture must have no problem: {pentest_check.record_problems(clean)}")
     return bad
 
 
@@ -5126,10 +5214,13 @@ def pentest_artex_interrupt_before_a_task_id_and_a_poll_bug():
         if b.preflight(ARTEX_PLAN):
             return bad + ["pre-flight refused"]
         real = b.call
+        task_reads = [0]
 
         def boom_on_poll(method, path, body=None, raw=False):
             if method == "GET" and path == "/api/tasks/7":
-                raise _Boom
+                task_reads[0] += 1
+                if task_reads[0] > 1:  # let the gate read-back after setup succeed; the bug is in the poll loop
+                    raise _Boom
             return real(method, path, body, raw)
 
         b.call = boom_on_poll
