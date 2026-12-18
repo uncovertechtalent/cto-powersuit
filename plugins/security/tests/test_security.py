@@ -2878,8 +2878,10 @@ def pentest_tools_refuses_a_host_name_target():
         scope = pt_write_scope(tmp, pt_scope_hostname())
         code, out = pt_main("run", scope, "--backend", "tools", "--confirm", "office", "--target", "app.example.internal",
                             "--runs", runs, env=pt_tools(tmp))
-        if code != 3 or "not host names" not in out or "artex backend" not in out:
+        if code != 3 or "not host names" not in out or "Give an address" not in out:
             bad.append(f"host-name target not refused: exit {code}: {out.strip()[:200]}")
+        if "artex backend" in out:  # the ARTEX adapter refuses a host-name target too, so do not send the user there
+            bad.append(f"the refusal must not point to the artex backend for a host name: {out.strip()[:200]}")
         if pt_log(tmp):
             bad.append(f"nmap ran for a refused host-name target: {pt_log(tmp)}")
         # a mixed IPv4 and IPv6 scope is refused by the tools backend

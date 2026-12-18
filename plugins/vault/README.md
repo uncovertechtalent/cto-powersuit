@@ -28,7 +28,7 @@ claude plugin install vault@cto-powersuit
 - **No account names:** a note says owner, member, outside, or bot.
 - **Deleted means gone:** each run compares the full list with the notes. A deleted issue loses its note and its place in the search. The git history of the vault and its backups keep older versions. Many deletions at once need the exact number as confirmation.
 
-Tests: `plugins/vault/tests/test_connect.py` runs without network against a stand-in for GitHub. With `VSEARCH_E2E=1` it also asks the real search.
+Tests: `plugins/vault/tests/test_connect.py` runs without network against a stand-in for GitHub. With `VSEARCH_E2E=1` it also asks the real search. The connector has been tried on a public repository on GitHub, and a private repository with a key has so far been tested against a stand-in only.
 
 ## Reference pack (opt-in, third party)
 

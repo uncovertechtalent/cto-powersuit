@@ -4,18 +4,6 @@ This page lists the functions we still intend to add to the CTO powersuit, group
 
 The order is a plan, not a promise. There are no dates: a release ships when its work is done and its checks pass. The modules you can install today are in the [README](README.md#modules), and what has shipped is in the [changelog](CHANGELOG.md).
 
-## 0.9: controls for testing your own systems
-
-`/security:pentest` runs a test of your own systems inside controls: written permission, a fixed list of targets, a real stop, a record with evidence, and a purge of the data. The controls belong to the suite and not to the scanner behind them. Most of them shipped with 0.8.0. This release will close the gaps we know and explain the controls on one page.
-
-| Function | Module | State | What it adds |
-|---|---|---|---|
-| Known gaps closed | `security` | planned | The points our own reviews left open in stopping, recording, and checking a run, each with a test. |
-| One page on the controls | `security` | planned | What each control does, which record proves it, and what it does not do. |
-| GitHub connector | `vault` | on `main` | `/vault:connect` copies the issues, pull requests, and documents of a GitHub repository into the vault as labelled notes, read-only and only within a scope that a person approved. |
-
-This release also ships what else is on `main` and not yet released: the files in [`changelog.d/`](changelog.d/).
-
 ## 0.10: data sovereignty, first version
 
 A new module with three parts.
@@ -40,7 +28,9 @@ From 1.0 on, a team can pin the suite and upgrade without breakage until 2.0. As
 | Function | Module | What it adds | Issue |
 |---|---|---|---|
 | Audit builder | `fit` | Helps a team build and run one audit per tool it uses, then ranks the findings across all of them. | |
-| Connectors for other tools | `vault` | `/vault:connect` for other tools a team already uses, such as its tracker, wiki, and chat. The GitHub connector comes with 0.9. | |
+| Connectors for other tools | `vault` | `/vault:connect` for other tools a team already uses, such as its tracker, wiki, and chat. The GitHub connector came with 0.9. | |
+| Remaining gaps in the pentest controls | `security` | A Ctrl-C during the PentAGI create call, before the server returns a flow id, leaves a flow the record cannot name; the gate should warn when a recorded stop never reached the server; and a record's notes should carry only text the adapter wrote. | |
+| ARTEX target approval and name targets | `security` | The ARTEX backend uses the server's own approval of each target a worker asks for, and accepts targets given as names (root domains and subdomains), not only addresses and networks. | |
 | Validated ARTEX run | `security` | A complete `/security:pentest` run on the ARTEX backend that reproduces its baseline through `pentest.py validate`. The adapter is labelled experimental. The result will hold for the versions and settings we test, so each team still validates its own setup. | |
 | Detection review, next steps | `security`, `red-team` | Extends `/security:purple`: harm caused by a test must open an incident, and AI pressure tests get a check of which guard caught what. | [#85](https://github.com/uncovertechtalent/cto-powersuit/issues/85) |
 | Email authentication check | `security` | SPF, DKIM, and DMARC for each domain. | [#54](https://github.com/uncovertechtalent/cto-powersuit/issues/54) |
