@@ -1,0 +1,32 @@
+### Added
+
+- `security` 0.18.7: the `/security:pentest` ARTEX backend uses ARTEX's own target gate. The create request now turns
+  the target gate on (`target_gate: true`), sets turbo off (`turbo: false`, which ARTEX would otherwise default on when
+  the field is left out), and carries an allow rule per in-scope entry (`intercept_rules`, an address as `exact_ip`, a
+  network as `cidr`). With turbo off, each target the agent reaches, the in-scope ones included, raises an approval
+  request and the worker blocks on it. An answerer in the adapter decides those requests each poll: it approves a
+  request only when every host and resolved address it names is inside the scope, denies an out-of-scope request and a
+  request that names no target, and never approves anything general on its own. With `--attended`, a person answers the
+  in-scope requests in ARTEX's web UI instead; the adapter still denies the out-of-scope ones, and the run record is
+  marked attended. The record's `assembly` keeps the gate state and the turbo state, and a new `approvals` list holds
+  every decision with its targets, answer, who answered (the adapter, a person with their name, or the server), and the
+  wait between the request and the decision; the `attended` flag says whether a person answered. Read in the source of
+  ARTEX 0.7.2 and tried against the adapter's stand-in server only, not against a live 0.7.2 server; one proven refusal
+  on the real server is the later proof run's job, not part of this change.
+
+### Changed
+
+- `security` 0.18.7: the sandbox egress read-back (security 0.18.5) now accepts the adapter's own allow rules. The
+  allow rules the create request carries mirror the scope and are folded into the sandbox egress allowlist, so they add
+  no address the scope did not already grant; the read-back still refuses an allow rule beyond the ones the adapter
+  sent, and the enforced allowlist must still equal the scope exactly. A pentest run's trust (the backend validation)
+  now expires when the gate state or the turbo state changes, so a run that reproduced the baseline with the gate on and
+  turbo off does not lend its trust to one with the gate off or turbo on.
+
+### Security
+
+- `security` 0.18.7: the `security.pentest-runs` gate check fails a run record whose target-gate approval decisions show
+  an out-of-scope target allowed, or an `allowed` decision that named no target. Denying an out-of-scope request is
+  never a problem. The run record schema gained the optional `assembly.target_gate`, `assembly.turbo`,
+  `assembly.attended` and top-level `approvals` fields; the additions are optional, so records written before this
+  version still validate.
