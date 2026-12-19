@@ -6,13 +6,25 @@ The order is a plan, not a promise. There are no dates: a release ships when its
 
 ## 0.10: data sovereignty, first version
 
-A new module with three parts.
+For a company that needs full control of its data and still has to use it. A new module with three parts.
 
 | Part | What it adds |
 |---|---|
-| Assess | For each tool: the company behind it, where that company stores the data, and which law applies to it. The team then decides to keep the tool, change its settings, or move. |
-| Build | Reference setups for self-hosted files and mail, code hosting, local AI models, and network access. Each one ships only after a restore from its backup has worked. |
+| Assess | For each tool: the company behind it, where that company stores the data, which law can reach it, and whether the team can still do its work if it moves. The team then decides to keep the tool, change its settings, or move. |
+| Build | Reference setups for self-hosted files and mail, code hosting, local AI models, and network access, on five tiers (below). |
 | Leave | A tested way out of a provider, with proof of deletion. Leaving a code host is the first case: a mirror the team owns, a standby host, and a regular drill. |
+
+A reference setup ships only with one run record that shows four checks: the data came back from its backup; while real work ran, no data reached a third party the team did not choose; a named piece of real work was done on the data; and that work was timed or costed against the hosted service it replaces. Control alone does not count.
+
+| Tier | What it is |
+|---|---|
+| 1 | Everything on one server the company owns, under the desk |
+| 2 | Own servers on several sites, with an off-site copy |
+| 3 | A sovereign managed cloud: virtual machines and storage from a provider under law the company chose |
+| 4 | Sovereign cloud native: containers, managed databases, and object storage on such a provider, run as code |
+| 5 | Sovereign cloud native at the size of a global consulting firm: many regions, thousands of users, a platform team |
+
+Every tier is sovereign: it counts only when the Assess table shows that no foreign law can compel the provider to hand the data over. The first records come from our own company's stack, built and used live. The release ships the method and the tiers it has proven; a tier not proven yet is listed as research, with its open checks.
 
 ## Before 1.0
 
