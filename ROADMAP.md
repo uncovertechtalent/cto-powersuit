@@ -20,11 +20,11 @@ A reference setup ships only with one run record that shows four checks: the dat
 |---|---|
 | 1 | Everything on one server the company owns, under the desk |
 | 2 | Own servers on several sites, with an off-site copy |
-| 3 | A sovereign managed cloud: virtual machines and storage from a provider under law the company chose |
+| 3 | A sovereign managed cloud: virtual machines and storage rented from a provider that meets the rule below |
 | 4 | Sovereign cloud native: containers, managed databases, and object storage on such a provider, run as code |
 | 5 | Sovereign cloud native at the size of a global consulting firm: many regions, thousands of users, a platform team |
 
-Every tier is sovereign: it counts only when the Assess table shows that no foreign law can compel the provider to hand the data over. The first records come from our own company's stack, built and used live. The release ships the method and the tiers it has proven; a tier not proven yet is listed as research, with its open checks.
+Every tier is sovereign: it counts only when the Assess table shows that the operator and the storage sit under law the company chose, and that no other law can compel whoever runs them to hand the data over. On tiers 1 and 2 the company runs them itself. The first records come from our own company's stack, built and used live. One company's own stack cannot show real work at the size of tier 5, so a tier 5 record says what was load-tested, on what, and what remains a design, and tier 5 is expected to ship as research in 0.10. The release ships the method and the tiers it has proven; a tier not proven yet is listed as research, with its open checks.
 
 ## Before 1.0
 
