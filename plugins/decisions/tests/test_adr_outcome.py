@@ -100,6 +100,17 @@ def main():
     # An empty cutoff is the normal unset default and does not fail.
     case("empty cutoff is unset, not an error", run(record(verdict=None, learned=None), "")["result"] == "pass")
 
+    # The shipped pass fixture tree must pass under any cutoff, because a client gate runs a rule's fixtures with its
+    # configured options (not the defaults). A cutoff on or before the fixtures' dates must not make the pass tree fail.
+    pass_root = REPO / "plugins/decisions/checks/fixtures/decisions.adr-outcome/pass"
+    ctx = RUN.Ctx(str(pass_root), dict(ADR.DEFAULTS, outcome_fields_from="2026-01-01"), {}, {}, None, None)
+    rp = ADR.check(ctx)
+    case("pass fixture tree is option-independent", rp["result"] == "pass" and not rp["hits"])
+    # The shipped fail fixture tree still fails with a cutoff set.
+    fail_root = REPO / "plugins/decisions/checks/fixtures/decisions.adr-outcome/fail"
+    ctx = RUN.Ctx(str(fail_root), dict(ADR.DEFAULTS, outcome_fields_from="2026-01-01"), {}, {}, None, None)
+    case("fail fixture tree fails with a cutoff", ADR.check(ctx)["result"] == "fail")
+
     for name in bad:
         print("FAIL " + name)
     print(f"{len(bad)} failures")
