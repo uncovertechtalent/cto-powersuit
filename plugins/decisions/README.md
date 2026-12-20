@@ -82,13 +82,14 @@ The `adr` skill fills `baseline`, `expected` and `outcome_review` when it writes
 | `missing baseline`, `missing expected`, `missing outcome_review` | An `accepted` record dated on or after `outcome_fields_from` with the field empty |
 | `verdict not one of ...: <value>` | A `verdict` outside `as-expected`, `partly`, `not`, `too-early` |
 | `malformed outcome_review: <value>` | An `outcome_review` that is not an ISO date `YYYY-MM-DD` |
+| `outcome_fields_from is not an ISO date (YYYY-MM-DD): <value>` | A non-empty `outcome_fields_from` option that is not an ISO date (a typo that would otherwise turn the rule off); reported on `gate/gate.json`, so the fixtures cannot reach it |
 
-The required-field rule is keyed on the option `outcome_fields_from`, a date. An `accepted` record dated on or after it must carry the three fields; a record dated before it is exempt. **With `outcome_fields_from` unset (the shipped default) the required-field rule applies to no record**, so adding the rule to the gate changes nothing until a team sets the date. The verdict rule and the date-format rule apply whenever those fields are present, whatever the record's date. The rule never returns a warning; it fails on a hit and passes otherwise.
+The result is `fail` on any hit, `pass` when the records are clean, and `n/a` when no file matches. The required-field rule is keyed on the option `outcome_fields_from`, a date. An `accepted` record dated on or after it must carry the three fields; a record dated before it is exempt. **With `outcome_fields_from` unset (the shipped default) the required-field rule applies to no record**, so adding the rule to the gate changes nothing until a team sets the date. The verdict rule and the date-format rule apply whenever those fields are present, whatever the record's date. The rule never returns a warning; it fails on a hit and passes otherwise.
 
-Install it like `adr-fields` (`/gate:add-rule`, or copy `checks/adr_outcome.py` and `checks/fixtures/decisions.adr-outcome` by hand), and set the cutoff when your team adopts the outcome fields:
+Install it like `adr-fields` (`/gate:add-rule`, or copy `checks/adr_outcome.py` and `checks/fixtures/decisions.adr-outcome` by hand), and set the cutoff when your team adopts the outcome fields. Start it in the `warn` tier and move it to `block` the same way as `adr-fields` (step 4 above): once the fixtures are in place and a false-positive test over your own records is recorded, which `gate.rule-fixtures` checks.
 
 ```json
-"decisions.adr-outcome": {"tier": "block", "options": {"outcome_fields_from": "2027-01-15"}}
+"decisions.adr-outcome": {"tier": "warn", "options": {"outcome_fields_from": "2027-01-15"}}
 ```
 
 Run it on its own with `python3 .github/actions/gate/run.py --only decisions.adr-outcome --dry-run`.

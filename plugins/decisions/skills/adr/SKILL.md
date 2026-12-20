@@ -75,7 +75,7 @@ Writes one decision record per decision in `docs/decisions/`. A record states th
    - Check both sides: the new record lists the old slug in `supersedes`, and the old record names the new slug in `superseded_by`.
 7. **Link back to the RFC.** If the record came from an RFC, set the RFC's `decision: <adr slug>` and its `status` to `accepted` or `rejected`, and fill its Decision section (see the `rfc` skill, step 9).
 8. **Update the index.** See the Index section below.
-9. **Check.** If the repository runs the gate with this module's rule, run `python3 .github/actions/gate/run.py --only decisions.adr-fields --dry-run`. Otherwise check by reading: status in the list, owner set, date valid, supersede links agree on both sides, no other record with the same number.
+9. **Check.** If the repository runs the gate with this module's rule, run `python3 .github/actions/gate/run.py --only decisions.adr-fields --dry-run`, and `--only decisions.adr-outcome` as well when `adr_outcome.py` is installed, to check the outcome fields and the verdict. Otherwise check by reading: status in the list, owner set, date valid, supersede links agree on both sides, no other record with the same number, and, on an accepted record once the team uses the outcome fields, a baseline, an expected result, an outcome_review date and a verdict that is empty or one of the four words.
 10. **Report.**
 
 ## Index
