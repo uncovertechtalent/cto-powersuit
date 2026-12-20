@@ -1,3 +1,4 @@
 ### Changed
 
+- `ROADMAP.md`: release 0.10 is data sovereignty for a company that needs full control of its data and still has to use it. A reference setup counts only with four checks in one run record (restore, no leak, real work, and its price against the hosted service), on five tiers from one server under the desk to sovereign cloud native at the size of a global consulting firm. Every tier must be sovereign. The release ships the tiers it has proven; tier 5 is expected to stay research in 0.10.
 - `ROADMAP.md`: before 0.10, decision records gain a baseline, an expected result, an outcome review date, a verdict and what was learned, and the direction review lists outcomes that are due. 0.11 adds an assessment a founder can answer in business terms, and pressure tests of the suite's own agents.
