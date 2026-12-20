@@ -10,7 +10,12 @@ supersedes: <comma-separated slugs of the records this one replaces, or empty>
 superseded_by:
 labels: adr, decision
 reviewed: <YYYY-MM-DD>
-review_by: <YYYY-MM-DD, 90 days after reviewed>
+review_by: <YYYY-MM-DD, when to re-read this record for whether it still holds; 90 days after reviewed>
+baseline: <the measured state before the decision, with a source; e.g. "p95 deploy 42 min (CI dashboard, 2026-12-01)">
+expected: <the result the decision should produce, measurable where possible; e.g. "p95 deploy under 20 min within a quarter">
+outcome_review: <YYYY-MM-DD, when to check the decision's real-world result against expected; a different date from review_by, which is about re-reading the record>
+verdict: <as-expected | partly | not | too-early; empty until the outcome is reviewed>
+learned: <one or two lines, filled in with the verdict: what the outcome taught>
 type: explanation
 ---
 ## Context

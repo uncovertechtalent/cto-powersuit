@@ -61,6 +61,12 @@ Writes one decision record per decision in `docs/decisions/`. A record states th
    - `adr: NNNN`, `status`, `date` today, `owner`.
    - `rfc`: the RFC slug, or empty. `supersedes`: comma-separated slugs, or empty. `superseded_by`: empty.
    - `labels: adr, decision`, `reviewed` today, `review_by` 90 days later, `type: explanation`.
+   - The outcome fields, so the decision has a before and an after. Fill them on an `accepted` record; the gate rule `decisions.adr-outcome` requires the first three on an accepted record once a team sets its cutoff date (see the README).
+     - `baseline`: the measured state before the decision, with a source (a dashboard, a report, a date). Measure it, do not guess it.
+     - `expected`: the result the decision should produce, measurable where possible (a number and a horizon).
+     - `outcome_review`: an ISO date to check the decision's real-world result against `expected`. This is a different date from `review_by`: `review_by` is when to re-read the record for whether it still holds, `outcome_review` is when to judge the result the decision produced. Pick the date the result should be visible.
+     - `verdict`: leave empty until the outcome is reviewed; then one of `as-expected`, `partly`, `not`, `too-early`.
+     - `learned`: leave empty until reviewed; then one or two lines on what the outcome taught.
 
    Write Context, Decision and Consequences. The Decision section names what the decision requires and what it forbids, in terms a reviewer can check in the code: file names, settings, libraries, commands. Consequences include the bad ones. Replace every `<placeholder>`. Quote any front matter value that contains ": ". Compute dates with `python3 -c 'import datetime as d; print(d.date.today() + d.timedelta(days=90))'`.
 6. **Supersede, on both sides.** For each slug in `supersedes`:
@@ -69,7 +75,7 @@ Writes one decision record per decision in `docs/decisions/`. A record states th
    - Check both sides: the new record lists the old slug in `supersedes`, and the old record names the new slug in `superseded_by`.
 7. **Link back to the RFC.** If the record came from an RFC, set the RFC's `decision: <adr slug>` and its `status` to `accepted` or `rejected`, and fill its Decision section (see the `rfc` skill, step 9).
 8. **Update the index.** See the Index section below.
-9. **Check.** If the repository runs the gate with this module's rule, run `python3 .github/actions/gate/run.py --only decisions.adr-fields --dry-run`. Otherwise check by reading: status in the list, owner set, date valid, supersede links agree on both sides, no other record with the same number.
+9. **Check.** If the repository runs the gate with this module's rule, run `python3 .github/actions/gate/run.py --only decisions.adr-fields --dry-run`, and `--only decisions.adr-outcome` as well when `adr_outcome.py` is installed, to check the outcome fields and the verdict. Otherwise check by reading: status in the list, owner set, date valid, supersede links agree on both sides, no other record with the same number, and, on an accepted record once the team uses the outcome fields, a baseline, an expected result, an outcome_review date and a verdict that is empty or one of the four words.
 10. **Report.**
 
 ## Index
@@ -114,7 +120,7 @@ The record path, number, status, the RFC it came from, the records it supersedes
 - One decision per record.
 - Never overwrite, delete or renumber a record. Never reuse a number, also not the number of a rejected record.
 - The Decision section of an accepted record stays as written. A changed decision is a new record that supersedes the old one.
-- On an existing record, change only `status`, `superseded_by`, `reviewed`, `review_by` and spelling, unless the user asks for more.
+- On an existing record, change only `status`, `superseded_by`, `reviewed`, `review_by`, `outcome_review`, `verdict`, `learned`, and `baseline` and `expected` when they were empty, and spelling, unless the user asks for more. Setting `verdict` and `learned` is how the outcome review is recorded; a `too-early` verdict also sets a new `outcome_review`; the Decision section still stays as written.
 - Status values: `proposed`, `accepted`, `rejected`, `deprecated`, `superseded`. A superseded record always names its successor in `superseded_by`.
 - Dates are ISO `YYYY-MM-DD`. Files and slugs follow `adr-NNNN-short-name`.
 - A written record holds no `<placeholder>` and none of the words that the gate's placeholder rule flags.

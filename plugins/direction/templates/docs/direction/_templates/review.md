@@ -10,6 +10,8 @@ reviewed: <YYYY-MM-DD>
 review_by: <YYYY-MM-DD>
 type: reference
 ---
+<!-- With a decision log present, one line here: Outcomes due this week: `slug` (review <YYYY-MM-DD>), ...; "None." if none. Leave it out when the repository has no docs/decisions/. -->
+
 ## What moved
 
 | Area | Opened | Closed | In progress | Deferred | Open |
