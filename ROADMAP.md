@@ -6,7 +6,7 @@ The order is a plan, not a promise. There are no dates: a release ships when its
 
 ## Next, before 0.10: decision to outcome
 
-A decision record says what was decided, but not whether it worked. Each record gains a baseline, the expected result, a date to review the outcome, a verdict (as expected, partly, not, or too early), and what was learned. The decision-record check requires the first three on an accepted record and warns, without blocking, when a review date has passed with no verdict. The direction review lists the outcomes that are due. This ships in a point release, because 0.10 takes longer.
+An architecture decision record (ADR) in `decisions` says what was decided, but not whether it worked. Each ADR gains a baseline, the expected result, a date to review the outcome, a verdict (as expected, partly, not, or too early), and what was learned. A new gate rule, `decisions.adr-outcome`, requires the first three on an ADR accepted on or after a date the team sets; without that date it applies to no record, so no gate fails on older ADRs after the upgrade. `/decisions:decision-log-review` lists the outcomes that are due and the verdicts that are overdue, and `/direction:review` shows the same list in its memo when the repository has a decision log. This ships in a point release, because 0.10 takes longer.
 
 ## 0.10: data sovereignty, first version
 
