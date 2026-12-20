@@ -17,5 +17,5 @@
 - `decisions` 0.2.0 (upgrade): no gate fails on records already written. `decisions.adr-fields` is unchanged. The new
   `decisions.adr-outcome` rule is off by default: with `outcome_fields_from` unset, its required-field rule applies to
   no record, so installing it changes nothing. A team turns it on by setting `outcome_fields_from` to the date it
-  adopts the outcome fields; only records accepted on or after that date must carry the three fields, records accepted
-  before it stay exempt, and the upgrade edits no existing record.
+  adopts the outcome fields; only an accepted record dated on or after that date must carry the three fields, a record
+  dated before it stays exempt, and the upgrade edits no existing record.

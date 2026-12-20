@@ -120,7 +120,7 @@ The record path, number, status, the RFC it came from, the records it supersedes
 - One decision per record.
 - Never overwrite, delete or renumber a record. Never reuse a number, also not the number of a rejected record.
 - The Decision section of an accepted record stays as written. A changed decision is a new record that supersedes the old one.
-- On an existing record, change only `status`, `superseded_by`, `reviewed`, `review_by`, `verdict`, `learned` and spelling, unless the user asks for more. Setting `verdict` and `learned` is how the outcome review is recorded; the Decision section still stays as written.
+- On an existing record, change only `status`, `superseded_by`, `reviewed`, `review_by`, `outcome_review`, `verdict`, `learned`, and `baseline` and `expected` when they were empty, and spelling, unless the user asks for more. Setting `verdict` and `learned` is how the outcome review is recorded; a `too-early` verdict also sets a new `outcome_review`; the Decision section still stays as written.
 - Status values: `proposed`, `accepted`, `rejected`, `deprecated`, `superseded`. A superseded record always names its successor in `superseded_by`.
 - Dates are ISO `YYYY-MM-DD`. Files and slugs follow `adr-NNNN-short-name`.
 - A written record holds no `<placeholder>` and none of the words that the gate's placeholder rule flags.

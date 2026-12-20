@@ -39,12 +39,17 @@ def as_date(value):
 def check(ctx):
     date_fields = list(ctx.options["date_fields"])
     verdicts = list(ctx.options["verdicts"])
-    cutoff = as_date(str(ctx.options.get("outcome_fields_from", "")).strip())
+    raw_cutoff = str(ctx.options.get("outcome_fields_from", "")).strip()
+    cutoff = as_date(raw_cutoff)
     files = [f for f in ctx.files(ctx.options["globs"]) if not any(part.startswith("_") for part in ctx.rel(f).split("/"))]
     if not files:
         return {"result": "n/a", "detail": "no file matches " + ", ".join(ctx.options["globs"]), "hits": []}
 
     hits = []
+    # A non-empty outcome_fields_from that is not an ISO date is a misconfiguration: left silent it would turn the
+    # required-field rule off and show a green gate, so fail on it rather than read it as unset.
+    if raw_cutoff and cutoff is None:
+        hits.append({"file": "gate/gate.json", "line": 1, "snippet": "outcome_fields_from is not an ISO date (YYYY-MM-DD): " + raw_cutoff[:40]})
     for f in files:
         rel = ctx.rel(f)
         meta, _body, _line = ctx.front_matter(f)

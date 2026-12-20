@@ -90,8 +90,15 @@ def main():
     for v in ADR.DEFAULTS["verdicts"]:
         case(f"verdict {v} accepted", run(record(verdict=v, learned="x"), CUT)["result"] == "pass")
 
-    # A malformed outcome_review fails, with the option set or unset.
+    # A malformed outcome_review fails, with the option set or unset, including an impossible calendar date.
     case("malformed review fails (unset)", any("malformed outcome_review" in x for x in snippets(run(record(outcome_review="soon"), ""))))
+    case("impossible review date fails", any("malformed outcome_review" in x for x in snippets(run(record(outcome_review="2027-02-30"), ""))))
+
+    # A non-empty outcome_fields_from that is not an ISO date fails loudly (a config typo must not silently turn the rule off).
+    r = run(record(verdict=None, learned=None), "2027-1-15")
+    case("bad cutoff fails loudly", r["result"] == "fail" and any("outcome_fields_from is not an ISO date" in x for x in snippets(r)))
+    # An empty cutoff is the normal unset default and does not fail.
+    case("empty cutoff is unset, not an error", run(record(verdict=None, learned=None), "")["result"] == "pass")
 
     for name in bad:
         print("FAIL " + name)
