@@ -77,8 +77,8 @@ jobs:
         run: python plugins/red-team/tests/test_harness.py
       - name: AIEO adapter redirect guard
         run: python plugins/aieo/tests/test_probe.py
-      - name: Decisions adr-fields outcome tests
-        run: python plugins/decisions/tests/test_adr_fields.py
+      - name: Decisions adr-outcome tests
+        run: python plugins/decisions/tests/test_adr_outcome.py
       - name: Changelog file tests
         run: python scripts/test_changelog.py
       - name: Release check tests

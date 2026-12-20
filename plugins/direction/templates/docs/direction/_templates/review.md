@@ -10,7 +10,7 @@ reviewed: <YYYY-MM-DD>
 review_by: <YYYY-MM-DD>
 type: reference
 ---
-Outcomes due this week: <accepted ADRs in docs/decisions/ whose outcome_review falls in the period, as `slug` (review <YYYY-MM-DD>); "None." if none>, from the decision log.
+<!-- With a decision log present, one line here: Outcomes due this week: `slug` (review <YYYY-MM-DD>), ...; "None." if none. Leave it out when the repository has no docs/decisions/. -->
 
 ## What moved
 

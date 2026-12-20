@@ -61,10 +61,10 @@ Writes one decision record per decision in `docs/decisions/`. A record states th
    - `adr: NNNN`, `status`, `date` today, `owner`.
    - `rfc`: the RFC slug, or empty. `supersedes`: comma-separated slugs, or empty. `superseded_by`: empty.
    - `labels: adr, decision`, `reviewed` today, `review_by` 90 days later, `type: explanation`.
-   - The outcome fields, so the decision has a before and an after. On an `accepted` record these are required:
+   - The outcome fields, so the decision has a before and an after. Fill them on an `accepted` record; the gate rule `decisions.adr-outcome` requires the first three on an accepted record once a team sets its cutoff date (see the README).
      - `baseline`: the measured state before the decision, with a source (a dashboard, a report, a date). Measure it, do not guess it.
      - `expected`: the result the decision should produce, measurable where possible (a number and a horizon).
-     - `outcome_review`: an ISO date to check whether the expected result happened. A sensible default is `review_by`.
+     - `outcome_review`: an ISO date to check the decision's real-world result against `expected`. This is a different date from `review_by`: `review_by` is when to re-read the record for whether it still holds, `outcome_review` is when to judge the result the decision produced. Pick the date the result should be visible.
      - `verdict`: leave empty until the outcome is reviewed; then one of `as-expected`, `partly`, `not`, `too-early`.
      - `learned`: leave empty until reviewed; then one or two lines on what the outcome taught.
 

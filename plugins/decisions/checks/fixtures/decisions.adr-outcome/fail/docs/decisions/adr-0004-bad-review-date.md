@@ -1,7 +1,7 @@
 ---
-title: "ADR-0005: Cache the build artifacts"
+title: "ADR-0004: Cache the build artifacts"
 summary: Keep a shared cache of build artifacts keyed on the lock file.
-adr: 5
+adr: 4
 status: accepted
 date: 2026-12-20
 owner: Platform lead
@@ -10,14 +10,14 @@ reviewed: 2026-12-20
 review_by: 2027-03-20
 baseline: cold build 9 min (CI dashboard, 2026-12-01)
 expected: warm build under 3 min
-outcome_review: 2026-06-01
+outcome_review: soon
 verdict:
 learned:
 type: explanation
 ---
 ## Context
 
-An accepted record whose outcome_review has passed with no verdict set. The review date is in the past, so the check warns to review the outcome; a warning does not fail the record, so this tree still passes.
+Fail fixture for `decisions.adr-outcome`. The `outcome_review` value `soon` is not an ISO date `YYYY-MM-DD`. The date-format rule applies whether or not the option is set.
 
 ## Decision
 

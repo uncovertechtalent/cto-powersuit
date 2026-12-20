@@ -42,28 +42,9 @@ The index page holds two marker lines, `<!-- rfc-index -->` and `<!-- adr-index 
 | `missing owner` | No owner, or an empty one |
 | `missing date`, `malformed <field>` | No `date` (or `created`), or a value that is not an ISO date `YYYY-MM-DD` |
 | `superseded without superseded_by`, `superseded_by names no record: <slug>` | A superseded record with no successor, or a successor file that does not exist in the same folder |
-| `missing baseline`, `missing expected`, `missing outcome_review` | An `accepted` record dated on or after the cutoff (`outcome_fields_from`) with no baseline, expected result or outcome-review date |
-| `verdict not one of ...: <value>` | A `verdict` set to something outside `as-expected`, `partly`, `not`, `too-early` (whatever the record's date) |
-| `malformed outcome_review` | An `outcome_review` that is not an ISO date `YYYY-MM-DD` |
 | `duplicate adr number NNNN` | Two records with the same number |
 
-The result is `fail` on any hit, `warn` when the only findings are overdue outcome reviews (an `outcome_review` in the past with no `verdict`), `pass` when all records are clean, and `n/a` when no file matches. The rule accepts `created` as a second date field, so records in the older header format (`key: value` lines ended by `---`) pass too.
-
-### Outcome fields and the cutoff
-
-A decision needs a before and an after, so an `accepted` record carries `baseline` (the measured state before, with a source), `expected` (the result it should produce), `outcome_review` (an ISO date to check it), `verdict` (empty, then one of `as-expected`, `partly`, `not`, `too-early`) and `learned` (filled with the verdict). The `adr` skill fills the first three when it writes a record and leaves `verdict` and `learned` empty until the outcome is reviewed; `decision-log-review` lists the outcomes due and the verdicts overdue.
-
-So that turning the rule on does not fail a log written before the change, the required outcome fields apply only to a record whose date is on or after the option `outcome_fields_from` (default `2026-12-20`). A record accepted before that date passes without the fields. Set `outcome_fields_from` in the rule's `options` to the date your team adopts the outcome fields:
-
-```json
-"decisions.adr-fields": {"tier": "block", "options": {"outcome_fields_from": "2027-01-15"}}
-```
-
-An `outcome_review` in the past with no `verdict` is a warning, never a failure, so an outcome you have not yet reviewed does not block a deploy. The `verdict` rule and the `outcome_review` date format apply to every record, whatever its date.
-
-### Upgrading an existing decision log
-
-Existing records keep passing: they are dated before the default cutoff, so the outcome fields are not required on them. Adopt the fields going forward. On the next decision, the `adr` skill writes the five fields. When you review the outcome of an older decision, add `baseline`, `expected` and `outcome_review` by hand and set the `verdict`. To require the fields only from a later date, set `outcome_fields_from` to that date in `gate/gate.json`. No existing record is edited by the upgrade.
+The result is `fail` on any hit, `pass` when all records are clean and `n/a` when no file matches. The rule accepts `created` as a second date field, so records in the older header format (`key: value` lines ended by `---`) pass too.
 
 Enable it with `/gate:add-rule` (path A: install a module's check). By hand, from a clone of this repository:
 
@@ -79,5 +60,41 @@ Enable it with `/gate:add-rule` (path A: install a module's check). By hand, fro
 4. Move it to `"tier": "block"` once the fixtures are in place and a false-positive test over your own records is recorded under the rule as `"false_positive_test": {"date": ..., "corpus": ..., "hits": ..., "legitimate": ..., "decision": ...}`. The rule `gate.rule-fixtures`, which `/gate:gate-init` installs, checks both.
 
 Run it on its own with `python3 .github/actions/gate/run.py --only decisions.adr-fields --dry-run`.
+
+## Outcome fields and the adr-outcome check
+
+A decision needs a before and an after, so an ADR carries, besides the fields above, five outcome fields:
+
+| Field | What it is |
+|---|---|
+| `baseline` | The measured state before the decision, with a source (a dashboard, a report, a date) |
+| `expected` | The result the decision should produce, measurable where possible |
+| `outcome_review` | An ISO date to check the decision's real-world result against `expected`. A different date from `review_by`: `review_by` is when to re-read the record for whether it still holds; `outcome_review` is when to judge the result the decision produced |
+| `verdict` | Empty until reviewed, then one of `as-expected`, `partly`, `not`, `too-early` |
+| `learned` | One or two lines, filled in with the verdict |
+
+The `adr` skill fills `baseline`, `expected` and `outcome_review` when it writes an accepted record, and sets `verdict` and `learned` later, when the outcome is reviewed. `decision-log-review` lists the outcomes due (an `outcome_review` reached with no verdict) and the verdicts overdue (past by more than 30 days); the overdue verdict is a report line, not a gate finding.
+
+`checks/adr_outcome.py` defines a second rule, `decisions.adr-outcome`:
+
+| Snippet | Problem |
+|---|---|
+| `missing baseline`, `missing expected`, `missing outcome_review` | An `accepted` record dated on or after `outcome_fields_from` with the field empty |
+| `verdict not one of ...: <value>` | A `verdict` outside `as-expected`, `partly`, `not`, `too-early` |
+| `malformed outcome_review: <value>` | An `outcome_review` that is not an ISO date `YYYY-MM-DD` |
+
+The required-field rule is keyed on the option `outcome_fields_from`, a date. An `accepted` record dated on or after it must carry the three fields; a record dated before it is exempt. **With `outcome_fields_from` unset (the shipped default) the required-field rule applies to no record**, so adding the rule to the gate changes nothing until a team sets the date. The verdict rule and the date-format rule apply whenever those fields are present, whatever the record's date. The rule never returns a warning; it fails on a hit and passes otherwise.
+
+Install it like `adr-fields` (`/gate:add-rule`, or copy `checks/adr_outcome.py` and `checks/fixtures/decisions.adr-outcome` by hand), and set the cutoff when your team adopts the outcome fields:
+
+```json
+"decisions.adr-outcome": {"tier": "block", "options": {"outcome_fields_from": "2027-01-15"}}
+```
+
+Run it on its own with `python3 .github/actions/gate/run.py --only decisions.adr-outcome --dry-run`.
+
+### Upgrading an existing decision log
+
+No user's gate fails on records already written. The `decisions.adr-fields` rule is unchanged. The new `decisions.adr-outcome` rule is off by default: with `outcome_fields_from` unset, its required-field rule applies to no record, so installing it changes nothing. A team turns it on by setting `outcome_fields_from` to the date it adopts the outcome fields; only records accepted on or after that date must carry `baseline`, `expected` and `outcome_review`. Records accepted before it stay exempt, and the upgrade edits no existing record. The `adr` skill writes the fields on the next decision; add them by hand to an older record when you review its outcome.
 
 Demo: [machinebehavior.io/inside/docs/eng/decision-log/](https://machinebehavior.io/inside/docs/eng/decision-log/), the decision log of the platform behind machinebehavior.io.
