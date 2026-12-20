@@ -25,7 +25,7 @@ The skills copy these files into the client repository on first use. An existing
 | File in the plugin | Lands at | What it is |
 |---|---|---|
 | `templates/docs/decisions/index.md` | `docs/decisions/index.md` | The decision log page: status table, the index markers and the steps to add a record |
-| `templates/docs/decisions/_templates/adr.md` | `docs/decisions/_templates/adr.md` | ADR template: front matter, Context, Decision, Consequences |
+| `templates/docs/decisions/_templates/adr.md` | `docs/decisions/_templates/adr.md` | ADR template: front matter (with the outcome fields baseline, expected, outcome_review, verdict, learned), Context, Decision, Consequences |
 | `templates/docs/decisions/_templates/rfc.md` | `docs/decisions/_templates/rfc.md` | RFC template: front matter, Summary, Problem, Proposal, Alternatives considered, Risks and open questions, Rollout and rollback, Decision |
 
 Records are named `docs/decisions/adr-NNNN-short-name.md` and `docs/decisions/rfc-NNNN-short-name.md`. The slug of a record is its file name without `.md`; links between records use slugs.
@@ -42,9 +42,28 @@ The index page holds two marker lines, `<!-- rfc-index -->` and `<!-- adr-index 
 | `missing owner` | No owner, or an empty one |
 | `missing date`, `malformed <field>` | No `date` (or `created`), or a value that is not an ISO date `YYYY-MM-DD` |
 | `superseded without superseded_by`, `superseded_by names no record: <slug>` | A superseded record with no successor, or a successor file that does not exist in the same folder |
+| `missing baseline`, `missing expected`, `missing outcome_review` | An `accepted` record dated on or after the cutoff (`outcome_fields_from`) with no baseline, expected result or outcome-review date |
+| `verdict not one of ...: <value>` | A `verdict` set to something outside `as-expected`, `partly`, `not`, `too-early` (whatever the record's date) |
+| `malformed outcome_review` | An `outcome_review` that is not an ISO date `YYYY-MM-DD` |
 | `duplicate adr number NNNN` | Two records with the same number |
 
-The result is `fail` on any hit, `pass` when all records are clean and `n/a` when no file matches. The rule accepts `created` as a second date field, so records in the older header format (`key: value` lines ended by `---`) pass too.
+The result is `fail` on any hit, `warn` when the only findings are overdue outcome reviews (an `outcome_review` in the past with no `verdict`), `pass` when all records are clean, and `n/a` when no file matches. The rule accepts `created` as a second date field, so records in the older header format (`key: value` lines ended by `---`) pass too.
+
+### Outcome fields and the cutoff
+
+A decision needs a before and an after, so an `accepted` record carries `baseline` (the measured state before, with a source), `expected` (the result it should produce), `outcome_review` (an ISO date to check it), `verdict` (empty, then one of `as-expected`, `partly`, `not`, `too-early`) and `learned` (filled with the verdict). The `adr` skill fills the first three when it writes a record and leaves `verdict` and `learned` empty until the outcome is reviewed; `decision-log-review` lists the outcomes due and the verdicts overdue.
+
+So that turning the rule on does not fail a log written before the change, the required outcome fields apply only to a record whose date is on or after the option `outcome_fields_from` (default `2026-12-20`). A record accepted before that date passes without the fields. Set `outcome_fields_from` in the rule's `options` to the date your team adopts the outcome fields:
+
+```json
+"decisions.adr-fields": {"tier": "block", "options": {"outcome_fields_from": "2027-01-15"}}
+```
+
+An `outcome_review` in the past with no `verdict` is a warning, never a failure, so an outcome you have not yet reviewed does not block a deploy. The `verdict` rule and the `outcome_review` date format apply to every record, whatever its date.
+
+### Upgrading an existing decision log
+
+Existing records keep passing: they are dated before the default cutoff, so the outcome fields are not required on them. Adopt the fields going forward. On the next decision, the `adr` skill writes the five fields. When you review the outcome of an older decision, add `baseline`, `expected` and `outcome_review` by hand and set the `verdict`. To require the fields only from a later date, set `outcome_fields_from` to that date in `gate/gate.json`. No existing record is edited by the upgrade.
 
 Enable it with `/gate:add-rule` (path A: install a module's check). By hand, from a clone of this repository:
 

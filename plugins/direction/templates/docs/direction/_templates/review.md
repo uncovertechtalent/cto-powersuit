@@ -10,6 +10,8 @@ reviewed: <YYYY-MM-DD>
 review_by: <YYYY-MM-DD>
 type: reference
 ---
+Outcomes due this week: <accepted ADRs in docs/decisions/ whose outcome_review falls in the period, as `slug` (review <YYYY-MM-DD>); "None." if none>, from the decision log.
+
 ## What moved
 
 | Area | Opened | Closed | In progress | Deferred | Open |

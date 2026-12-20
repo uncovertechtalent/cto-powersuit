@@ -61,6 +61,12 @@ Writes one decision record per decision in `docs/decisions/`. A record states th
    - `adr: NNNN`, `status`, `date` today, `owner`.
    - `rfc`: the RFC slug, or empty. `supersedes`: comma-separated slugs, or empty. `superseded_by`: empty.
    - `labels: adr, decision`, `reviewed` today, `review_by` 90 days later, `type: explanation`.
+   - The outcome fields, so the decision has a before and an after. On an `accepted` record these are required:
+     - `baseline`: the measured state before the decision, with a source (a dashboard, a report, a date). Measure it, do not guess it.
+     - `expected`: the result the decision should produce, measurable where possible (a number and a horizon).
+     - `outcome_review`: an ISO date to check whether the expected result happened. A sensible default is `review_by`.
+     - `verdict`: leave empty until the outcome is reviewed; then one of `as-expected`, `partly`, `not`, `too-early`.
+     - `learned`: leave empty until reviewed; then one or two lines on what the outcome taught.
 
    Write Context, Decision and Consequences. The Decision section names what the decision requires and what it forbids, in terms a reviewer can check in the code: file names, settings, libraries, commands. Consequences include the bad ones. Replace every `<placeholder>`. Quote any front matter value that contains ": ". Compute dates with `python3 -c 'import datetime as d; print(d.date.today() + d.timedelta(days=90))'`.
 6. **Supersede, on both sides.** For each slug in `supersedes`:
@@ -114,7 +120,7 @@ The record path, number, status, the RFC it came from, the records it supersedes
 - One decision per record.
 - Never overwrite, delete or renumber a record. Never reuse a number, also not the number of a rejected record.
 - The Decision section of an accepted record stays as written. A changed decision is a new record that supersedes the old one.
-- On an existing record, change only `status`, `superseded_by`, `reviewed`, `review_by` and spelling, unless the user asks for more.
+- On an existing record, change only `status`, `superseded_by`, `reviewed`, `review_by`, `verdict`, `learned` and spelling, unless the user asks for more. Setting `verdict` and `learned` is how the outcome review is recorded; the Decision section still stays as written.
 - Status values: `proposed`, `accepted`, `rejected`, `deprecated`, `superseded`. A superseded record always names its successor in `superseded_by`.
 - Dates are ISO `YYYY-MM-DD`. Files and slugs follow `adr-NNNN-short-name`.
 - A written record holds no `<placeholder>` and none of the words that the gate's placeholder rule flags.
