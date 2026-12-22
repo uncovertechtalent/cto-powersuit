@@ -127,6 +127,10 @@
         {
           "module": "gate",
           "step": "/gate:gate-init"
+        },
+        {
+          "module": "gate",
+          "step": "/gate:add-rule"
         }
       ],
       "levels": [
