@@ -1,0 +1,143 @@
+{
+  "date": "2026-12-22",
+  "company": "Example Co",
+  "answered_by": "the founder",
+  "answers": {
+    "cloud-bill-owner": {
+      "said": "Nobody really. The engineers look at it when it jumps.",
+      "reading": "sign"
+    },
+    "cloud-bill-growth": {
+      "said": "Yes, it doubled while revenue grew by a third.",
+      "reading": "sign"
+    },
+    "cloud-bill-split": {
+      "said": "No, it is one number for the whole company.",
+      "reading": "sign"
+    },
+    "hires-regret": {
+      "said": "Three. One of them was a disaster for the team.",
+      "reading": "sign"
+    },
+    "hires-same-questions": {
+      "said": "No, each interviewer asks their own.",
+      "reading": "sign"
+    },
+    "hires-stages": {
+      "said": "No, each one asks what they think matters.",
+      "reading": "sign"
+    },
+    "knowledge-leaves": {
+      "said": "Our lead engineer could take it over.",
+      "reading": "clear"
+    },
+    "knowledge-written": {
+      "said": "I do not know.",
+      "reading": "clear"
+    },
+    "security-deal-waited": {
+      "said": "No, I don't know of any deal that waited.",
+      "reading": "clear"
+    },
+    "security-proof": {
+      "said": "Yes, the access list is reviewed every quarter.",
+      "reading": "clear"
+    },
+    "release-broke": {
+      "said": "No. My last company died of exactly that, so we test every release.",
+      "reading": "clear"
+    },
+    "release-stop": {
+      "said": "Yes, a red test blocks the deploy.",
+      "reading": "clear"
+    },
+    "outage-first": {
+      "said": "A customer, by email.",
+      "reading": "sign"
+    },
+    "service-owner": {
+      "said": "Most of them.",
+      "reading": "sign"
+    },
+    "release-wait": {
+      "said": "No, every team deploys on its own.",
+      "reading": "clear"
+    },
+    "waiting-visible": {
+      "said": "Yes, blocked tickets have their own column.",
+      "reading": "clear"
+    },
+    "ai-same-checks": {
+      "said": "Yes, the same pipeline.",
+      "reading": "clear"
+    },
+    "ai-spend": {
+      "said": "Not sure, it is spread over several cards.",
+      "reading": "unknown"
+    },
+    "plan-done": {
+      "said": "About two thirds.",
+      "reading": "clear"
+    },
+    "decision-checked": {
+      "said": "No, nobody went back to it.",
+      "reading": "sign"
+    },
+    "blocked-raised": {
+      "said": "Yes, on Mondays.",
+      "reading": "clear"
+    }
+  },
+  "levels": {
+    "wrong-hires": {
+      "said": "Four, I would say.",
+      "level": 4
+    },
+    "knowledge-two-heads": {
+      "said": "Three.",
+      "level": 3
+    },
+    "release-check": {
+      "said": "Four.",
+      "level": 4
+    },
+    "one-bottleneck": {
+      "said": "Three.",
+      "level": 3
+    },
+    "security-evidence": {
+      "said": "Three, maybe four.",
+      "level": 3
+    },
+    "ai-control": {
+      "said": "I don't know.",
+      "level": null
+    },
+    "cloud-bill": {
+      "said": "Two.",
+      "level": 2
+    },
+    "blind-system": {
+      "said": "Two.",
+      "level": 2
+    },
+    "unchecked-decisions": {
+      "said": "Three.",
+      "level": 3
+    }
+  },
+  "measures": {
+    "cloud-bill": {
+      "said": "About 4,000 a month, in euros."
+    },
+    "security-answer-time": {
+      "said": "Two days, last time."
+    },
+    "last-tested-restore": {
+      "said": "I do not know."
+    },
+    "one-person-systems": {
+      "said": "Two: billing and the deploy server."
+    }
+  }
+}
