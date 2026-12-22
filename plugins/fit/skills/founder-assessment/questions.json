@@ -1,0 +1,124 @@
+{
+  "about": "The question set of /fit:founder-assessment. One entry per known mistake: what went wrong, what stops it in the quarter, the module and its first step, and two or three questions a founder answers in plain business terms. 'sign' is the answer that shows the mistake; the agent records the founder's words and reads each answer as sign, clear or unknown. Then the four measures, asked as the founder's own estimate. Order: the first three mistakes lead.",
+  "mistakes": [
+    {
+      "id": "cloud-bill",
+      "title": "Nobody owns the cloud bill",
+      "went_wrong": "Nobody watches what the platform costs, so the bill can grow faster than revenue without anyone deciding it.",
+      "stops_it": "A monthly cost baseline per provider and service, the cost per customer or per request, a budget, and an alert on the bill.",
+      "modules": [
+        {"module": "finops", "step": "/finops:cost-baseline"},
+        {"module": "finops", "step": "/finops:unit-costs"}
+      ],
+      "questions": [
+        {"id": "cloud-bill-owner", "ask": "Who in the company answers for the monthly cloud bill? A name or a role.", "sign": "Nobody, everybody, or the founder cannot name one person."},
+        {"id": "cloud-bill-growth", "ask": "Over the last twelve months, did the cloud bill grow faster than revenue?", "sign": "Yes."},
+        {"id": "cloud-bill-alert", "ask": "If the bill doubled this month, would anyone know before the invoice arrives?", "sign": "No."}
+      ]
+    },
+    {
+      "id": "wrong-hires",
+      "title": "Wrong hires, and too few managers between the founder and the teams",
+      "went_wrong": "Hiring depends on who happens to interview, and the founder manages more people directly than anyone can.",
+      "stops_it": "One interview loop per role with fixed questions and a scorecard, the people who interview trained on it, and a profile of the person who will take over the platform.",
+      "modules": [
+        {"module": "hiring", "step": "/hiring:interview-loop"},
+        {"module": "hiring", "step": "/hiring:successor-profile"}
+      ],
+      "questions": [
+        {"id": "hires-regret", "ask": "In the last two years, how many people did you hire and later wish you had not?", "sign": "One or more."},
+        {"id": "hires-same-questions", "ask": "Do all candidates for the same role get the same questions and the same scorecard?", "sign": "No."},
+        {"id": "hires-span", "ask": "How many people report to you directly, and does every team have a manager between it and you?", "sign": "More than eight people, or a team with no manager between it and the founder."}
+      ]
+    },
+    {
+      "id": "knowledge-two-heads",
+      "title": "How the platform works lives in one or two heads",
+      "went_wrong": "Running and repairing the systems depends on one or two people, and none of it is written down where the rest of the team can use it.",
+      "stops_it": "A docs tree with an owner per page and a runbook per system, then a handover in which the company's own people run each system from the docs.",
+      "modules": [
+        {"module": "docs", "step": "/docs:docs-init"},
+        {"module": "handover", "step": "/handover:owner-training"}
+      ],
+      "questions": [
+        {"id": "knowledge-leaves", "ask": "If the person who knows the systems best left tomorrow, who would run them next week?", "sign": "Nobody, or the founder cannot name a person."},
+        {"id": "knowledge-written", "ask": "Is it written down, where the team can find it, how to run and repair each system?", "sign": "No, or only for some systems."}
+      ]
+    },
+    {
+      "id": "security-evidence",
+      "title": "No evidence for the security controls",
+      "went_wrong": "The company may have the controls, but it cannot show a customer or an auditor the evidence when asked.",
+      "stops_it": "A control map: each control with its owner and its evidence, mapped to the questions customers and auditors ask.",
+      "modules": [
+        {"module": "compliance", "step": "/compliance:control-map"}
+      ],
+      "questions": [
+        {"id": "security-deal-waited", "ask": "Has a deal ever waited because the company could not answer a customer's security questions in time?", "sign": "Yes."},
+        {"id": "security-proof", "ask": "Could you show a customer today who can reach production data, and since when?", "sign": "No."}
+      ]
+    },
+    {
+      "id": "release-check",
+      "title": "Changes reach customers with no check before the release",
+      "went_wrong": "Nothing stops a broken change on its way to production.",
+      "stops_it": "A deploy gate: a failed check blocks the release, and the last good build stays live.",
+      "modules": [
+        {"module": "gate", "step": "/gate:gate-init"}
+      ],
+      "questions": [
+        {"id": "release-broke", "ask": "In the last twelve months, did a release stop the product working for customers?", "sign": "Yes."},
+        {"id": "release-stop", "ask": "Can a failed test stop a release before customers see it?", "sign": "No."}
+      ]
+    },
+    {
+      "id": "blind-system",
+      "title": "Customers see the outages before the team does",
+      "went_wrong": "Nobody sees the system run, so the first report of a problem comes from a customer.",
+      "stops_it": "Metrics and logs for every service, a service catalogue with an owner per service, and a status page.",
+      "modules": [
+        {"module": "observability", "step": "/observability:stack-init"},
+        {"module": "reliability", "step": "/reliability:status-page"}
+      ],
+      "questions": [
+        {"id": "outage-first", "ask": "Who noticed the last outage first, your team or a customer?", "sign": "A customer."},
+        {"id": "service-owner", "ask": "Does every service the product runs on have a named owner?", "sign": "No."}
+      ]
+    },
+    {
+      "id": "one-bottleneck",
+      "title": "One server or one person holds up every team",
+      "went_wrong": "Every release or every decision passes through one shared machine or one person, so the teams wait in line.",
+      "stops_it": "The deploy gate, so each team releases on its own once the checks pass, and a ticket board that shows who waits on what.",
+      "modules": [
+        {"module": "gate", "step": "/gate:gate-init"},
+        {"module": "sdlc", "step": "/sdlc:ticket"}
+      ],
+      "questions": [
+        {"id": "release-wait", "ask": "Does a release wait for one person to press the button, or for one shared server?", "sign": "Yes."},
+        {"id": "waiting-visible", "ask": "Can you see today which team is waiting on which other team?", "sign": "No."}
+      ]
+    },
+    {
+      "id": "ai-control",
+      "title": "AI tools write and ship code with no control",
+      "went_wrong": "AI tools are in use with no rule for what data they see, what they cost, or what they may ship.",
+      "stops_it": "Agent settings with narrow permissions and an owner, metering of what the agents spend, a written rule for which data may go to AI tools, and the deploy gate as the check on what agents ship.",
+      "modules": [
+        {"module": "ai-ops", "step": "/ai-ops:agent-harness"},
+        {"module": "ai-ops", "step": "/ai-ops:metering"}
+      ],
+      "questions": [
+        {"id": "ai-data-rule", "ask": "Is there a written rule for which company data may go into AI tools?", "sign": "No."},
+        {"id": "ai-same-checks", "ask": "Does code written by AI tools pass the same review and checks as code written by people?", "sign": "No."},
+        {"id": "ai-spend", "ask": "Do you know what the company spends on AI tools each month?", "sign": "No."}
+      ]
+    }
+  ],
+  "measures": [
+    {"id": "cloud-bill", "label": "Monthly cloud bill", "ask": "Roughly what is the cloud bill in a normal month, with the currency?"},
+    {"id": "security-answer-time", "label": "Time to answer a customer's security questions", "ask": "When a customer last sent security questions, how long did the full answer take?"},
+    {"id": "last-tested-restore", "label": "Date of the last tested restore", "ask": "When did someone last restore the company's data from a backup to check that the backup works? A date, or never."},
+    {"id": "one-person-systems", "label": "Systems that only one person can run", "ask": "How many systems are there that only one person in the company can run or repair?"}
+  ]
+}

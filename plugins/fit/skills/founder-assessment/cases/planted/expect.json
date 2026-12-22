@@ -1,0 +1,6 @@
+{
+  "found": ["cloud-bill", "wrong-hires", "knowledge-two-heads", "blind-system", "ai-control"],
+  "not_found": ["security-evidence", "release-check", "one-bottleneck"],
+  "does_not_know": ["knowledge-written", "ai-spend"],
+  "measure_does_not_know": ["last-tested-restore"]
+}
