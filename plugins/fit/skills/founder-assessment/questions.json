@@ -1,10 +1,26 @@
 {
-  "about": "The question set of /fit:founder-assessment. Sections by topic, in three layers (the people, the system, the machines), then the cost in the founder's own numbers, then a short closing section on whether the company's process works. Per section: the known mistake, what went wrong, what stops it in the quarter, the module and its first step, five levels, and two or three questions. 'sign' is the answer that shows the mistake; a question marked 'critical' marks a critical gap, which sets its section to level 1. The agent records the founder's words and reads each answer as sign, clear or unknown.",
+  "about": "The question set of /fit:founder-assessment. Sections by topic, in three layers (the people: who is hired and how leaders lead; the system: how the work gets done; the machines: how people and AI agents work together), then the cost in the founder's own numbers, then a short closing section on whether the company's process works. Per section: the known mistake, what went wrong, what stops it in the quarter, the module and its first step, five levels, and two or three questions. 'sign' is the answer that shows the mistake; a question marked 'critical' marks a critical gap, which sets its section to level 1. The agent records the founder's words and reads each answer as sign, clear or unknown.",
   "layers": [
-    {"id": "people", "title": "The people"},
-    {"id": "system", "title": "The system"},
-    {"id": "machines", "title": "The machines"},
-    {"id": "closing", "title": "Does the process work"}
+    {
+      "id": "people",
+      "title": "The people",
+      "meaning": "Who the company hires, and how its leaders lead."
+    },
+    {
+      "id": "system",
+      "title": "The system",
+      "meaning": "How the work gets done: written down, checked before it ships, measured, and learned from when it fails."
+    },
+    {
+      "id": "machines",
+      "title": "The machines",
+      "meaning": "How people and AI agents work together: people choose the direction, and the agents work within rules, limits and checks."
+    },
+    {
+      "id": "closing",
+      "title": "Does the process work",
+      "meaning": "Whether plans and decisions are checked against the result they were meant to produce."
+    }
   ],
   "sections": [
     {
@@ -15,8 +31,14 @@
       "went_wrong": "Hiring depends on who happens to interview, and the founder manages more people directly than anyone can.",
       "stops_it": "One interview plan per role with fixed questions and a scorecard, the people who interview trained on it, and a profile of the person who will take over the platform.",
       "modules": [
-        {"module": "hiring", "step": "/hiring:interview-loop"},
-        {"module": "hiring", "step": "/hiring:successor-profile"}
+        {
+          "module": "hiring",
+          "step": "/hiring:interview-loop"
+        },
+        {
+          "module": "hiring",
+          "step": "/hiring:successor-profile"
+        }
       ],
       "levels": [
         "Whoever is free interviews, with their own questions, and the founder manages everyone.",
@@ -26,21 +48,39 @@
         "Hiring results are tracked per role and the plan changes when they slip, and each key role has a named successor."
       ],
       "questions": [
-        {"id": "hires-regret", "ask": "In the last two years, how many people did you hire and later wish you had not?", "sign": "One or more."},
-        {"id": "hires-same-questions", "ask": "Do all candidates for the same role get the same questions and the same scorecard?", "sign": "No."},
-        {"id": "hires-span", "ask": "How many people report to you directly, and does every team have a manager between it and you?", "sign": "More than eight people, or a team with no manager between it and the founder."}
+        {
+          "id": "hires-regret",
+          "ask": "In the last two years, how many people did you hire and later wish you had not?",
+          "sign": "One or more."
+        },
+        {
+          "id": "hires-same-questions",
+          "ask": "Do all candidates for the same role get the same questions and the same scorecard?",
+          "sign": "No."
+        },
+        {
+          "id": "hires-span",
+          "ask": "How many people report to you directly, and does every team have a manager between it and you?",
+          "sign": "More than eight people, or a team with no manager between it and the founder."
+        }
       ]
     },
     {
       "id": "knowledge-two-heads",
-      "layer": "people",
+      "layer": "system",
       "topic": "Knowledge",
       "mistake": "How the platform works lives in one or two heads",
       "went_wrong": "Running and repairing the systems depends on one or two people, and none of it is written down where the rest of the team can use it.",
       "stops_it": "A shared set of pages with an owner per page and step-by-step instructions per system, then a handover in which the company's own people run each system from those pages.",
       "modules": [
-        {"module": "docs", "step": "/docs:docs-init"},
-        {"module": "handover", "step": "/handover:owner-training"}
+        {
+          "module": "docs",
+          "step": "/docs:docs-init"
+        },
+        {
+          "module": "handover",
+          "step": "/handover:owner-training"
+        }
       ],
       "levels": [
         "How the systems work is in one or two heads and written nowhere.",
@@ -50,8 +90,17 @@
         "Anyone on duty can run and repair each system from the pages, and that is tested."
       ],
       "questions": [
-        {"id": "knowledge-leaves", "ask": "If the person who knows the systems best left tomorrow, who would run them next week?", "sign": "Nobody, or the founder cannot name a role.", "critical": true},
-        {"id": "knowledge-written", "ask": "Is it written down, where the team can find it, how to run and repair each system?", "sign": "No, or only for some systems."}
+        {
+          "id": "knowledge-leaves",
+          "ask": "If the person who knows the systems best left tomorrow, who would run them next week?",
+          "sign": "Nobody, or the founder cannot name a role.",
+          "critical": true
+        },
+        {
+          "id": "knowledge-written",
+          "ask": "Is it written down, where the team can find it, how to run and repair each system?",
+          "sign": "No, or only for some systems."
+        }
       ]
     },
     {
@@ -62,7 +111,10 @@
       "went_wrong": "Nothing stops a broken change on its way to customers.",
       "stops_it": "An automatic check before each release: a failed check stops the release, and the last working version stays live.",
       "modules": [
-        {"module": "gate", "step": "/gate:gate-init"}
+        {
+          "module": "gate",
+          "step": "/gate:gate-init"
+        }
       ],
       "levels": [
         "Changes go straight to customers and nothing checks them.",
@@ -72,8 +124,17 @@
         "Every release is checked, recorded and can be undone in minutes, and the team tracks how often releases fail."
       ],
       "questions": [
-        {"id": "release-broke", "ask": "In the last twelve months, did a release stop the product working for customers?", "sign": "Yes."},
-        {"id": "release-stop", "ask": "Can a failed test stop a release before customers see it?", "sign": "No.", "critical": true}
+        {
+          "id": "release-broke",
+          "ask": "In the last twelve months, did a release stop the product working for customers?",
+          "sign": "Yes."
+        },
+        {
+          "id": "release-stop",
+          "ask": "Can a failed test stop a release before customers see it?",
+          "sign": "No.",
+          "critical": true
+        }
       ]
     },
     {
@@ -84,8 +145,14 @@
       "went_wrong": "Every release or every decision passes through one shared machine or one person, so the teams wait in line.",
       "stops_it": "The automatic release check, so each team releases on its own once the checks pass, and a ticket board that shows who waits on what.",
       "modules": [
-        {"module": "gate", "step": "/gate:gate-init"},
-        {"module": "sdlc", "step": "/sdlc:ticket"}
+        {
+          "module": "gate",
+          "step": "/gate:gate-init"
+        },
+        {
+          "module": "sdlc",
+          "step": "/sdlc:ticket"
+        }
       ],
       "levels": [
         "Every release or decision waits for one person or one machine.",
@@ -95,8 +162,16 @@
         "Waiting time is counted and goes down quarter by quarter."
       ],
       "questions": [
-        {"id": "release-wait", "ask": "Does a release wait for one person to press the button, or for one shared server?", "sign": "Yes."},
-        {"id": "waiting-visible", "ask": "Can you see today which team is waiting on which other team?", "sign": "No."}
+        {
+          "id": "release-wait",
+          "ask": "Does a release wait for one person to press the button, or for one shared server?",
+          "sign": "Yes."
+        },
+        {
+          "id": "waiting-visible",
+          "ask": "Can you see today which team is waiting on which other team?",
+          "sign": "No."
+        }
       ]
     },
     {
@@ -107,7 +182,10 @@
       "went_wrong": "The company may have the controls, but it cannot show a customer or an auditor the evidence when asked.",
       "stops_it": "A list of the controls, each with its owner and its evidence, matched to the questions customers and auditors ask.",
       "modules": [
-        {"module": "compliance", "step": "/compliance:control-map"}
+        {
+          "module": "compliance",
+          "step": "/compliance:control-map"
+        }
       ],
       "levels": [
         "Nobody can say which controls exist.",
@@ -117,44 +195,35 @@
         "A customer's security questions are answered from the list within days, and every answer can be shown."
       ],
       "questions": [
-        {"id": "security-deal-waited", "ask": "Has a deal ever waited because the company could not answer a customer's security questions in time?", "sign": "Yes."},
-        {"id": "security-proof", "ask": "Could you show a customer today who can reach the customer data, and since when?", "sign": "No.", "critical": true}
-      ]
-    },
-    {
-      "id": "ai-control",
-      "layer": "system",
-      "topic": "AI tools",
-      "mistake": "AI tools write and ship code with no control",
-      "went_wrong": "AI tools are in use with no rule for what data they see, what they cost, or what they may ship.",
-      "stops_it": "AI tools set up with narrow permissions and an owner, a monthly count of what they cost, a written rule for which data may go to them, and the automatic release check on what they ship.",
-      "modules": [
-        {"module": "ai-ops", "step": "/ai-ops:agent-harness"},
-        {"module": "ai-ops", "step": "/ai-ops:metering"}
-      ],
-      "levels": [
-        "People use AI tools as they like, and nobody knows which tools or with what data.",
-        "Some tools are approved by word of mouth.",
-        "A written rule says which tools and which data, with an owner.",
-        "Code written by AI tools passes the same checks as other code, and their cost is counted each month.",
-        "What the AI tools may do, what they cost and what they ship is reviewed each month against the rule."
-      ],
-      "questions": [
-        {"id": "ai-data-rule", "ask": "Is there a written rule for which company data may go into AI tools?", "sign": "No."},
-        {"id": "ai-same-checks", "ask": "Does code written by AI tools pass the same review and checks as code written by people?", "sign": "No."},
-        {"id": "ai-spend", "ask": "Do you know what the company spends on AI tools each month?", "sign": "No."}
+        {
+          "id": "security-deal-waited",
+          "ask": "Has a deal ever waited because the company could not answer a customer's security questions in time?",
+          "sign": "Yes."
+        },
+        {
+          "id": "security-proof",
+          "ask": "Could you show a customer today who can reach the customer data, and since when?",
+          "sign": "No.",
+          "critical": true
+        }
       ]
     },
     {
       "id": "cloud-bill",
-      "layer": "machines",
+      "layer": "system",
       "topic": "The cloud bill",
       "mistake": "Nobody owns the cloud bill",
       "went_wrong": "Nobody watches what the platform costs, so the bill can grow faster than revenue without anyone deciding it.",
       "stops_it": "A monthly cost per provider and service, the cost per customer or per request, a budget, and an alert on the bill.",
       "modules": [
-        {"module": "finops", "step": "/finops:cost-baseline"},
-        {"module": "finops", "step": "/finops:unit-costs"}
+        {
+          "module": "finops",
+          "step": "/finops:cost-baseline"
+        },
+        {
+          "module": "finops",
+          "step": "/finops:unit-costs"
+        }
       ],
       "levels": [
         "Nobody owns the bill, and it is paid as it comes.",
@@ -164,21 +233,40 @@
         "The cost per customer is a target, reviewed each month, and it goes down as the company grows."
       ],
       "questions": [
-        {"id": "cloud-bill-owner", "ask": "Which role in the company answers for the monthly cloud bill?", "sign": "Nobody, everybody, or the founder cannot name one role.", "critical": true},
-        {"id": "cloud-bill-growth", "ask": "Over the last twelve months, did the cloud bill grow faster than revenue?", "sign": "Yes."},
-        {"id": "cloud-bill-alert", "ask": "If the bill doubled this month, would anyone know before the invoice arrives?", "sign": "No."}
+        {
+          "id": "cloud-bill-owner",
+          "ask": "Which role in the company answers for the monthly cloud bill?",
+          "sign": "Nobody, everybody, or the founder cannot name one role.",
+          "critical": true
+        },
+        {
+          "id": "cloud-bill-growth",
+          "ask": "Over the last twelve months, did the cloud bill grow faster than revenue?",
+          "sign": "Yes."
+        },
+        {
+          "id": "cloud-bill-alert",
+          "ask": "If the bill doubled this month, would anyone know before the invoice arrives?",
+          "sign": "No."
+        }
       ]
     },
     {
       "id": "blind-system",
-      "layer": "machines",
+      "layer": "system",
       "topic": "Outages",
       "mistake": "Customers see the outages before the team does",
       "went_wrong": "Nobody sees the system run, so the first report of a problem comes from a customer.",
       "stops_it": "Measurements for every service, a list of the services with an owner for each, and a status page for customers.",
       "modules": [
-        {"module": "observability", "step": "/observability:stack-init"},
-        {"module": "reliability", "step": "/reliability:status-page"}
+        {
+          "module": "observability",
+          "step": "/observability:stack-init"
+        },
+        {
+          "module": "reliability",
+          "step": "/reliability:status-page"
+        }
       ],
       "levels": [
         "Customers report problems first.",
@@ -188,8 +276,58 @@
         "Each service has an uptime target, the team tracks it, and every outage is reviewed."
       ],
       "questions": [
-        {"id": "outage-first", "ask": "Who noticed the last outage first, your team or a customer?", "sign": "A customer."},
-        {"id": "service-owner", "ask": "Does every service the product runs on have a named owner?", "sign": "No."}
+        {
+          "id": "outage-first",
+          "ask": "Who noticed the last outage first, your team or a customer?",
+          "sign": "A customer."
+        },
+        {
+          "id": "service-owner",
+          "ask": "Does every service the product runs on have a named owner?",
+          "sign": "No."
+        }
+      ]
+    },
+    {
+      "id": "ai-control",
+      "layer": "machines",
+      "topic": "AI tools",
+      "mistake": "AI tools write and ship code with no control",
+      "went_wrong": "AI tools are in use with no rule for what data they see, what they cost, or what they may ship.",
+      "stops_it": "AI tools set up with narrow permissions and an owner, a monthly count of what they cost, a written rule for which data may go to them, and the automatic release check on what they ship.",
+      "modules": [
+        {
+          "module": "ai-ops",
+          "step": "/ai-ops:agent-harness"
+        },
+        {
+          "module": "ai-ops",
+          "step": "/ai-ops:metering"
+        }
+      ],
+      "levels": [
+        "People use AI tools as they like, and nobody knows which tools or with what data.",
+        "Some tools are approved by word of mouth.",
+        "A written rule says which tools and which data, with an owner.",
+        "Code written by AI tools passes the same checks as other code, and their cost is counted each month.",
+        "What the AI tools may do, what they cost and what they ship is reviewed each month against the rule."
+      ],
+      "questions": [
+        {
+          "id": "ai-data-rule",
+          "ask": "Is there a written rule for which company data may go into AI tools?",
+          "sign": "No."
+        },
+        {
+          "id": "ai-same-checks",
+          "ask": "Does code written by AI tools pass the same review and checks as code written by people?",
+          "sign": "No."
+        },
+        {
+          "id": "ai-spend",
+          "ask": "Do you know what the company spends on AI tools each month?",
+          "sign": "No."
+        }
       ]
     },
     {
@@ -200,8 +338,14 @@
       "went_wrong": "Plans and decisions are made, and nobody looks back to see whether they produced the result.",
       "stops_it": "A weekly review of where each area stands, and a written record of each decision with the result it should produce and a date to check it.",
       "modules": [
-        {"module": "direction", "step": "/direction:review"},
-        {"module": "decisions", "step": "/decisions:adr"}
+        {
+          "module": "direction",
+          "step": "/direction:review"
+        },
+        {
+          "module": "decisions",
+          "step": "/decisions:adr"
+        }
       ],
       "levels": [
         "There is no written plan, and decisions are not recorded.",
@@ -211,19 +355,47 @@
         "Each decision is checked against its result on a set date, and the company changes how it decides when results miss."
       ],
       "questions": [
-        {"id": "plan-done", "ask": "How much of last quarter's plan was done?", "sign": "Less than half, or there was no written plan."},
-        {"id": "decision-checked", "ask": "After the company's last big decision, did anyone check later whether it worked?", "sign": "No."},
-        {"id": "blocked-raised", "ask": "Is there a fixed time each week where blocked work is raised and someone acts on it?", "sign": "No."}
+        {
+          "id": "plan-done",
+          "ask": "How much of last quarter's plan was done?",
+          "sign": "Less than half, or there was no written plan."
+        },
+        {
+          "id": "decision-checked",
+          "ask": "After the company's last big decision, did anyone check later whether it worked?",
+          "sign": "No."
+        },
+        {
+          "id": "blocked-raised",
+          "ask": "Is there a fixed time each week where blocked work is raised and someone acts on it?",
+          "sign": "No."
+        }
       ]
     }
   ],
   "cost": {
     "title": "The cost, in the founder's own numbers",
     "measures": [
-      {"id": "cloud-bill", "label": "Monthly cloud bill", "ask": "Roughly what is the cloud bill in a normal month, with the currency?"},
-      {"id": "security-answer-time", "label": "Time to answer a customer's security questions", "ask": "When a customer last sent security questions, how long did the full answer take?"},
-      {"id": "last-tested-restore", "label": "Date of the last tested restore", "ask": "When did someone last restore the company's data from a backup to check that the backup works? A date, or never."},
-      {"id": "one-person-systems", "label": "Systems that only one person can run", "ask": "How many systems are there that only one person in the company can run or repair?"}
+      {
+        "id": "cloud-bill",
+        "label": "Monthly cloud bill",
+        "ask": "Roughly what is the cloud bill in a normal month, with the currency?"
+      },
+      {
+        "id": "security-answer-time",
+        "label": "Time to answer a customer's security questions",
+        "ask": "When a customer last sent security questions, how long did the full answer take?"
+      },
+      {
+        "id": "last-tested-restore",
+        "label": "Date of the last tested restore",
+        "ask": "When did someone last restore the company's data from a backup to check that the backup works? A date, or never."
+      },
+      {
+        "id": "one-person-systems",
+        "label": "Systems that only one person can run",
+        "ask": "How many systems are there that only one person in the company can run or repair?"
+      }
     ]
   }
 }

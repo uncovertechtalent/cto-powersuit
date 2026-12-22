@@ -2,9 +2,9 @@
   "found": [
     "wrong-hires",
     "knowledge-two-heads",
-    "ai-control",
     "cloud-bill",
     "blind-system",
+    "ai-control",
     "unchecked-decisions"
   ],
   "not_found": [
@@ -18,9 +18,9 @@
     "release-check": 4,
     "one-bottleneck": 3,
     "security-evidence": 3,
-    "ai-control": 1,
     "cloud-bill": 1,
     "blind-system": 2,
+    "ai-control": 1,
     "unchecked-decisions": 2
   },
   "critical": [

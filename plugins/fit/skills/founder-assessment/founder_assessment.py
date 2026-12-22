@@ -79,6 +79,11 @@ def validate_questions(q):
     layers = [x.get("id") for x in q.get("layers") or []]
     if layers != ["people", "system", "machines", "closing"]:
         problems.append(f"questions: layers {layers}, want people, system, machines, closing")
+    for x in q.get("layers") or []:
+        if not isinstance(x.get("meaning"), str) or not x["meaning"].strip():
+            problems.append(f"layer {x.get('id')!r}: no one-line meaning")
+        elif BANNED.search(x["meaning"]):
+            problems.append(f"layer {x.get('id')!r}: pitch or fear word in its meaning")
     sections = q.get("sections") or []
     if not sections:
         problems.append("questions: no sections")
@@ -134,7 +139,9 @@ def print_questions(q):
     for n, s in enumerate(q["sections"], 1):
         if s["layer"] != layer:
             layer = s["layer"]
-            out.append(next(x["title"] for x in q["layers"] if x["id"] == layer).upper())
+            lay = next(x for x in q["layers"] if x["id"] == layer)
+            out.append(lay["title"].upper())
+            out.append(f"   {lay['meaning']}")
         out.append(f"{n}. {s['topic']} (the mistake: {s['mistake']})")
         for qu in s["questions"]:
             mark = " [critical gap]" if qu.get("critical") else ""
@@ -290,6 +297,10 @@ def render(q, a):
         f"a data point: an answer the founder does not know finds the mistake, because the company does not have "
         f"that answer either ({unknown} such answers). A critical gap is a sign of the mistake, or a \"don't know\", "
         "on a question marked as one; it sets its section to level 1.",
+        "",
+        "The sections run in three layers, then a closing section:",
+        "",
+        *(f"- {x['title']}: {x['meaning']}" for x in q["layers"]),
         "",
         "| Layer | Section | Level | Mistake found |",
         "|---|---|---|---|",

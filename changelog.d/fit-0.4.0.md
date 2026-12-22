@@ -1,8 +1,9 @@
 ### Added
 
 - `fit` 0.4.0: `/fit:founder-assessment`, an assessment a founder can answer in plain business terms. Short
-  questions in sections by topic, in three layers: the people (hiring and managers, knowledge), the system
-  (releases, waiting, security evidence, AI tools) and the machines (the cloud bill, outages); then the cost in the
+  questions in sections by topic, in three layers: the people, who is hired and how leaders lead (hiring and managers); the
+  system, how the work gets done (knowledge, releases, waiting, security evidence, the cloud bill, outages); and the
+  machines, how people and AI agents work together (AI tools); then the cost in the
   founder's own numbers (the monthly cloud bill, the time to answer a customer's security questions, the date of the
   last tested restore, the systems only one person can run); then a closing section on whether plans and decisions
   are checked against their result. It writes two pages to `docs/founder-assessment.md`: the level from 1 to 5 per

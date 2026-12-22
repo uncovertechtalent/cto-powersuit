@@ -81,6 +81,12 @@ def question_set_is_valid():
     assert [s["layer"] for s in Q["sections"]][-1] == "closing", "the closing section comes last"
     for pick in ("cloud-bill", "wrong-hires", "knowledge-two-heads"):
         assert pick in SECTION, pick
+    layers = {lay: [s["id"] for s in Q["sections"] if s["layer"] == lay] for lay in ("people", "system", "machines")}
+    assert layers == {"people": ["wrong-hires"],
+                      "system": ["knowledge-two-heads", "release-check", "one-bottleneck", "security-evidence",
+                                 "cloud-bill", "blind-system"],
+                      "machines": ["ai-control"]}, layers
+    assert all(x["meaning"].strip() for x in Q["layers"]), "every layer has a one-line meaning"
     assert [x["id"] for x in Q["cost"]["measures"]] == ["cloud-bill", "security-answer-time", "last-tested-restore",
                                                         "one-person-systems"]
     crit = [qu["id"] for s in Q["sections"] for qu in s["questions"] if qu.get("critical")]
@@ -128,6 +134,8 @@ def output_has_two_pages_sections_in_layer_order_and_a_module_for_each_mistake_f
     _, text, _ = build(PLANTED)
     assert text.count("\n## ") == 2 and text.index(fa.PAGE1) < text.index(fa.PAGE2)
     p1, p2 = page_part(text, 1), page_part(text, 2)
+    for x in Q["layers"]:
+        assert f"- {x['title']}: {x['meaning']}\n" in p1, f"page 1 lacks the meaning of {x['id']}"
     heads = [fa.heading(Q, s) for s in Q["sections"]]
     pos = [p1.index(f"### {h}\n") for h in heads]
     assert pos == sorted(pos), "page 1 sections are not in layer order"
@@ -144,7 +152,7 @@ def output_has_two_pages_sections_in_layer_order_and_a_module_for_each_mistake_f
 def dont_know_is_a_finding_not_skipped():
     # knowledge-written says "I do not know." with the reading "clear": the words win, and the mistake is found.
     _, text, _ = build(PLANTED)
-    body = section_text(page_part(text, 1), "The people: Knowledge")
+    body = section_text(page_part(text, 1), "The system: Knowledge")
     ask = next(q["ask"] for q in SECTION["knowledge-two-heads"]["questions"] if q["id"] == "knowledge-written")
     assert f"- {ask} (does not know)\n\n  > \u201cI do not know.\u201d" in body, "the answer is not on page 1"
     for qid in EXPECT["does_not_know"]:
@@ -335,6 +343,8 @@ def questions_command_prints_every_question_level_and_measure():
     order = [out.index(t) for t in ("THE PEOPLE", "THE SYSTEM", "THE MACHINES", Q["cost"]["title"].upper(),
                                     "DOES THE PROCESS WORK")]
     assert order == sorted(order), "the questions are not in the order people, system, machines, cost, closing"
+    for x in Q["layers"]:
+        assert f"{x['title'].upper()}\n   {x['meaning']}\n" in out, f"no meaning under the {x['id']} heading"
 
 
 failed = [(n, e) for n, e in results if e]

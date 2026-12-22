@@ -15,21 +15,28 @@ Answered by “the founder” of “Example Co” on 2026-12-22, in plain busine
 
 Found: 6 of 9 sections. Each finding cites the founder's own answers. "Don't know" is a data point: an answer the founder does not know finds the mistake, because the company does not have that answer either (3 such answers). A critical gap is a sign of the mistake, or a "don't know", on a question marked as one; it sets its section to level 1.
 
+The sections run in three layers, then a closing section:
+
+- The people: Who the company hires, and how its leaders lead.
+- The system: How the work gets done: written down, checked before it ships, measured, and learned from when it fails.
+- The machines: How people and AI agents work together: people choose the direction, and the agents work within rules, limits and checks.
+- Does the process work: Whether plans and decisions are checked against the result they were meant to produce.
+
 | Layer | Section | Level | Mistake found |
 |---|---|---|---|
 | The people | Hiring and managers | 2 of 5 | yes |
-| The people | Knowledge | 2 of 5 | yes |
+| The system | Knowledge | 2 of 5 | yes |
 | The system | Releases | 4 of 5 | no |
 | The system | Waiting | 3 of 5 | no |
 | The system | Security evidence | 3 of 5 | no |
-| The system | AI tools | 1 of 5 | yes |
-| The machines | The cloud bill | 1 of 5 | yes |
-| The machines | Outages | 2 of 5 | yes |
+| The system | The cloud bill | 1 of 5 | yes |
+| The system | Outages | 2 of 5 | yes |
+| The machines | AI tools | 1 of 5 | yes |
 | Does the process work | Plans and decisions | 2 of 5 | yes |
 
 ### Critical gaps
 
-- The machines: The cloud bill: Which role in the company answers for the monthly cloud bill? (shows the mistake)
+- The system: The cloud bill: Which role in the company answers for the monthly cloud bill? (shows the mistake)
 
 ### The people: Hiring and managers
 
@@ -49,7 +56,7 @@ Mistake found: Wrong hires, and too few managers between the founder and the tea
 
   > “Eleven people report to me. There is no manager below me.”
 
-### The people: Knowledge
+### The system: Knowledge
 
 Level 2 of 5: Some notes exist, kept by the people who wrote them. The founder placed it at 3; the answers below cap it at 2.
 
@@ -86,21 +93,7 @@ No mistake found.
 - Has a deal ever waited because the company could not answer a customer's security questions in time? “No, I don't know of any deal that waited.”
 - Could you show a customer today who can reach the customer data, and since when? “Yes, the access list is reviewed every quarter.”
 
-### The system: AI tools
-
-Level 1 of 5: People use AI tools as they like, and nobody knows which tools or with what data. The founder could not place it, so it counts as level 1.
-
-Mistake found: AI tools write and ship code with no control. AI tools are in use with no rule for what data they see, what they cost, or what they may ship.
-
-- Do you know what the company spends on AI tools each month? (does not know)
-
-  > “Not sure, it is spread over several cards.”
-
-- Which of the five levels describes the company today? (does not know)
-
-  > “I don't know.”
-
-### The machines: The cloud bill
+### The system: The cloud bill
 
 Level 1 of 5: Nobody owns the bill, and it is paid as it comes. The founder placed it at 2; the answers below cap it at 1.
 
@@ -118,7 +111,7 @@ Mistake found: Nobody owns the cloud bill. Nobody watches what the platform cost
 
   > “No, we see it on the invoice.”
 
-### The machines: Outages
+### The system: Outages
 
 Level 2 of 5: The team watches a few things by hand.
 
@@ -131,6 +124,20 @@ Mistake found: Customers see the outages before the team does. Nobody sees the s
 - Does every service the product runs on have a named owner? (shows the mistake)
 
   > “Most of them.”
+
+### The machines: AI tools
+
+Level 1 of 5: People use AI tools as they like, and nobody knows which tools or with what data. The founder could not place it, so it counts as level 1.
+
+Mistake found: AI tools write and ship code with no control. AI tools are in use with no rule for what data they see, what they cost, or what they may ship.
+
+- Do you know what the company spends on AI tools each month? (does not know)
+
+  > “Not sure, it is spread over several cards.”
+
+- Which of the five levels describes the company today? (does not know)
+
+  > “I don't know.”
 
 ### Does the process work: Plans and decisions
 
@@ -156,7 +163,7 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 - First step: `/hiring:interview-loop`, then `/hiring:successor-profile`
 - Level 3 looks like this: Each role has a written interview plan and scorecard, and every team has a manager.
 
-### The people: Knowledge
+### The system: Knowledge
 
 - Mistake: How the platform works lives in one or two heads
 - Stops it: A shared set of pages with an owner per page and step-by-step instructions per system, then a handover in which the company's own people run each system from those pages.
@@ -164,15 +171,7 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 - First step: `/docs:docs-init`, then `/handover:owner-training`
 - Level 3 looks like this: Every system has a page with an owner and step-by-step instructions.
 
-### The system: AI tools
-
-- Mistake: AI tools write and ship code with no control
-- Stops it: AI tools set up with narrow permissions and an owner, a monthly count of what they cost, a written rule for which data may go to them, and the automatic release check on what they ship.
-- Module: `ai-ops`
-- First step: `/ai-ops:agent-harness`, then `/ai-ops:metering`
-- Level 2 looks like this: Some tools are approved by word of mouth.
-
-### The machines: The cloud bill
+### The system: The cloud bill
 
 - Mistake: Nobody owns the cloud bill
 - Stops it: A monthly cost per provider and service, the cost per customer or per request, a budget, and an alert on the bill.
@@ -180,13 +179,21 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 - First step: `/finops:cost-baseline`, then `/finops:unit-costs`
 - Level 2 looks like this: Someone looks at the bill when it jumps.
 
-### The machines: Outages
+### The system: Outages
 
 - Mistake: Customers see the outages before the team does
 - Stops it: Measurements for every service, a list of the services with an owner for each, and a status page for customers.
 - Modules: `observability`, `reliability`
 - First step: `/observability:stack-init`, then `/reliability:status-page`
 - Level 3 looks like this: Every service is measured and has an owner.
+
+### The machines: AI tools
+
+- Mistake: AI tools write and ship code with no control
+- Stops it: AI tools set up with narrow permissions and an owner, a monthly count of what they cost, a written rule for which data may go to them, and the automatic release check on what they ship.
+- Module: `ai-ops`
+- First step: `/ai-ops:agent-harness`, then `/ai-ops:metering`
+- Level 2 looks like this: Some tools are approved by word of mouth.
 
 ### Does the process work: Plans and decisions
 

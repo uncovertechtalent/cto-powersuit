@@ -32,13 +32,13 @@ The one file this skill writes is `docs/founder-assessment.md`.
 
 `questions.json` next to this file holds the set, in this order:
 
-| Part | Sections |
-|---|---|
-| The people | Hiring and managers; Knowledge |
-| The system | Releases; Waiting; Security evidence; AI tools |
-| The machines | The cloud bill; Outages |
-| The cost, in the founder's own numbers | The monthly cloud bill; the time to answer a customer's security questions; the date of the last tested restore; the number of systems that only one person can run |
-| Does the process work (closing) | Plans and decisions |
+| Part | What it covers | Sections |
+|---|---|---|
+| The people | Who the company hires, and how its leaders lead | Hiring and managers |
+| The system | How the work gets done: written down, checked before it ships, measured, and learned from when it fails | Knowledge; Releases; Waiting; Security evidence; The cloud bill; Outages |
+| The machines | How people and AI agents work together: people choose the direction, and the agents work within rules, limits and checks | AI tools |
+| The cost, in the founder's own numbers | Four figures as the founder's own estimate | The monthly cloud bill; the time to answer a customer's security questions; the date of the last tested restore; the number of systems that only one person can run |
+| Does the process work (closing) | Whether plans and decisions are checked against the result they were meant to produce | Plans and decisions |
 
 Each section names one known mistake, what went wrong, what stops it in the quarter, the module and its first step, five levels described in plain words, and two or three questions with the answer that shows the mistake (the "sign"). A few questions are marked as a **critical gap**: a sign or a "don't know" on one of them sets its section to level 1.
 
