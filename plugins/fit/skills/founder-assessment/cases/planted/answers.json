@@ -11,8 +11,8 @@
       "said": "Yes, it doubled while revenue grew by a third.",
       "reading": "sign"
     },
-    "cloud-bill-alert": {
-      "said": "No, we see it on the invoice.",
+    "cloud-bill-split": {
+      "said": "No, it is one number for the whole company.",
       "reading": "sign"
     },
     "hires-regret": {

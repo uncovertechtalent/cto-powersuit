@@ -119,11 +119,11 @@ Mistake found: Nobody owns the cloud bill. Each answer below shows the part of i
 
   What it shows: The cloud bill grew faster than revenue.
 
-- If the bill doubled this month, would anyone know before the invoice arrives? (shows the mistake)
+- Can you say which team or which product causes each part of the cloud bill? (shows the mistake)
 
-  > “No, we see it on the invoice.”
+  > “No, it is one number for the whole company.”
 
-  What it shows: Nobody would see the bill double before the invoice.
+  What it shows: Nobody can say which team or product causes which part of the bill.
 
 - Which of the five levels describes the company today? (placed at level 2)
 
@@ -194,9 +194,9 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 ### The people: Hiring and managers
 
 - Mistake: Wrong hires, and too few managers between the founder and the teams
-- Stops it: One interview plan per role with fixed questions and a scorecard, the people who interview trained on it, and a profile of the person who will take over the platform.
+- Stops it: One interview plan per role with fixed questions and a scorecard, the people who interview calibrated on that scorecard, and a profile of the person who will take over the platform.
 - Module: `hiring`
-- First step: `/hiring:interview-loop`, then `/hiring:successor-profile`
+- First step: `/hiring:interview-loop`, then `/hiring:interview-rubric`, then `/hiring:successor-profile`
 - Level 3 looks like this: Each role has a written interview plan and scorecard, and every team has a manager.
 
 ### The system: Knowledge
@@ -218,17 +218,17 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 ### The system: Outages
 
 - Mistake: Customers see the outages before the team does
-- Stops it: Measurements for every service, a list of the services with an owner for each, and a status page for customers.
+- Stops it: Metrics and logs for every service, a catalogue entry for each service with its owner, and a status page for customers.
 - Modules: `observability`, `reliability`
-- First step: `/observability:stack-init`, then `/reliability:status-page`
+- First step: `/observability:stack-init`, then `/reliability:nines-per-service`, then `/reliability:status-page`
 - Level 3 looks like this: Every service is measured and has an owner.
 
 ### The machines: AI tools
 
 - Mistake: AI tools write and ship code with no control
-- Stops it: AI tools set up with narrow permissions and an owner, a monthly count of what they cost, a written rule for which data may go to them, and the automatic release check on what they ship.
-- Module: `ai-ops`
-- First step: `/ai-ops:agent-harness`, then `/ai-ops:metering`
+- Stops it: AI tools set up with narrow permissions and an owner, a count of what they cost, and the automatic release check on what they ship.
+- Modules: `ai-ops`, `gate`
+- First step: `/ai-ops:agent-harness`, then `/ai-ops:metering`, then `/gate:gate-init`
 - Level 2 looks like this: Some tools are approved by word of mouth.
 
 ### Does the process work: Plans and decisions
@@ -248,4 +248,4 @@ These four figures are the founder's own answers on 2026-12-22, not measured. Th
 | Monthly cloud bill | “About 4,000 a month, in euros.” | The invoices and billing exports, with `/finops:cost-baseline`. |
 | Time to answer a customer's security questions | “Two days, last time.” | The days from receiving the next customer's security questions to sending the full answer. |
 | Date of the last tested restore | “I do not know.” (does not know) | The date of the last restore test on record, kept with `/reliability:backup-inventory`. |
-| Systems that only one person can run | “Two: billing and the deploy server.” | The modules with no backup, from the owner and backup per module that `/handover:exit-criteria` records. |
+| Modules that only one person can run | “Two: billing and the deploy server.” | The modules with no backup, from the owner and backup per module that `/handover:exit-criteria` records. |

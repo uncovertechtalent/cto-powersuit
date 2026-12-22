@@ -29,11 +29,15 @@
       "topic": "Hiring and managers",
       "mistake": "Wrong hires, and too few managers between the founder and the teams",
       "went_wrong": "Hiring depends on who happens to interview, and the founder manages more people directly than anyone can.",
-      "stops_it": "One interview plan per role with fixed questions and a scorecard, the people who interview trained on it, and a profile of the person who will take over the platform.",
+      "stops_it": "One interview plan per role with fixed questions and a scorecard, the people who interview calibrated on that scorecard, and a profile of the person who will take over the platform.",
       "modules": [
         {
           "module": "hiring",
           "step": "/hiring:interview-loop"
+        },
+        {
+          "module": "hiring",
+          "step": "/hiring:interview-rubric"
         },
         {
           "module": "hiring",
@@ -240,7 +244,7 @@
         "Nobody owns the bill, and it is paid as it comes.",
         "Someone looks at the bill when it jumps.",
         "One owner, and a monthly cost per provider and service.",
-        "A budget and an alert, and the cost per customer or per request is known.",
+        "The cost is split across the teams that cause it, and the cost per customer or per request is known.",
         "The cost per customer is a target, reviewed each month, and it goes down as the company grows."
       ],
       "questions": [
@@ -258,10 +262,10 @@
           "shows": "The cloud bill grew faster than revenue."
         },
         {
-          "id": "cloud-bill-alert",
-          "ask": "If the bill doubled this month, would anyone know before the invoice arrives?",
+          "id": "cloud-bill-split",
+          "ask": "Can you say which team or which product causes each part of the cloud bill?",
           "sign": "No.",
-          "shows": "Nobody would see the bill double before the invoice."
+          "shows": "Nobody can say which team or product causes which part of the bill."
         }
       ]
     },
@@ -271,11 +275,15 @@
       "topic": "Outages",
       "mistake": "Customers see the outages before the team does",
       "went_wrong": "Nobody sees the system run, so the first report of a problem comes from a customer.",
-      "stops_it": "Measurements for every service, a list of the services with an owner for each, and a status page for customers.",
+      "stops_it": "Metrics and logs for every service, a catalogue entry for each service with its owner, and a status page for customers.",
       "modules": [
         {
           "module": "observability",
           "step": "/observability:stack-init"
+        },
+        {
+          "module": "reliability",
+          "step": "/reliability:nines-per-service"
         },
         {
           "module": "reliability",
@@ -310,7 +318,7 @@
       "topic": "AI tools",
       "mistake": "AI tools write and ship code with no control",
       "went_wrong": "AI tools are in use with no rule for what data they see, what they cost, or what they may ship.",
-      "stops_it": "AI tools set up with narrow permissions and an owner, a monthly count of what they cost, a written rule for which data may go to them, and the automatic release check on what they ship.",
+      "stops_it": "AI tools set up with narrow permissions and an owner, a count of what they cost, and the automatic release check on what they ship.",
       "modules": [
         {
           "module": "ai-ops",
@@ -319,6 +327,10 @@
         {
           "module": "ai-ops",
           "step": "/ai-ops:metering"
+        },
+        {
+          "module": "gate",
+          "step": "/gate:gate-init"
         }
       ],
       "levels": [
@@ -418,7 +430,7 @@
       },
       {
         "id": "one-person-systems",
-        "label": "Systems that only one person can run",
+        "label": "Modules that only one person can run",
         "ask": "How many systems are there that only one person in the company can run or repair?",
         "measure_with": "The modules with no backup, from the owner and backup per module that `/handover:exit-criteria` records."
       }
