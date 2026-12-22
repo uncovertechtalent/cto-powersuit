@@ -208,10 +208,10 @@ def one_sign_shows_only_its_own_part_of_the_mistake():
     a["answers"]["hires-regret"] = {"said": "One, two years ago.", "reading": "sign"}
     code, text, msg = build(a)
     assert code == 0, msg
-    body = section_text(page_part(text, 1), "The people: Hiring and managers")
+    body = section_text(page_part(text, 1), "The people: Hiring")
     qs = {q["id"]: q for q in SECTION["wrong-hires"]["questions"]}
     assert f"What it shows: {qs['hires-regret']['shows']}" in body, body
-    for other in ("hires-same-questions", "hires-span"):
+    for other in ("hires-same-questions", "hires-stages"):
         assert qs[other]["shows"] not in body, f"{other} is shown without a sign"
     assert SECTION["wrong-hires"]["went_wrong"] not in text, "the whole compound mistake is asserted"
 

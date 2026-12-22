@@ -26,9 +26,9 @@
     {
       "id": "wrong-hires",
       "layer": "people",
-      "topic": "Hiring and managers",
-      "mistake": "Wrong hires, and too few managers between the founder and the teams",
-      "went_wrong": "Hiring depends on who happens to interview, and the founder manages more people directly than anyone can.",
+      "topic": "Hiring",
+      "mistake": "Wrong hires",
+      "went_wrong": "Hiring depends on who happens to interview and what they choose to ask.",
       "stops_it": "One interview plan per role with fixed questions and a scorecard, the people who interview calibrated on that scorecard, and a profile of the person who will take over the platform.",
       "modules": [
         {
@@ -45,11 +45,11 @@
         }
       ],
       "levels": [
-        "Whoever is free interviews, with their own questions, and the founder manages everyone.",
-        "A few people interview with questions they reuse, and some teams have a manager.",
-        "Each role has a written interview plan and scorecard, and every team has a manager.",
-        "The people who interview are trained on the plan, and each hire is reviewed after the first months.",
-        "Hiring results are tracked per role and the plan changes when they slip, and each key role has a named successor."
+        "Whoever is free interviews, with their own questions.",
+        "A few people interview with questions they reuse.",
+        "Each role has a written interview plan, fixed questions and a scorecard.",
+        "The people who interview are calibrated on the scorecard, and each interview checks its own signals.",
+        "The scorecard is frozen before the first interview, and the person who will take over the platform has a written profile."
       ],
       "questions": [
         {
@@ -65,10 +65,10 @@
           "shows": "Candidates for one role are judged on different questions."
         },
         {
-          "id": "hires-span",
-          "ask": "How many people report to you directly, and does every team have a manager between it and you?",
-          "sign": "More than eight people, or a team with no manager between it and the founder.",
-          "shows": "The founder manages too many people directly, or a team has no manager."
+          "id": "hires-stages",
+          "ask": "Does each person who interviews know what their interview is meant to check?",
+          "sign": "No.",
+          "shows": "The people who interview do not know what their interview checks."
         }
       ]
     },
@@ -78,11 +78,15 @@
       "topic": "Knowledge",
       "mistake": "How the platform works lives in one or two heads",
       "went_wrong": "Running and repairing the systems depends on one or two people, and none of it is written down where the rest of the team can use it.",
-      "stops_it": "A shared set of pages with an owner per page and step-by-step instructions per system, then a handover in which the company's own people run each system from those pages.",
+      "stops_it": "A shared set of pages with an owner per page, a page of steps for each way to run or repair a system, then a handover in which each module's new owner works through a checklist: what to read, what to run, and one change made under supervision.",
       "modules": [
         {
           "module": "docs",
           "step": "/docs:docs-init"
+        },
+        {
+          "module": "docs",
+          "step": "/docs:runbook"
         },
         {
           "module": "handover",
@@ -92,9 +96,9 @@
       "levels": [
         "How the systems work is in one or two heads and written nowhere.",
         "Some notes exist, kept by the people who wrote them.",
-        "Every system has a page with an owner and step-by-step instructions.",
-        "The pages are reviewed on a schedule, and people other than their authors have followed the instructions.",
-        "Anyone on duty can run and repair each system from the pages, and that is tested."
+        "Every system has pages with an owner, and a page of steps for running and repairing it.",
+        "Every page has a review date, and each module has a named new owner working through its training checklist.",
+        "Each new owner has made a change under supervision in their module, and the progress is recorded on the handover page."
       ],
       "questions": [
         {
@@ -128,9 +132,9 @@
       "levels": [
         "Changes go straight to customers and nothing checks them.",
         "Someone tests by hand before a release, when there is time.",
-        "Automatic tests run on every change, but a failed test does not stop the release.",
+        "Automatic tests run before every release, but a failed test does not yet stop it.",
         "A failed check stops the release, and the last working version stays live.",
-        "Every release is checked, recorded and can be undone in minutes, and the team tracks how often releases fail."
+        "Every release is checked and each check run is recorded, so the team can say why a release was stopped."
       ],
       "questions": [
         {
@@ -154,7 +158,7 @@
       "topic": "Waiting",
       "mistake": "One server or one person holds up every team",
       "went_wrong": "Every release or every decision passes through one shared machine or one person, so the teams wait in line.",
-      "stops_it": "The automatic release check, so each team releases on its own once the checks pass, and a ticket board that shows who waits on what.",
+      "stops_it": "The automatic release check, so each team releases on its own once the checks pass, and a ticket board that shows which work is blocked.",
       "modules": [
         {
           "module": "gate",
@@ -168,9 +172,9 @@
       "levels": [
         "Every release or decision waits for one person or one machine.",
         "Two people can do it, and the teams still wait in line.",
-        "Teams release on their own, but nobody sees who waits on whom.",
-        "A ticket board shows who waits on what, and blocked work is raised every week.",
-        "Waiting time is counted and goes down quarter by quarter."
+        "Releases go out on their own once the checks pass, but blocked work is not marked.",
+        "A ticket board marks blocked work with its own status.",
+        "Every piece of work has a ticket with acceptance criteria and a status, so every team can see which work is blocked."
       ],
       "questions": [
         {
@@ -181,9 +185,9 @@
         },
         {
           "id": "waiting-visible",
-          "ask": "Can you see today which team is waiting on which other team?",
+          "ask": "Can you see today which work is blocked?",
           "sign": "No.",
-          "shows": "Nobody can see which team waits on which."
+          "shows": "Nobody can see which work is blocked."
         }
       ]
     },
@@ -193,7 +197,7 @@
       "topic": "Security evidence",
       "mistake": "No evidence for the security controls",
       "went_wrong": "The company may have the controls, but it cannot show a customer or an auditor the evidence when asked.",
-      "stops_it": "A list of the controls, each with its owner and its evidence, matched to the questions customers and auditors ask.",
+      "stops_it": "A map of the company's controls, each with its owner and a link to its evidence, matched to the requirement numbers of the frameworks that customers and auditors ask about.",
       "modules": [
         {
           "module": "compliance",
@@ -204,8 +208,8 @@
         "Nobody can say which controls exist.",
         "Controls exist, but the evidence is in people's heads or inboxes.",
         "A list of controls with an owner per control and links to the evidence.",
-        "The list is matched to what customers and auditors ask, and kept current.",
-        "A customer's security questions are answered from the list within days, and every answer can be shown."
+        "The list is matched to the requirement numbers of the frameworks the company's customers and auditors use, and each missing requirement is named with its gap.",
+        "Every control in the map has an evidence link that resolves, and every requirement still to confirm has an owner."
       ],
       "questions": [
         {
@@ -229,11 +233,15 @@
       "topic": "The cloud bill",
       "mistake": "Nobody owns the cloud bill",
       "went_wrong": "Nobody watches what the platform costs, so the bill can grow faster than revenue without anyone deciding it.",
-      "stops_it": "A monthly cost baseline per provider and service, the cost split across the teams that cause it, and the cost per customer or per request.",
+      "stops_it": "A monthly cost baseline per provider and service with a named owner, the cost split across the teams that cause it, and the cost per customer or per request.",
       "modules": [
         {
           "module": "finops",
           "step": "/finops:cost-baseline"
+        },
+        {
+          "module": "finops",
+          "step": "/finops:showback"
         },
         {
           "module": "finops",
@@ -245,7 +253,7 @@
         "Someone looks at the bill when it jumps.",
         "One owner, and a monthly cost per provider and service.",
         "The cost is split across the teams that cause it, and the cost per customer or per request is known.",
-        "The cost per customer is a target, reviewed each month, and it goes down as the company grows."
+        "The cost per customer or per request is followed month by month, with the cause of every change above a tenth."
       ],
       "questions": [
         {
@@ -294,8 +302,8 @@
         "Customers report problems first.",
         "The team watches a few things by hand.",
         "Every service is measured and has an owner.",
-        "The owner hears of a problem before customers do, and a status page tells customers.",
-        "Each service has an uptime target, the team tracks it, and every outage is reviewed."
+        "Each service has an availability target in the catalogue, and a status page tells customers.",
+        "The status page is rebuilt with every release, from the catalogue and the incident records."
       ],
       "questions": [
         {
@@ -317,8 +325,8 @@
       "layer": "machines",
       "topic": "AI tools",
       "mistake": "AI tools write and ship code with no control",
-      "went_wrong": "AI tools are in use with no rule for what data they see, what they cost, or what they may ship.",
-      "stops_it": "AI tools set up with narrow permissions and an owner, a count of what they cost, and the automatic release check on what they ship.",
+      "went_wrong": "AI tools are in use with no limit on what they may do, no count of what they cost, and no check on what they ship.",
+      "stops_it": "AI coding agents set up with narrow permissions and a named owner, a count of what they spend, and the automatic release check on what they ship.",
       "modules": [
         {
           "module": "ai-ops",
@@ -334,19 +342,13 @@
         }
       ],
       "levels": [
-        "People use AI tools as they like, and nobody knows which tools or with what data.",
+        "People use AI tools as they like, and nobody knows which tools.",
         "Some tools are approved by word of mouth.",
-        "A written rule says which tools and which data, with an owner.",
-        "Code written by AI tools passes the same checks as other code, and their cost is counted each month.",
-        "What the AI tools may do, what they cost and what they ship is reviewed each month against the rule."
+        "The coding agents share settings with narrow permissions and have a named owner.",
+        "Code written by AI tools passes the same checks as other code, and their spend is counted.",
+        "The agents' spend has a budget alert, and the release check also checks the agents' settings."
       ],
       "questions": [
-        {
-          "id": "ai-data-rule",
-          "ask": "Is there a written rule for which company data may go into AI tools?",
-          "sign": "No.",
-          "shows": "There is no written rule for which data may go into AI tools."
-        },
         {
           "id": "ai-same-checks",
           "ask": "Does code written by AI tools pass the same review and checks as code written by people?",
@@ -381,9 +383,9 @@
       "levels": [
         "There is no written plan, and decisions are not recorded.",
         "Plans exist, but nobody checks them against what happened.",
-        "Decisions are written down with the reason, and the plan is reviewed at the end of the quarter.",
+        "Decisions are written down with their context and consequences.",
         "A weekly review raises blocked work, and each decision names the result it should produce.",
-        "Each decision is checked against its result on a set date, and the company changes how it decides when results miss."
+        "Each decision is checked against its result on a set date, and the verdict is recorded with what was learned."
       ],
       "questions": [
         {
@@ -430,9 +432,9 @@
       },
       {
         "id": "one-person-systems",
-        "label": "Modules that only one person can run",
+        "label": "Systems that only one person can run",
         "ask": "How many systems are there that only one person in the company can run or repair?",
-        "measure_with": "The modules with no backup, from the owner and backup per module that `/handover:exit-criteria` records."
+        "measure_with": "Count the modules with no backup, from the owner and backup per module that `/handover:exit-criteria` records, the nearest record the suite has."
       }
     ]
   }

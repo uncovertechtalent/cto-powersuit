@@ -1,7 +1,7 @@
 ### Added
 
 - `fit` 0.4.0: `/fit:founder-assessment`, an assessment a founder can answer in plain business terms. Short
-  questions in sections by topic, in three layers: the people, who is hired and how leaders lead (hiring and managers); the
+  questions in sections by topic, in three layers: the people, who is hired and how leaders lead (hiring); the
   system, how the work gets done (knowledge, releases, waiting, security evidence, the cloud bill, outages); and the
   machines, how people and AI agents work together (AI tools); then the cost in the
   founder's own numbers (the monthly cloud bill, the time to answer a customer's security questions, the date of the

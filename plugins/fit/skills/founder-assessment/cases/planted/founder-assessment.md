@@ -24,7 +24,7 @@ The sections run in three layers, then a closing section:
 
 | Layer | Section | Level | Mistake found |
 |---|---|---|---|
-| The people | Hiring and managers | 2 of 5 | yes |
+| The people | Hiring | 2 of 5 | yes |
 | The system | Knowledge | 2 of 5 | yes |
 | The system | Releases | 4 of 5 | no |
 | The system | Waiting | 3 of 5 | no |
@@ -38,11 +38,11 @@ The sections run in three layers, then a closing section:
 
 - The system: The cloud bill: Which role in the company answers for the monthly cloud bill? (shows the mistake)
 
-### The people: Hiring and managers
+### The people: Hiring
 
-Level 2 of 5: A few people interview with questions they reuse, and some teams have a manager. The founder placed it at 4; the answers below cap it at 2.
+Level 2 of 5: A few people interview with questions they reuse. The founder placed it at 4; the answers below cap it at 2.
 
-Mistake found: Wrong hires, and too few managers between the founder and the teams. Each answer below shows the part of it that applies.
+Mistake found: Wrong hires. Each answer below shows the part of it that applies.
 
 - In the last two years, how many people did you hire and later wish you had not? (shows the mistake)
 
@@ -56,11 +56,11 @@ Mistake found: Wrong hires, and too few managers between the founder and the tea
 
   What it shows: Candidates for one role are judged on different questions.
 
-- How many people report to you directly, and does every team have a manager between it and you? (shows the mistake)
+- Does each person who interviews know what their interview is meant to check? (shows the mistake)
 
-  > “Eleven people report to me. There is no manager below me.”
+  > “No, each one asks what they think matters.”
 
-  What it shows: The founder manages too many people directly, or a team has no manager.
+  What it shows: The people who interview do not know what their interview checks.
 
 ### The system: Knowledge
 
@@ -85,12 +85,12 @@ No mistake found.
 
 ### The system: Waiting
 
-Level 3 of 5: Teams release on their own, but nobody sees who waits on whom.
+Level 3 of 5: Releases go out on their own once the checks pass, but blocked work is not marked.
 
 No mistake found.
 
 - Does a release wait for one person to press the button, or for one shared server? “No, every team deploys on its own.”
-- Can you see today which team is waiting on which other team? “Yes, it is on the board.”
+- Can you see today which work is blocked? “Yes, blocked tickets have their own column.”
 
 ### The system: Security evidence
 
@@ -157,7 +157,7 @@ Mistake found: Customers see the outages before the team does. Each answer below
 
 ### The machines: AI tools
 
-Level 1 of 5: People use AI tools as they like, and nobody knows which tools or with what data. The founder could not place it, so it counts as level 1.
+Level 1 of 5: People use AI tools as they like, and nobody knows which tools. The founder could not place it, so it counts as level 1.
 
 Mistake found: AI tools write and ship code with no control. Each answer below shows the part of it that applies.
 
@@ -191,28 +191,28 @@ Who does the work: the company's own people run every step below. Whoever guided
 
 Per mistake found: what stops it in the quarter, the module of the suite, and its first step.
 
-### The people: Hiring and managers
+### The people: Hiring
 
-- Mistake: Wrong hires, and too few managers between the founder and the teams
+- Mistake: Wrong hires
 - Stops it: One interview plan per role with fixed questions and a scorecard, the people who interview calibrated on that scorecard, and a profile of the person who will take over the platform.
 - Module: `hiring`
 - First step: `/hiring:interview-loop`, then `/hiring:interview-rubric`, then `/hiring:successor-profile`
-- Level 3 looks like this: Each role has a written interview plan and scorecard, and every team has a manager.
+- Level 3 looks like this: Each role has a written interview plan, fixed questions and a scorecard.
 
 ### The system: Knowledge
 
 - Mistake: How the platform works lives in one or two heads
-- Stops it: A shared set of pages with an owner per page and step-by-step instructions per system, then a handover in which the company's own people run each system from those pages.
+- Stops it: A shared set of pages with an owner per page, a page of steps for each way to run or repair a system, then a handover in which each module's new owner works through a checklist: what to read, what to run, and one change made under supervision.
 - Modules: `docs`, `handover`
-- First step: `/docs:docs-init`, then `/handover:owner-training`
-- Level 3 looks like this: Every system has a page with an owner and step-by-step instructions.
+- First step: `/docs:docs-init`, then `/docs:runbook`, then `/handover:owner-training`
+- Level 3 looks like this: Every system has pages with an owner, and a page of steps for running and repairing it.
 
 ### The system: The cloud bill
 
 - Mistake: Nobody owns the cloud bill
-- Stops it: A monthly cost baseline per provider and service, the cost split across the teams that cause it, and the cost per customer or per request.
+- Stops it: A monthly cost baseline per provider and service with a named owner, the cost split across the teams that cause it, and the cost per customer or per request.
 - Module: `finops`
-- First step: `/finops:cost-baseline`, then `/finops:unit-costs`
+- First step: `/finops:cost-baseline`, then `/finops:showback`, then `/finops:unit-costs`
 - Level 2 looks like this: Someone looks at the bill when it jumps.
 
 ### The system: Outages
@@ -226,7 +226,7 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 ### The machines: AI tools
 
 - Mistake: AI tools write and ship code with no control
-- Stops it: AI tools set up with narrow permissions and an owner, a count of what they cost, and the automatic release check on what they ship.
+- Stops it: AI coding agents set up with narrow permissions and a named owner, a count of what they spend, and the automatic release check on what they ship.
 - Modules: `ai-ops`, `gate`
 - First step: `/ai-ops:agent-harness`, then `/ai-ops:metering`, then `/gate:gate-init`
 - Level 2 looks like this: Some tools are approved by word of mouth.
@@ -237,7 +237,7 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 - Stops it: A weekly review of where each area stands, and a written record of each decision with the result it should produce and a date to check it.
 - Modules: `direction`, `decisions`
 - First step: `/direction:review`, then `/decisions:adr`
-- Level 3 looks like this: Decisions are written down with the reason, and the plan is reviewed at the end of the quarter.
+- Level 3 looks like this: Decisions are written down with their context and consequences.
 
 ### The cost, in the founder's own numbers
 
@@ -248,4 +248,4 @@ These four figures are the founder's own answers on 2026-12-22, not measured. Th
 | Monthly cloud bill | “About 4,000 a month, in euros.” | The invoices and billing exports, with `/finops:cost-baseline`. |
 | Time to answer a customer's security questions | “Two days, last time.” | The days from receiving the next customer's security questions to sending the full answer. |
 | Date of the last tested restore | “I do not know.” (does not know) | The date of the last restore test on record, kept with `/reliability:backup-inventory`. |
-| Modules that only one person can run | “Two: billing and the deploy server.” | The modules with no backup, from the owner and backup per module that `/handover:exit-criteria` records. |
+| Systems that only one person can run | “Two: billing and the deploy server.” | Count the modules with no backup, from the owner and backup per module that `/handover:exit-criteria` records, the nearest record the suite has. |
