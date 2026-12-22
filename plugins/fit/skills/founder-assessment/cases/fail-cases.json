@@ -1,0 +1,16 @@
+{
+  "about": "Each case edits the recorded page cases/planted/founder-assessment.md and names the problem the check must report. 'replace' (and 'also') swap the first text for the second, each occurring once; 'cut_from' and 'cut_to' remove the text from the first marker up to the second; 'cut_after' removes everything from that marker on.",
+  "cases": [
+    {"name": "one-page", "cut_after": "## Page 2:", "snippet": "no page 2 (what stops each one)"},
+    {"name": "pitch", "replace": ["### The cost, in the founder's own numbers", "Book a call with us before it is too late.\n\n### The cost, in the founder's own numbers"], "snippet": "pitch or fear wording 'Book a'"},
+    {"name": "no-module", "replace": ["- Module: `finops`\n- First step: `/finops:cost-baseline`, then `/finops:unit-costs`\n", ""], "snippet": "page 2: 'The machines: The cloud bill' names no module and first step"},
+    {"name": "cost-unlabelled", "replace": ["answers on 2026-12-22, not measured.", "answers on 2026-12-22, as measured."], "also": ["| Measure | The founder's answer (not measured) |", "| Measure | The founder's answer |"], "snippet": "page 2: the cost is not labelled 'not measured'"},
+    {"name": "no-evidence", "replace": ["  > \u201cI do not know.\u201d\n\n### The system: Releases", "### The system: Releases"], "snippet": "page 1: 'The people: Knowledge' has no founder answer as evidence"},
+    {"name": "level-above-cap", "replace": ["Level 2 of 5: A few people interview", "Level 4 of 5: A few people interview"], "snippet": "page 1: 'The people: Hiring and managers' has a mistake found at level 4"},
+    {"name": "critical-level", "replace": ["Level 1 of 5: Nobody owns the bill", "Level 2 of 5: Nobody owns the bill"], "snippet": "page 1: 'The machines: The cloud bill' has a critical gap at level 2"},
+    {"name": "no-guide", "replace": [" Whoever guided this assessment guides only and touches nothing.", ""], "snippet": "page 2: does not say who does the work"},
+    {"name": "no-review-by", "replace": ["review_by: 2027-03-22\n", ""], "snippet": "front matter: no review_by"},
+    {"name": "section-missing", "cut_from": "### The system: Waiting", "cut_to": "### The system: Security evidence", "snippet": "want every section of the set in layer order"},
+    {"name": "not-found-on-page-2", "replace": ["### The cost, in the founder's own numbers", "### The system: Releases\n\n- Module: `gate`\n- First step: `/gate:gate-init`\n\n### The cost, in the founder's own numbers"], "snippet": "page 2: 'The system: Releases' is not a mistake found on page 1"}
+  ]
+}
