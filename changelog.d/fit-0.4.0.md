@@ -9,7 +9,8 @@
   are checked against their result. It writes two pages to `docs/founder-assessment.md`: the level from 1 to 5 per
   section, the critical gaps, and each known mistake found with the founder's answers as evidence; then what stops
   each one in the quarter, with the module, its first step and the next level, and the four figures labelled "not
-  measured". "Don't know" counts as a finding. The company's own people run every step; whoever guided the
+  measured" with how to measure each. Each answer shows only its own part of a mistake, and a level placed at 1 or 2
+  counts as evidence. "Don't know" counts as a finding. The company's own people run every step; whoever guided the
   assessment guides only and touches nothing. `founder_assessment.py` builds and checks the page: a missing answer
   or a secret pattern stops the build, and the check fails a page without the docs review fields, both pages, a level
   that fits its findings, evidence, a module per mistake, the cost label or who does the work, or with pitch or fear

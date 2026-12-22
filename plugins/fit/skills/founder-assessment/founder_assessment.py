@@ -10,13 +10,14 @@ The answers file is JSON, written by the agent from the founder's own words:
   {"date": "YYYY-MM-DD", "company": "optional", "answered_by": "optional, a role",
    "answers":  {"<question id>": {"said": "the founder's words", "reading": "sign" | "clear" | "unknown"}},
    "levels":   {"<section id>": {"said": "the founder's words", "level": 1-5 or null}},
-   "measures": {"<measure id>": {"said": "the founder's words"}}}
+   "measures": {"<measure id>": {"said": "the founder's words", "reading": optional, "unknown"}}}
 
 Rules the build enforces:
 - every question, every section's level and every measure has an answer; a missing one stops the build;
 - "don't know" is a data point: an answer read as "unknown", or one that says no more than that the founder does not
   know, finds the section's mistake and is shown as "does not know"; so does a level the founder cannot place;
-- a section's mistake is found when any answer is a sign or "does not know";
+- a section's mistake is found when any answer is a sign or "does not know", or when the founder places the section
+  at level 1 or 2; each such answer is shown with what it shows, so one sign proves only its own part of the mistake;
 - a critical gap (a sign or "does not know" on a question marked critical) sets the section to level 1; a mistake
   found caps it at 2; otherwise the level is the one the founder placed;
 - the four measures are the founder's own answers, labelled "not measured" on the page;
@@ -46,14 +47,16 @@ SECRET = re.compile(r"(\bsk-ant-[A-Za-z0-9_-]{20,}|\bsk-[A-Za-z0-9]{32,}|\bAKIA[
                     r"|\bgithub_pat_[A-Za-z0-9_]{40,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
 # An answer that says no more than "I do not know". A longer answer that only contains the words ("No, I don't know
 # of any deal that waited") keeps the agent's reading.
-DONT_KNOW = re.compile(r"^(i\s+)?(do\s+not|don'?t|dont)\s+know|(i'?m\s+|i\s+am\s+)?not\s+sure|no\s+idea|no\s+clue|"
-                       r"unknown|(i\s+)?(cannot|can'?t)\s+say|not\s+known$", re.I)
+DONT_KNOW = re.compile(r"((i|we)\s+)?(do\s+not|don'?t|dont)\s+know|(nobody|no\s+one)\s+knows|"
+                       r"((i'?m|i\s+am|we'?re|we\s+are)\s+)?not\s+sure|no\s+idea|no\s+clue|unknown|not\s+known|"
+                       r"((i|we)\s+)?(cannot|can'?t)\s+say", re.I)
 PAGE1 = "## Page 1: The known mistakes this company is making"
 PAGE2 = "## Page 2: What stops each one in the quarter"
 CRITICAL = "### Critical gaps"
 NOT_MEASURED = "not measured"
 GUIDE = "guides only and touches nothing"
 REVIEW_DAYS = 90
+LEVEL_ASK = "Which of the five levels describes the company today?"
 # Pitch and fear wording. The pages state findings and first steps; they never sell, warn or hurry. The founder's own
 # words (blockquotes and text inside curly quotes) and the front matter are exempt: a founder may say the last
 # company died. "Critical gap" is the name of a finding, not a warning, and is allowed.
@@ -66,7 +69,7 @@ BANNED = re.compile(
 
 
 def load_questions(path=QUESTIONS):
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def heading(q, s):
@@ -113,11 +116,12 @@ def validate_questions(q):
             if qu.get("id") in ids:
                 problems.append(f"{at}: question id {qu.get('id')!r} used twice")
             ids.add(qu.get("id"))
-            for k in ("id", "ask", "sign"):
+            for k in ("id", "ask", "sign", "shows"):
                 if not isinstance(qu.get(k), str) or not qu[k].strip():
                     problems.append(f"{at}: question {qu.get('id')!r}: {k} missing")
         texts = [s.get("topic", ""), s.get("mistake", ""), s.get("went_wrong", ""), s.get("stops_it", ""), *levels,
-                 *(qu.get("ask", "") for qu in s.get("questions") or [])]
+                 *(qu.get("ask", "") for qu in s.get("questions") or []),
+                 *(qu.get("shows", "") for qu in s.get("questions") or [])]
         for text in texts:
             hit = BANNED.search(text)
             if hit:
@@ -128,7 +132,7 @@ def validate_questions(q):
     if len(measures) != 4 or len({x.get("id") for x in measures}) != 4:
         problems.append("questions: want four measures with distinct ids")
     for x in measures:
-        for k in ("id", "label", "ask"):
+        for k in ("id", "label", "ask", "measure_with"):
             if not isinstance(x.get(k), str) or not x[k].strip():
                 problems.append(f"measure {x.get('id')!r}: {k} missing")
     return problems
@@ -171,7 +175,7 @@ def quote(text):
 
 
 def says_dont_know(said):
-    words = re.sub(r"[^\w' ]+", " ", str(said)).strip()
+    words = re.sub(r"[^\w' ]+", " ", str(said).replace("\u2019", "'")).strip()
     return bool(words) and bool(DONT_KNOW.fullmatch(re.sub(r"\s+", " ", words)))
 
 
@@ -224,6 +228,8 @@ def validate_answers(q, a):
         ans = measures.get(mid)
         if not isinstance(ans, dict) or not str(ans.get("said", "")).strip():
             problems.append(f"measure {mid}: no answer; ask it, and record 'I do not know' if that is the answer")
+        elif ans.get("reading", "known") not in ("known", "unknown"):
+            problems.append(f"measure {mid}: reading {ans.get('reading')!r}, want 'unknown' or none")
     for k in measures:
         if k not in mids:
             problems.append(f"measures: {k!r} is not a measure of the set")
@@ -251,12 +257,16 @@ def assess(q, a):
             ans = a["answers"][qu["id"]]
             how = "does not know" if does_not_know(ans) else ("shows the mistake" if ans["reading"] == "sign" else None)
             if how:
-                evidence.append((qu["ask"], ans["said"], how + (", critical gap" if qu.get("critical") else "")))
+                shows = qu["shows"] if how == "shows the mistake" else "The company does not have this answer."
+                evidence.append((qu["ask"], ans["said"], how + (", critical gap" if qu.get("critical") else ""), shows))
                 critical = critical or bool(qu.get("critical"))
         lv = a["levels"][s["id"]]
         placed = None if level_unknown(lv) else lv["level"]
         if placed is None:
-            evidence.append(("Which of the five levels describes the company today?", lv["said"], "does not know"))
+            evidence.append((LEVEL_ASK, lv["said"], "does not know", "The founder cannot place the company on the scale."))
+        elif placed <= 2:
+            evidence.append((LEVEL_ASK, lv["said"], f"placed at level {placed}",
+                             f"The founder places the company at level {placed}: {s['levels'][placed - 1]}"))
         found = bool(evidence)
         cap = 1 if critical else (2 if found else 5)
         level = min(placed or 1, cap)
@@ -272,7 +282,7 @@ def render(q, a):
     who = clean(a.get("answered_by") or "") or "the founder"
     company = clean(a.get("company") or "")
     found = [r for r in rows if r["found"]]
-    unknown = sum(1 for r in rows for *_, how in r["evidence"] if how.startswith("does not know"))
+    unknown = sum(1 for r in rows for _, _, how, _ in r["evidence"] if how.startswith("does not know"))
     by = f"{quote(who)}" if a.get("answered_by") else "the founder"
     of = f" of {quote(company)}" if company else ""
     lines = [
@@ -309,7 +319,7 @@ def render(q, a):
         layer, topic = heading(q, r["section"]).split(": ", 1)
         lines.append(f"| {layer} | {topic} | {r['level']} of 5 | {'yes' if r['found'] else 'no'} |")
     lines += ["", CRITICAL, ""]
-    crit = [(r, ask, how) for r in rows for ask, _, how in r["evidence"] if how.endswith("critical gap")]
+    crit = [(r, ask, how) for r in rows for ask, _, how, _ in r["evidence"] if how.endswith("critical gap")]
     if crit:
         lines += [f"- {heading(q, r['section'])}: {ask} ({how.split(',')[0]})" for r, ask, how in crit]
     else:
@@ -324,9 +334,9 @@ def render(q, a):
             lines[-1] += f" The founder placed it at {r['placed']}; the answers below cap it at {r['level']}."
         lines.append("")
         if r["found"]:
-            lines += [f"Mistake found: {s['mistake']}. {s['went_wrong']}", ""]
-            for ask, said, how in r["evidence"]:
-                lines += [f"- {ask} ({how})", "", f"  > {quote(said)}", ""]
+            lines += [f"Mistake found: {s['mistake']}. Each answer below shows the part of it that applies.", ""]
+            for ask, said, how, shows in r["evidence"]:
+                lines += [f"- {ask} ({how})", "", f"  > {quote(said)}", "", f"  What it shows: {shows}", ""]
         else:
             lines += ["No mistake found.", ""]
             for qu in s["questions"]:
@@ -348,13 +358,14 @@ def render(q, a):
         lines += ["No mistake of the set was found. `/fit:estate-assessment` gives the technical reading.", ""]
     lines += [f"### {q['cost']['title']}", "",
               f"These four figures are the founder's own answers on {date}, {NOT_MEASURED}. They are today's "
-              "starting point. The audit measures them, and the handover measures them again; compare the handover "
-              "with the audit, never with this table. A decision record takes its `baseline` from the audit's "
-              "measurement, not from this table.", "",
-              "| Measure | The founder's answer (not measured) |", "|---|---|"]
+              "starting point. Measure each one before acting on it, as the last column says, and measure it again "
+              "at the handover; compare the two measurements, never a measurement with this table. A decision "
+              "record takes its `baseline` from the measurement, not from this table.", "",
+              "| Measure | The founder's answer (not measured) | How to measure it |", "|---|---|---|"]
     for x in q["cost"]["measures"]:
         ans = a["measures"][x["id"]]
-        lines.append(f"| {x['label']} | {quote(ans['said'])}{' (does not know)' if does_not_know(ans) else ''} |")
+        said = quote(ans["said"]) + (" (does not know)" if does_not_know(ans) else "")
+        lines.append(f"| {x['label']} | {said} | {x['measure_with']} |")
     return "\n".join(lines) + "\n"
 
 
@@ -482,12 +493,17 @@ def main(argv=None):
         sys.stdout.write(print_questions(q))
         return 0
     if args.cmd == "check":
-        problems = check_page(Path(args.page).read_text(), q)
+        try:
+            text = Path(args.page).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"{args.page}: {e}", file=sys.stderr)
+            return 1
+        problems = check_page(text, q)
         print("\n".join(problems) if problems else f"{args.page}: ok", file=sys.stderr if problems else sys.stdout)
         return 1 if problems else 0
     try:
-        a = json.loads(Path(args.answers).read_text())
-    except (OSError, ValueError) as e:
+        a = json.loads(Path(args.answers).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:  # ValueError covers a decode error and bad JSON
         print(f"{args.answers}: {e}", file=sys.stderr)
         return 1
     problems = validate_answers(q, a)
@@ -504,7 +520,7 @@ def main(argv=None):
         print(f"{out}: exists; pass --force to replace it", file=sys.stderr)
         return 1
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(page)
+    out.write_text(page, encoding="utf-8")
     rows = assess(q, a)
     print(f"{out}: {sum(r['found'] for r in rows)} of {len(rows)} sections with a mistake found")
     return 0

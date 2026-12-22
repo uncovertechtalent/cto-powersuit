@@ -42,29 +42,37 @@ The sections run in three layers, then a closing section:
 
 Level 2 of 5: A few people interview with questions they reuse, and some teams have a manager. The founder placed it at 4; the answers below cap it at 2.
 
-Mistake found: Wrong hires, and too few managers between the founder and the teams. Hiring depends on who happens to interview, and the founder manages more people directly than anyone can.
+Mistake found: Wrong hires, and too few managers between the founder and the teams. Each answer below shows the part of it that applies.
 
 - In the last two years, how many people did you hire and later wish you had not? (shows the mistake)
 
   > “Three. One of them was a disaster for the team.”
 
+  What it shows: Some hires did not work out.
+
 - Do all candidates for the same role get the same questions and the same scorecard? (shows the mistake)
 
   > “No, each interviewer asks their own.”
+
+  What it shows: Candidates for one role are judged on different questions.
 
 - How many people report to you directly, and does every team have a manager between it and you? (shows the mistake)
 
   > “Eleven people report to me. There is no manager below me.”
 
+  What it shows: The founder manages too many people directly, or a team has no manager.
+
 ### The system: Knowledge
 
 Level 2 of 5: Some notes exist, kept by the people who wrote them. The founder placed it at 3; the answers below cap it at 2.
 
-Mistake found: How the platform works lives in one or two heads. Running and repairing the systems depends on one or two people, and none of it is written down where the rest of the team can use it.
+Mistake found: How the platform works lives in one or two heads. Each answer below shows the part of it that applies.
 
 - Is it written down, where the team can find it, how to run and repair each system? (does not know)
 
   > “I do not know.”
+
+  What it shows: The company does not have this answer.
 
 ### The system: Releases
 
@@ -97,57 +105,85 @@ No mistake found.
 
 Level 1 of 5: Nobody owns the bill, and it is paid as it comes. The founder placed it at 2; the answers below cap it at 1.
 
-Mistake found: Nobody owns the cloud bill. Nobody watches what the platform costs, so the bill can grow faster than revenue without anyone deciding it.
+Mistake found: Nobody owns the cloud bill. Each answer below shows the part of it that applies.
 
 - Which role in the company answers for the monthly cloud bill? (shows the mistake, critical gap)
 
   > “Nobody really. The engineers look at it when it jumps.”
 
+  What it shows: No one role answers for the cloud bill.
+
 - Over the last twelve months, did the cloud bill grow faster than revenue? (shows the mistake)
 
   > “Yes, it doubled while revenue grew by a third.”
+
+  What it shows: The cloud bill grew faster than revenue.
 
 - If the bill doubled this month, would anyone know before the invoice arrives? (shows the mistake)
 
   > “No, we see it on the invoice.”
 
+  What it shows: Nobody would see the bill double before the invoice.
+
+- Which of the five levels describes the company today? (placed at level 2)
+
+  > “Two.”
+
+  What it shows: The founder places the company at level 2: Someone looks at the bill when it jumps.
+
 ### The system: Outages
 
 Level 2 of 5: The team watches a few things by hand.
 
-Mistake found: Customers see the outages before the team does. Nobody sees the system run, so the first report of a problem comes from a customer.
+Mistake found: Customers see the outages before the team does. Each answer below shows the part of it that applies.
 
 - Who noticed the last outage first, your team or a customer? (shows the mistake)
 
   > “A customer, by email.”
 
+  What it shows: A customer saw the last outage before the team did.
+
 - Does every service the product runs on have a named owner? (shows the mistake)
 
   > “Most of them.”
+
+  What it shows: Some services have no named owner.
+
+- Which of the five levels describes the company today? (placed at level 2)
+
+  > “Two.”
+
+  What it shows: The founder places the company at level 2: The team watches a few things by hand.
 
 ### The machines: AI tools
 
 Level 1 of 5: People use AI tools as they like, and nobody knows which tools or with what data. The founder could not place it, so it counts as level 1.
 
-Mistake found: AI tools write and ship code with no control. AI tools are in use with no rule for what data they see, what they cost, or what they may ship.
+Mistake found: AI tools write and ship code with no control. Each answer below shows the part of it that applies.
 
 - Do you know what the company spends on AI tools each month? (does not know)
 
   > “Not sure, it is spread over several cards.”
 
+  What it shows: The company does not have this answer.
+
 - Which of the five levels describes the company today? (does not know)
 
   > “I don't know.”
+
+  What it shows: The founder cannot place the company on the scale.
 
 ### Does the process work: Plans and decisions
 
 Level 2 of 5: Plans exist, but nobody checks them against what happened. The founder placed it at 3; the answers below cap it at 2.
 
-Mistake found: Nobody checks whether plans and decisions worked. Plans and decisions are made, and nobody looks back to see whether they produced the result.
+Mistake found: Nobody checks whether plans and decisions worked. Each answer below shows the part of it that applies.
 
 - After the company's last big decision, did anyone check later whether it worked? (shows the mistake)
 
   > “No, nobody went back to it.”
+
+  What it shows: Nobody checked whether the last big decision worked.
 
 ## Page 2: What stops each one in the quarter
 
@@ -205,11 +241,11 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 
 ### The cost, in the founder's own numbers
 
-These four figures are the founder's own answers on 2026-12-22, not measured. They are today's starting point. The audit measures them, and the handover measures them again; compare the handover with the audit, never with this table. A decision record takes its `baseline` from the audit's measurement, not from this table.
+These four figures are the founder's own answers on 2026-12-22, not measured. They are today's starting point. Measure each one before acting on it, as the last column says, and measure it again at the handover; compare the two measurements, never a measurement with this table. A decision record takes its `baseline` from the measurement, not from this table.
 
-| Measure | The founder's answer (not measured) |
-|---|---|
-| Monthly cloud bill | “About 4,000 a month, in euros.” |
-| Time to answer a customer's security questions | “Two days, last time.” |
-| Date of the last tested restore | “I do not know.” (does not know) |
-| Systems that only one person can run | “Two: billing and the deploy server.” |
+| Measure | The founder's answer (not measured) | How to measure it |
+|---|---|---|
+| Monthly cloud bill | “About 4,000 a month, in euros.” | The invoices and billing exports, with `/finops:cost-baseline`. |
+| Time to answer a customer's security questions | “Two days, last time.” | The days from receiving the next customer's security questions to sending the full answer. |
+| Date of the last tested restore | “I do not know.” (does not know) | The date of the last restore test on record, kept with `/reliability:backup-inventory`. |
+| Systems that only one person can run | “Two: billing and the deploy server.” | The owner and the backup of each system, recorded with `/handover:exit-criteria`. |

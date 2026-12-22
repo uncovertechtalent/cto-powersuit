@@ -5,7 +5,7 @@
     {"name": "pitch", "replace": ["### The cost, in the founder's own numbers", "Book a call with us before it is too late.\n\n### The cost, in the founder's own numbers"], "snippet": "pitch or fear wording 'Book a'"},
     {"name": "no-module", "replace": ["- Module: `finops`\n- First step: `/finops:cost-baseline`, then `/finops:unit-costs`\n", ""], "snippet": "page 2: 'The system: The cloud bill' names no module and first step"},
     {"name": "cost-unlabelled", "replace": ["answers on 2026-12-22, not measured.", "answers on 2026-12-22, as measured."], "also": ["| Measure | The founder's answer (not measured) |", "| Measure | The founder's answer |"], "snippet": "page 2: the cost is not labelled 'not measured'"},
-    {"name": "no-evidence", "replace": ["  > \u201cI do not know.\u201d\n\n### The system: Releases", "### The system: Releases"], "snippet": "page 1: 'The system: Knowledge' has no founder answer as evidence"},
+    {"name": "no-evidence", "replace": ["  > “I do not know.”\n\n  What it shows: The company does not have this answer.\n\n### The system: Releases", "### The system: Releases"], "snippet": "page 1: 'The system: Knowledge' has no founder answer as evidence"},
     {"name": "level-above-cap", "replace": ["Level 2 of 5: A few people interview", "Level 4 of 5: A few people interview"], "snippet": "page 1: 'The people: Hiring and managers' has a mistake found at level 4"},
     {"name": "critical-level", "replace": ["Level 1 of 5: Nobody owns the bill", "Level 2 of 5: Nobody owns the bill"], "snippet": "page 1: 'The system: The cloud bill' has a critical gap at level 2"},
     {"name": "no-guide", "replace": [" Whoever guided this assessment guides only and touches nothing.", ""], "snippet": "page 2: does not say who does the work"},

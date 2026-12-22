@@ -170,7 +170,7 @@ def dont_know_is_a_finding_not_skipped():
     # A measure the founder does not know stays in the cost table, marked.
     for mid in EXPECT["measure_does_not_know"]:
         label = next(x["label"] for x in Q["cost"]["measures"] if x["id"] == mid)
-        assert re.search(r"^\| " + re.escape(label) + r" \| .*\(does not know\) \|$", text, re.M), mid
+        assert re.search(r"^\| " + re.escape(label) + r" \| .*\(does not know\) \|", text, re.M), mid
 
 
 @test
@@ -178,9 +178,11 @@ def a_clear_answer_that_only_contains_dont_know_keeps_its_reading():
     for qid in EXPECT["clear_despite_words"]:
         ans = PLANTED["answers"][qid]
         assert "know" in ans["said"].lower() and not fa.does_not_know(ans), ans
-    for said in ("No unknown costs.", "No, I don't know of any.", "We are not sure-footed yet, but yes."):
+    for said in ("No unknown costs.", "No, I don't know of any.", "We are not sure-footed yet, but yes.",
+                 "Three, I don\u2019t know exactly"):
         assert not fa.says_dont_know(said), said
-    for said in ("I do not know.", "Don't know", "no idea!", "Not sure.", "I can't say", "Unknown"):
+    for said in ("I do not know.", "Don't know", "no idea!", "Not sure.", "I can't say", "Unknown", "I don\u2019t know.",
+                 "We don't know", "Nobody knows.", "No one knows", "We're not sure"):
         assert fa.says_dont_know(said), said
 
 
@@ -198,6 +200,55 @@ def critical_gap_sets_level_1_and_a_finding_caps_at_2():
     assert code == 0, msg
     crit = page_part(text, 1).split(fa.CRITICAL, 1)[1].split("\n### ", 1)[0]
     assert "- The system: Releases: " in crit and "Waiting" not in crit, crit
+
+
+@test
+def one_sign_shows_only_its_own_part_of_the_mistake():
+    a = all_clear()
+    a["answers"]["hires-regret"] = {"said": "One, two years ago.", "reading": "sign"}
+    code, text, msg = build(a)
+    assert code == 0, msg
+    body = section_text(page_part(text, 1), "The people: Hiring and managers")
+    qs = {q["id"]: q for q in SECTION["wrong-hires"]["questions"]}
+    assert f"What it shows: {qs['hires-regret']['shows']}" in body, body
+    for other in ("hires-same-questions", "hires-span"):
+        assert qs[other]["shows"] not in body, f"{other} is shown without a sign"
+    assert SECTION["wrong-hires"]["went_wrong"] not in text, "the whole compound mistake is asserted"
+
+
+@test
+def a_low_placement_is_evidence_even_with_every_answer_clear():
+    a = all_clear()
+    a["levels"]["cloud-bill"] = {"said": "One, to be fair.", "level": 1}
+    r = next(r for r in fa.assess(Q, a) if r["section"]["id"] == "cloud-bill")
+    assert r["found"] and r["level"] == 1, r
+    code, text, msg = build(a)
+    assert code == 0, msg
+    assert "placed at level 1" in section_text(page_part(text, 1), "The system: The cloud bill")
+    assert "### The system: The cloud bill\n" in page_part(text, 2), "no step for the section on page 2"
+    a["levels"]["cloud-bill"] = {"said": "Three.", "level": 3}
+    assert not next(r for r in fa.assess(Q, a) if r["section"]["id"] == "cloud-bill")["found"]
+
+
+@test
+def a_figure_the_founder_does_not_know_is_marked():
+    a = copy.deepcopy(PLANTED)
+    a["measures"]["cloud-bill"] = {"said": "We don\u2019t know, it is on three cards.", "reading": "unknown"}
+    a["measures"]["security-answer-time"] = {"said": "Nobody knows."}
+    a["measures"]["one-person-systems"] = {"said": "I don\u2019t know"}
+    code, text, msg = build(a)
+    assert code == 0, msg
+    for mid in ("cloud-bill", "security-answer-time", "one-person-systems", "last-tested-restore"):
+        label = next(x["label"] for x in Q["cost"]["measures"] if x["id"] == mid)
+        assert re.search(r"^\| " + re.escape(label) + r" \| .*\(does not know\) \|", text, re.M), mid
+    a["measures"]["cloud-bill"]["reading"] = "maybe"
+    assert build(a)[0] == 1, "a bad measure reading built"
+
+
+@test
+def check_reports_a_missing_page_without_a_traceback():
+    code, _, err = run("check", "/nonexistent/founder-assessment.md")
+    assert code == 1 and "No such file" in err, err
 
 
 @test
@@ -239,9 +290,11 @@ def cost_is_labelled_as_the_founders_own_answers():
     _, text, _ = build(PLANTED)
     cost = section_text(page_part(text, 2), Q["cost"]["title"])
     assert "the founder's own answers on 2026-12-22, not measured" in cost
-    assert "| Measure | The founder's answer (not measured) |" in cost
-    assert "never with this table" in cost
-    assert "takes its `baseline` from the audit's measurement, not from this table" in cost
+    assert "| Measure | The founder's answer (not measured) | How to measure it |" in cost
+    assert "never a measurement with this table" in cost
+    assert "takes its `baseline` from the measurement, not from this table" in cost
+    for x in Q["cost"]["measures"]:
+        assert x["measure_with"] in cost, x["id"]
 
 
 @test

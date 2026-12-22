@@ -51,17 +51,20 @@
         {
           "id": "hires-regret",
           "ask": "In the last two years, how many people did you hire and later wish you had not?",
-          "sign": "One or more."
+          "sign": "One or more.",
+          "shows": "Some hires did not work out."
         },
         {
           "id": "hires-same-questions",
           "ask": "Do all candidates for the same role get the same questions and the same scorecard?",
-          "sign": "No."
+          "sign": "No.",
+          "shows": "Candidates for one role are judged on different questions."
         },
         {
           "id": "hires-span",
           "ask": "How many people report to you directly, and does every team have a manager between it and you?",
-          "sign": "More than eight people, or a team with no manager between it and the founder."
+          "sign": "More than eight people, or a team with no manager between it and the founder.",
+          "shows": "The founder manages too many people directly, or a team has no manager."
         }
       ]
     },
@@ -94,12 +97,14 @@
           "id": "knowledge-leaves",
           "ask": "If the person who knows the systems best left tomorrow, who would run them next week?",
           "sign": "Nobody, or the founder cannot name a role.",
-          "critical": true
+          "critical": true,
+          "shows": "Nobody could run the systems if the person who knows them best left."
         },
         {
           "id": "knowledge-written",
           "ask": "Is it written down, where the team can find it, how to run and repair each system?",
-          "sign": "No, or only for some systems."
+          "sign": "No, or only for some systems.",
+          "shows": "How to run and repair the systems is not written down for the team."
         }
       ]
     },
@@ -127,13 +132,15 @@
         {
           "id": "release-broke",
           "ask": "In the last twelve months, did a release stop the product working for customers?",
-          "sign": "Yes."
+          "sign": "Yes.",
+          "shows": "A release stopped the product working for customers."
         },
         {
           "id": "release-stop",
           "ask": "Can a failed test stop a release before customers see it?",
           "sign": "No.",
-          "critical": true
+          "critical": true,
+          "shows": "Nothing stops a release when a test fails."
         }
       ]
     },
@@ -165,12 +172,14 @@
         {
           "id": "release-wait",
           "ask": "Does a release wait for one person to press the button, or for one shared server?",
-          "sign": "Yes."
+          "sign": "Yes.",
+          "shows": "Releases wait for one person or one shared machine."
         },
         {
           "id": "waiting-visible",
           "ask": "Can you see today which team is waiting on which other team?",
-          "sign": "No."
+          "sign": "No.",
+          "shows": "Nobody can see which team waits on which."
         }
       ]
     },
@@ -198,13 +207,15 @@
         {
           "id": "security-deal-waited",
           "ask": "Has a deal ever waited because the company could not answer a customer's security questions in time?",
-          "sign": "Yes."
+          "sign": "Yes.",
+          "shows": "A deal waited on the company's answers to security questions."
         },
         {
           "id": "security-proof",
           "ask": "Could you show a customer today who can reach the customer data, and since when?",
           "sign": "No.",
-          "critical": true
+          "critical": true,
+          "shows": "The company cannot show who reaches the customer data."
         }
       ]
     },
@@ -237,17 +248,20 @@
           "id": "cloud-bill-owner",
           "ask": "Which role in the company answers for the monthly cloud bill?",
           "sign": "Nobody, everybody, or the founder cannot name one role.",
-          "critical": true
+          "critical": true,
+          "shows": "No one role answers for the cloud bill."
         },
         {
           "id": "cloud-bill-growth",
           "ask": "Over the last twelve months, did the cloud bill grow faster than revenue?",
-          "sign": "Yes."
+          "sign": "Yes.",
+          "shows": "The cloud bill grew faster than revenue."
         },
         {
           "id": "cloud-bill-alert",
           "ask": "If the bill doubled this month, would anyone know before the invoice arrives?",
-          "sign": "No."
+          "sign": "No.",
+          "shows": "Nobody would see the bill double before the invoice."
         }
       ]
     },
@@ -279,12 +293,14 @@
         {
           "id": "outage-first",
           "ask": "Who noticed the last outage first, your team or a customer?",
-          "sign": "A customer."
+          "sign": "A customer.",
+          "shows": "A customer saw the last outage before the team did."
         },
         {
           "id": "service-owner",
           "ask": "Does every service the product runs on have a named owner?",
-          "sign": "No."
+          "sign": "No.",
+          "shows": "Some services have no named owner."
         }
       ]
     },
@@ -316,17 +332,20 @@
         {
           "id": "ai-data-rule",
           "ask": "Is there a written rule for which company data may go into AI tools?",
-          "sign": "No."
+          "sign": "No.",
+          "shows": "There is no written rule for which data may go into AI tools."
         },
         {
           "id": "ai-same-checks",
           "ask": "Does code written by AI tools pass the same review and checks as code written by people?",
-          "sign": "No."
+          "sign": "No.",
+          "shows": "Code from AI tools skips checks that other code passes."
         },
         {
           "id": "ai-spend",
           "ask": "Do you know what the company spends on AI tools each month?",
-          "sign": "No."
+          "sign": "No.",
+          "shows": "Nobody knows what the AI tools cost each month."
         }
       ]
     },
@@ -358,17 +377,20 @@
         {
           "id": "plan-done",
           "ask": "How much of last quarter's plan was done?",
-          "sign": "Less than half, or there was no written plan."
+          "sign": "Less than half, or there was no written plan.",
+          "shows": "Less than half of the last plan was done, or there was none."
         },
         {
           "id": "decision-checked",
           "ask": "After the company's last big decision, did anyone check later whether it worked?",
-          "sign": "No."
+          "sign": "No.",
+          "shows": "Nobody checked whether the last big decision worked."
         },
         {
           "id": "blocked-raised",
           "ask": "Is there a fixed time each week where blocked work is raised and someone acts on it?",
-          "sign": "No."
+          "sign": "No.",
+          "shows": "Blocked work has no fixed time to be raised."
         }
       ]
     }
@@ -379,22 +401,26 @@
       {
         "id": "cloud-bill",
         "label": "Monthly cloud bill",
-        "ask": "Roughly what is the cloud bill in a normal month, with the currency?"
+        "ask": "Roughly what is the cloud bill in a normal month, with the currency?",
+        "measure_with": "The invoices and billing exports, with `/finops:cost-baseline`."
       },
       {
         "id": "security-answer-time",
         "label": "Time to answer a customer's security questions",
-        "ask": "When a customer last sent security questions, how long did the full answer take?"
+        "ask": "When a customer last sent security questions, how long did the full answer take?",
+        "measure_with": "The days from receiving the next customer's security questions to sending the full answer."
       },
       {
         "id": "last-tested-restore",
         "label": "Date of the last tested restore",
-        "ask": "When did someone last restore the company's data from a backup to check that the backup works? A date, or never."
+        "ask": "When did someone last restore the company's data from a backup to check that the backup works? A date, or never.",
+        "measure_with": "The date of the last restore test on record, kept with `/reliability:backup-inventory`."
       },
       {
         "id": "one-person-systems",
         "label": "Systems that only one person can run",
-        "ask": "How many systems are there that only one person in the company can run or repair?"
+        "ask": "How many systems are there that only one person in the company can run or repair?",
+        "measure_with": "The owner and the backup of each system, recorded with `/handover:exit-criteria`."
       }
     ]
   }
