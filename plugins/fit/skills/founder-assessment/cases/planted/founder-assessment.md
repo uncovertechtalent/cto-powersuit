@@ -17,7 +17,7 @@ Found: 6 of 9 sections. Each finding cites the founder's own answers. "Don't kno
 
 The sections run in three layers, then a closing section:
 
-- The people: Who the company hires, and how its leaders lead.
+- The people: Who the company hires, and how it picks them.
 - The system: How the work gets done: written down, checked before it ships, measured, and learned from when it fails.
 - The machines: How people and AI agents work together: people choose the direction, and the agents work within rules, limits and checks.
 - Does the process work: Whether plans and decisions are checked against the result they were meant to produce.
@@ -227,8 +227,8 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 
 - Mistake: AI tools write and ship code with no control
 - Stops it: AI coding agents set up with narrow permissions and a named owner, a count of what they spend, and the automatic release check on what they ship.
-- Modules: `ai-ops`, `gate`
-- First step: `/ai-ops:agent-harness`, then `/ai-ops:metering`, then `/gate:gate-init`
+- Modules: `gate`, `ai-ops`, `observability`
+- First step: `/gate:gate-init`, then `/ai-ops:agent-harness`, then `/observability:stack-init`, then `/ai-ops:metering`
 - Level 2 looks like this: Some tools are approved by word of mouth.
 
 ### Does the process work: Plans and decisions

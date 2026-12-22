@@ -1,10 +1,10 @@
 {
-  "about": "The question set of /fit:founder-assessment. Sections by topic, in three layers (the people: who is hired and how leaders lead; the system: how the work gets done; the machines: how people and AI agents work together), then the cost in the founder's own numbers, then a short closing section on whether the company's process works. Per section: the known mistake, what went wrong, what stops it in the quarter, the module and its first step, five levels, and two or three questions. 'sign' is the answer that shows the mistake; a question marked 'critical' marks a critical gap, which sets its section to level 1. The agent records the founder's words and reads each answer as sign, clear or unknown.",
+  "about": "The question set of /fit:founder-assessment. Sections by topic, in three layers (the people: who is hired and how they are picked; the system: how the work gets done; the machines: how people and AI agents work together), then the cost in the founder's own numbers, then a short closing section on whether the company's process works. Per section: the known mistake, what went wrong, what stops it in the quarter, the module and its first step, five levels, and two or three questions. 'sign' is the answer that shows the mistake; a question marked 'critical' marks a critical gap, which sets its section to level 1. The agent records the founder's words and reads each answer as sign, clear or unknown.",
   "layers": [
     {
       "id": "people",
       "title": "The people",
-      "meaning": "Who the company hires, and how its leaders lead."
+      "meaning": "Who the company hires, and how it picks them."
     },
     {
       "id": "system",
@@ -329,16 +329,20 @@
       "stops_it": "AI coding agents set up with narrow permissions and a named owner, a count of what they spend, and the automatic release check on what they ship.",
       "modules": [
         {
+          "module": "gate",
+          "step": "/gate:gate-init"
+        },
+        {
           "module": "ai-ops",
           "step": "/ai-ops:agent-harness"
         },
         {
-          "module": "ai-ops",
-          "step": "/ai-ops:metering"
+          "module": "observability",
+          "step": "/observability:stack-init"
         },
         {
-          "module": "gate",
-          "step": "/gate:gate-init"
+          "module": "ai-ops",
+          "step": "/ai-ops:metering"
         }
       ],
       "levels": [

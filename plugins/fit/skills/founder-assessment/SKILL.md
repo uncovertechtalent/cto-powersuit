@@ -34,7 +34,7 @@ The one file this skill writes is `docs/founder-assessment.md`.
 
 | Part | What it covers | Sections |
 |---|---|---|
-| The people | Who the company hires, and how its leaders lead | Hiring |
+| The people | Who the company hires, and how it picks them | Hiring |
 | The system | How the work gets done: written down, checked before it ships, measured, and learned from when it fails | Knowledge; Releases; Waiting; Security evidence; The cloud bill; Outages |
 | The machines | How people and AI agents work together: people choose the direction, and the agents work within rules, limits and checks | AI tools |
 | The cost, in the founder's own numbers | Four figures as the founder's own estimate | The monthly cloud bill; the time to answer a customer's security questions; the date of the last tested restore; the number of systems that only one person can run |
