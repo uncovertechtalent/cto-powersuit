@@ -210,7 +210,7 @@ Per mistake found: what stops it in the quarter, the module of the suite, and it
 ### The system: The cloud bill
 
 - Mistake: Nobody owns the cloud bill
-- Stops it: A monthly cost per provider and service, the cost per customer or per request, a budget, and an alert on the bill.
+- Stops it: A monthly cost baseline per provider and service, the cost split across the teams that cause it, and the cost per customer or per request.
 - Module: `finops`
 - First step: `/finops:cost-baseline`, then `/finops:unit-costs`
 - Level 2 looks like this: Someone looks at the bill when it jumps.
@@ -248,4 +248,4 @@ These four figures are the founder's own answers on 2026-12-22, not measured. Th
 | Monthly cloud bill | “About 4,000 a month, in euros.” | The invoices and billing exports, with `/finops:cost-baseline`. |
 | Time to answer a customer's security questions | “Two days, last time.” | The days from receiving the next customer's security questions to sending the full answer. |
 | Date of the last tested restore | “I do not know.” (does not know) | The date of the last restore test on record, kept with `/reliability:backup-inventory`. |
-| Systems that only one person can run | “Two: billing and the deploy server.” | The owner and the backup of each system, recorded with `/handover:exit-criteria`. |
+| Systems that only one person can run | “Two: billing and the deploy server.” | The modules with no backup, from the owner and backup per module that `/handover:exit-criteria` records. |

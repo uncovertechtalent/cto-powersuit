@@ -225,7 +225,7 @@
       "topic": "The cloud bill",
       "mistake": "Nobody owns the cloud bill",
       "went_wrong": "Nobody watches what the platform costs, so the bill can grow faster than revenue without anyone deciding it.",
-      "stops_it": "A monthly cost per provider and service, the cost per customer or per request, a budget, and an alert on the bill.",
+      "stops_it": "A monthly cost baseline per provider and service, the cost split across the teams that cause it, and the cost per customer or per request.",
       "modules": [
         {
           "module": "finops",
@@ -420,7 +420,7 @@
         "id": "one-person-systems",
         "label": "Systems that only one person can run",
         "ask": "How many systems are there that only one person in the company can run or repair?",
-        "measure_with": "The owner and the backup of each system, recorded with `/handover:exit-criteria`."
+        "measure_with": "The modules with no backup, from the owner and backup per module that `/handover:exit-criteria` records."
       }
     ]
   }
