@@ -8,6 +8,135 @@ All notable changes to this project are listed here, newest first. Each release 
 
 What is on `main` and not yet released is in [`changelog.d/`](changelog.d/README.md), one file per pull request.
 
+## [0.9.1] - 2026-12-25
+
+This release closes a hole in the gate and ships two early pieces of the roadmap. `gate` 0.5.0 adds `gate.exceptions`: every exception entry (one entry in a rule's allow-style option, or one path in the gate-wide `exclude` list) needs a record with its reason, who asked, a different person who approved, and an end date at most 180 days out. Before, one such entry passed a rule on `block` with no record and no output. `decisions` 0.2.0 and `direction` 0.1.2 give a decision record a before and an after: a baseline, an expected result, an outcome review date, a verdict, and what was learned. `fit` 0.4.0 adds `/fit:founder-assessment`, an assessment a founder can answer in business terms. `security` 0.18.7 makes the ARTEX backend use ARTEX's own target gate, and the pull request template gains the footer line.
+
+**Not confirmed:** `/fit:founder-assessment` is untried on a real founder; its questions, level texts and reading rules are tested only against a planted assessment. `gate.exceptions` is tested in its fixtures and a replay of the gate 0.4.0 test, not yet in a team's live gate. The ARTEX adapter stays experimental.
+
+**On upgrade:**
+
+- `gate.exceptions` installs on `warn`. Before it moves to `block`, add a record under `exceptions` in `gate/gate.json` for each entry it lists, and declare `exception_options` (or `[]`) on each team rule it warns about.
+- A gate that runs its own copy of the rule files must copy `exceptions.py` and its fixtures to use the new check.
+- `decisions.adr-outcome` applies to no record until you set `outcome_fields_from`, so no gate fails on older ADRs after the upgrade.
+
+Plugin versions: ai-ops 0.4.0, aieo 0.1.1, compliance 0.8.0, decisions 0.2.0, direction 0.1.2, docs 0.1.0, finops 0.1.1, fit 0.4.0, gate 0.5.0, handover 0.1.4, hiring 0.2.0, observability 0.2.0, red-team 0.2.0, reliability 0.6.0, sdlc 0.5.0, security 0.18.7, stance 0.1.1, vault 0.5.1, vestige 0.1.0.
+
+To roll back, pin v0.9.0 again: remove the marketplace, add it at `#v0.9.0`, and install the plugins again ([Versions and rollback](https://github.com/uncovertechtalent/cto-powersuit#versions-and-rollback)). A rollback removes `gate.exceptions`, `decisions.adr-outcome` and `/fit:founder-assessment` from the plugins. Rule files a team has already copied into its own gate (`exceptions.py`, `adr_outcome.py`) follow no pin, and the `exceptions` records and ADR outcome fields stay in the files until the team removes them.
+
+### Added
+
+- `decisions` 0.2.0: a decision record now carries its outcome. The ADR template gains `baseline` (the measured state
+  before the decision, with a source), `expected` (the result it should produce), `outcome_review` (an ISO date to
+  judge the result, kept distinct from `review_by`, which is when to re-read the record), `verdict` (empty, then one of
+  `as-expected`, `partly`, `not`, `too-early`) and `learned`. The `adr` skill fills the first three on an accepted
+  record and sets the verdict and learned at review time, a permitted edit that leaves the Decision section as written.
+- `decisions` 0.2.0: a new gate rule `decisions.adr-outcome` (`checks/adr_outcome.py`, with pass and fail fixtures).
+  It requires `baseline`, `expected` and `outcome_review` on an `accepted` record dated on or after the option
+  `outcome_fields_from`, fails a `verdict` outside the four words and a malformed `outcome_review`, and never warns.
+  `plugins/decisions/tests/test_adr_outcome.py` tests the cutoff with the option set and unset.
+- `decisions` 0.2.0: `decision-log-review` lists the outcomes due (an `outcome_review` reached with no verdict) and the
+  verdicts overdue (past by more than 30 days), as report lines, separate from the existing "Past review_by" line.
+- `fit` 0.4.0: `/fit:founder-assessment`, an assessment a founder can answer in plain business terms. Short
+  questions in sections by topic, in three layers: the people, who is hired and how they are picked (hiring); the
+  system, how the work gets done (knowledge, releases, waiting, security evidence, the cloud bill, outages); and the
+  machines, how people and AI agents work together (AI tools); then the cost in the
+  founder's own numbers (the monthly cloud bill, the time to answer a customer's security questions, the date of the
+  last tested restore, the systems only one person can run); then a closing section on whether plans and decisions
+  are checked against their result. It writes two pages to `docs/founder-assessment.md`: the level from 1 to 5 per
+  section, the critical gaps, and each known mistake found with the founder's answers as evidence; then what stops
+  each one in the quarter, with the module, its first step and the next level, and the four figures labelled "not
+  measured" with how to measure each. Each answer shows only its own part of a mistake, and a level placed at 1 or 2
+  counts as evidence. "Don't know" counts as a finding. The company's own people run every step; whoever guided the
+  assessment guides only and touches nothing. `founder_assessment.py` builds and checks the page: a missing answer
+  or a secret pattern stops the build, and the check fails a page without the docs review fields, both pages, a level
+  that fits its findings, evidence, a module per mistake, the cost label or who does the work, or with pitch or fear
+  wording outside the founder's quoted words. Tests in `plugins/fit/skills/founder-assessment/test_founder_assessment.py`,
+  run in CI, with a planted assessment and eleven fail cases.
+- `gate` 0.5.0: `gate.exceptions`, a gate check that every exception entry has a record. Before it, one entry in a
+  rule's `allow` option, or one path in the gate-wide `exclude` list, passed a rule on `block` with no record, and the
+  gate printed nothing; `gate.tier-changes` asked for a second person only when a whole rule was lowered. An entry is
+  a path in `exclude` beyond `.git/`, `node_modules/` and `/gate/`, an entry beyond the shipped defaults in an
+  exception option of a suite rule (`gate.actions-pinned`, `gate.placeholders`, `compliance.no-third-party`,
+  `compliance.personal-data`, `sdlc.agent-review`, `sdlc.traceability`, `security.secrets`,
+  `security.private-terms`, `ai-ops.agent-autorun`, `vault.private-boundary`, `vestige.catalog-scan`; the table is
+  in [plugins/gate/README.md](plugins/gate/README.md#exceptions)), and an entry in an option of a team's own rule
+  whose name contains `allow`, `skip`, `exclude`, `exempt` or `ignore`, or that the rule declares under
+  `exception_options`. The trusted-owner lists of `security.action-owners` are the rule itself and need no record.
+  A team's rule with no `exception_options` key that sets another option beyond its defaults makes the check warn
+  and ask for the declaration; `"exception_options": []` says none of its options is an exception. Each needs a record under `exceptions` in `gate/gate.json` with the rule,
+  the option, the entry, the reason, `requested_by`, a different `approved_by`, the `date` and an `expires` date no
+  later than 180 days after it, the span `security.admin-entrances` allows for an exception. The check fails an entry
+  without a record, a record approved by the person who asked for it, one with no end date, one past its end date,
+  one with a malformed date, one that ends before its date, one dated after the run, and one that runs longer than
+  180 days; and it fails when it cannot load the rule files, instead of passing without them. A line of `.secrets-allow`,
+  `.private-terms-allow` or `.agent-autorun-allow` already carries a reason, so its record leaves the reason out. A
+  record whose entry is gone makes the check warn. The starter config installs it on `warn`, and `/gate:add-rule`
+  gains a path for recording an exception. Tests in `plugins/gate/tests/test_exceptions.py`, run in CI, replay a
+  test of gate 0.4.0 attempt by attempt.
+- `security` 0.18.7: the `/security:pentest` ARTEX backend uses ARTEX's own target gate. The create request now turns
+  the target gate on (`target_gate: true`), sets turbo off (`turbo: false`, which ARTEX would otherwise default on when
+  the field is left out), and carries an allow rule per in-scope entry (`intercept_rules`, an address as `exact_ip`, a
+  network as `cidr`). With turbo off, each target the agent reaches, the in-scope ones included, raises an approval
+  request and the worker blocks on it. An answerer in the adapter decides those requests each poll: it approves a
+  request only when every host and resolved address it names is inside the scope, denies an out-of-scope request and a
+  request that names no target, and never approves anything general on its own. With `--attended`, a person answers the
+  in-scope requests in ARTEX's web UI instead; the adapter still denies the out-of-scope ones, and the run record is
+  marked attended. The adapter reads the task's gate and turbo state back from the server after setup and on every poll
+  (both are editable mid-run) and aborts the run if the server does not report the gate on and turbo off, or changes
+  either under the run, the same detect-and-pause shape as the sandbox egress read-back; a mid-run change is kept in
+  `assembly.target_gate_after` / `turbo_after`. The record's `assembly` keeps the gate and turbo state as read back, and
+  a new `approvals` list holds every decision with its targets, resolved addresses, answer, who answered (the adapter, a
+  person with their name, or the server), and the wait between the request and the decision; the `attended` flag says
+  whether a person answered. A decision the adapter sent is recorded as its own even when the response is lost (the
+  intent is kept before the call and matched to the server's row), so a lost response is never read as a person's; on an
+  interrupt during the poll loop, the adapter's own decisions are still recorded; an interrupt while the results are
+  fetched does not yet rebuild them (a known limit). Read in the source of
+  ARTEX 0.7.2 and tried against the adapter's stand-in server only, not against a live 0.7.2 server; one proven refusal
+  on the real server is the later proof run's job, not part of this change.
+
+### Changed
+
+- `decisions` 0.2.0 (upgrade): no gate fails on records already written. `decisions.adr-fields` is unchanged. The new
+  `decisions.adr-outcome` rule is off by default: with `outcome_fields_from` unset, its required-field rule applies to
+  no record, so installing it changes nothing. A team turns it on by setting `outcome_fields_from` to the date it
+  adopts the outcome fields; only an accepted record dated on or after that date must carry the three fields, a record
+  dated before it stays exempt, and the upgrade edits no existing record.
+- `direction` 0.1.2: when the repository has a decision log, the weekly direction review memo adds one line below the
+  front matter, "Outcomes due this week": the accepted ADRs in `docs/decisions/` whose `outcome_review` is on or before
+  the period's end and whose `verdict` is still empty, and those with a `too-early` verdict whose `outcome_review` has
+  passed, overdue outcomes included, read from the decision log. Without a
+  decision log the line is left out, so the direction review works
+  on its own. It changes no tracker item, no decision record and no gate rule: the skill writes the line before the
+  first heading, where `direction.review-memo` reads it as plain text, not as a decision line.
+- `ROADMAP.md`: decision to outcome (`decisions` 0.2.0, `direction` 0.1.2) and the founder assessment (`fit` 0.4.0) shipped in 0.9.1, so the section "Next, before 0.10" is gone and the 0.11 item says it shipped early.
+- `ROADMAP.md`: release 0.10 is data sovereignty for a company that needs full control of its data and still has to use it. A reference setup counts only with four checks in one run record (restore, no leak, real work, and its price against the hosted service), on five tiers from one server under the desk to sovereign cloud native at the size of a global consulting firm. Every tier must be sovereign. The release ships the tiers it has proven; tier 5 is expected to stay research in 0.10.
+- `ROADMAP.md`: before 0.10, ADRs in `decisions` gain a baseline, an expected result, an outcome review date, a verdict and what was learned, checked by a new rule from a date the team sets, and the decision-log review lists outcomes that are due. 0.11 adds an assessment a founder can answer in business terms, and pressure tests of the suite's own agents.
+- `security` 0.18.7: the sandbox egress read-back (security 0.18.5) now accepts the adapter's own allow rules. The
+  allow rules the create request carries mirror the scope and are folded into the sandbox egress allowlist, so they add
+  no address the scope did not already grant; the read-back still refuses an allow rule beyond the ones the adapter
+  sent, and the enforced allowlist must still equal the scope exactly. A pentest run's trust (the backend validation)
+  now expires when the gate state or the turbo state changes, so a run that reproduced the baseline with the gate on and
+  turbo off does not lend its trust to one with the gate off or turbo on. An ARTEX validation recorded before 0.18.7 has
+  neither field, so it expires on upgrade and the backend must be validated again.
+
+### Security
+
+- `security` 0.18.7: the `security.pentest-runs` gate check fails a run record whose target-gate approval decisions show
+  an out-of-scope host or resolved address allowed, an `allowed` decision that named no target, or an `allowed` decision
+  turbo took (turbo auto-accepts and the adapter sets it off). Denying an out-of-scope request is never a problem. The
+  run record schema gained the optional `assembly.target_gate`, `assembly.turbo`, `assembly.attended` and top-level
+  `approvals` fields (each decision with its targets, resolved addresses, answer and actor); the additions are optional,
+  so records written before this version still validate. The answerer fails closed on a target entry it cannot read (a
+  non-object entry, or a resolved_ips that is not a list): the whole request is denied rather than approved on the
+  entries it could read. An IPv6 host with a port is recorded as `[addr]:port`, so the gate check reads the address and
+  not the port as part of it. The answerer approves a request only when its host and every resolved address is a literal
+  IP address (no URL-style parsing), so a confusable host (an at-sign, a path or a userinfo form) cannot be reduced to an
+  in-scope address; the gate check refuses an `allowed` decision whose recorded target is not a literal address, so the
+  record cannot pass what the answerer should have denied. A non-object `audit` in a request's detail no longer turns a
+  finished run into an aborted one, a non-boolean gate or turbo value is recorded as null rather than a raw string, and
+  the recorded tool, agent and source are length-capped.
+
 ## [0.9.0] - 2026-12-18
 
 This release finishes the controls for testing your own systems and brings the first connector. In `security` 0.18.1 to 0.18.6 the pentest controls close most of the gaps our own reviews left open in stopping, recording and checking a run, one page explains each control and where it ends, and two fixes keep secrets out of the records a team commits. The ARTEX adapter now reads an ARTEX 0.7.2 finding by its real shape, no longer counts a false positive as confirmed, and checks that the server's sandbox holds a worker to exactly the scope. `vault` 0.5.0 and 0.5.1 add `/vault:connect`, which copies a GitHub repository into the vault read-only and keeps its key away from the search. `compliance` 0.8.0 puts a real case next to a rule and says where the rule comes from.

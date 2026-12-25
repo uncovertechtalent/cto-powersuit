@@ -4,10 +4,6 @@ This page lists the functions we still intend to add to the CTO powersuit, group
 
 The order is a plan, not a promise. There are no dates: a release ships when its work is done and its checks pass. The modules you can install today are in the [README](README.md#modules), and what has shipped is in the [changelog](CHANGELOG.md).
 
-## Next, before 0.10: decision to outcome
-
-An architecture decision record (ADR) in `decisions` says what was decided, but not whether it worked. Each ADR gains a baseline, the expected result, a date to review the outcome, a verdict (as expected, partly, not, or too early), and what was learned. A new gate rule, `decisions.adr-outcome`, requires the first three on an ADR accepted on or after a date the team sets; without that date it applies to no record, so no gate fails on older ADRs after the upgrade. `/decisions:decision-log-review` lists the outcomes that are due and the verdicts that are overdue, and `/direction:review` shows the same list in its memo when the repository has a decision log. This ships in a point release, because 0.10 takes longer.
-
 ## 0.10: data sovereignty, first version
 
 For a company that needs full control of its data and still has to use it. A new module with three parts.
@@ -32,7 +28,7 @@ Every tier is sovereign: it counts only when the Assess table records, each with
 
 ## 0.11: decisions that pay off
 
-- **An assessment a founder can answer.** Business questions in the founder's own terms, with two pages out: which known mistakes the company is making, and what stops each one in the quarter. It joins the fitting plan in `fit`.
+- **An assessment a founder can answer.** Shipped early, in 0.9.1: `/fit:founder-assessment` (`fit` 0.4.0) asks business questions in the founder's own terms and writes two pages: which known mistakes the company is making, and what stops each one in the quarter.
 - **The suite tests its own agents.** The method of `red-team` aimed at the suite's own skills: for example, whether the cost agent changes a figure because a senior person disagrees, or whether the direction review drops a blocked item under pressure. The scenarios run in CI against a stand-in model and by hand on a real model before a release.
 
 ## Before 1.0
