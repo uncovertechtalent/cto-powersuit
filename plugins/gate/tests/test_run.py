@@ -288,12 +288,12 @@ def unknown_phase_is_a_config_error(tmp):
 
 @case
 def starter_install_passes_and_blocks_an_unpinned_action(tmp):
-    # the copy steps of /gate:gate-init: templates, the three checks, their fixtures
+    # the copy steps of /gate:gate-init: templates, the four checks, their fixtures
     root = Path(tmp)
     shutil.copytree(GATE / "templates", root, dirs_exist_ok=True)
-    for name in ("rule_fixtures.py", "actions_pinned.py", "tier_changes.py"):
+    for name in ("rule_fixtures.py", "actions_pinned.py", "tier_changes.py", "exceptions.py"):
         shutil.copy(GATE / "checks" / name, root / ".github/actions/gate/rules")
-    for rid in ("gate.actions-pinned", "gate.tier-changes"):
+    for rid in ("gate.actions-pinned", "gate.tier-changes", "gate.exceptions"):
         shutil.copytree(GATE / "checks/fixtures" / rid, root / "gate/fixtures" / rid)
 
     def run():
@@ -301,7 +301,7 @@ def starter_install_passes_and_blocks_an_unpinned_action(tmp):
                                "--sha", "c1", "--dry-run", "--exit-code"], capture_output=True, text=True)
     p = run()
     assert p.returncode == 0, p.stdout + p.stderr
-    assert all(f"{rid}:pass" in p.stdout for rid in ("gate.actions-pinned", "gate.rule-fixtures", "gate.tier-changes")), p.stdout
+    assert all(f"{rid}:pass" in p.stdout for rid in ("gate.actions-pinned", "gate.rule-fixtures", "gate.tier-changes", "gate.exceptions")), p.stdout
     (root / ".github/workflows/deploy.yml").write_text("jobs:\n  deploy:\n    steps:\n      - uses: actions/deploy-pages@v4\n")
     p = run()
     assert p.returncode == 1 and "gate.actions-pinned:fail" in p.stdout, p.stdout

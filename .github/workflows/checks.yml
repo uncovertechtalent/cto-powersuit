@@ -31,6 +31,8 @@ jobs:
         run: python plugins/gate/tests/test_run.py
       - name: Gate test step tests
         run: python plugins/gate/tests/test_run_tests.py
+      - name: Gate exceptions check tests
+        run: python plugins/gate/tests/test_exceptions.py
       - name: Security module tests
         run: python plugins/security/tests/test_security.py
       - name: Compliance personal-data check tests
