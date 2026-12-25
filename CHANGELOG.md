@@ -109,9 +109,8 @@ To roll back, pin v0.9.0 again: remove the marketplace, add it at `#v0.9.0`, and
   decision log the line is left out, so the direction review works
   on its own. It changes no tracker item, no decision record and no gate rule: the skill writes the line before the
   first heading, where `direction.review-memo` reads it as plain text, not as a decision line.
-- `ROADMAP.md`: decision to outcome (`decisions` 0.2.0, `direction` 0.1.2) and the founder assessment (`fit` 0.4.0) shipped in 0.9.1, so the section "Next, before 0.10" is gone and the 0.11 item says it shipped early.
+- `ROADMAP.md`: decision to outcome (`decisions` 0.2.0, `direction` 0.1.2) and the founder assessment (`fit` 0.4.0) shipped in this release, so the section "Next, before 0.10" and the 0.11 founder item leave the roadmap. 0.11 keeps the pressure tests of the suite's own agents.
 - `ROADMAP.md`: release 0.10 is data sovereignty for a company that needs full control of its data and still has to use it. A reference setup counts only with four checks in one run record (restore, no leak, real work, and its price against the hosted service), on five tiers from one server under the desk to sovereign cloud native at the size of a global consulting firm. Every tier must be sovereign. The release ships the tiers it has proven; tier 5 is expected to stay research in 0.10.
-- `ROADMAP.md`: before 0.10, ADRs in `decisions` gain a baseline, an expected result, an outcome review date, a verdict and what was learned, checked by a new rule from a date the team sets, and the decision-log review lists outcomes that are due. 0.11 adds an assessment a founder can answer in business terms, and pressure tests of the suite's own agents.
 - `security` 0.18.7: the sandbox egress read-back (security 0.18.5) now accepts the adapter's own allow rules. The
   allow rules the create request carries mirror the scope and are folded into the sandbox egress allowlist, so they add
   no address the scope did not already grant; the read-back still refuses an allow rule beyond the ones the adapter

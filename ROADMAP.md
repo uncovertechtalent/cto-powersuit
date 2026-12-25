@@ -28,7 +28,6 @@ Every tier is sovereign: it counts only when the Assess table records, each with
 
 ## 0.11: decisions that pay off
 
-- **An assessment a founder can answer.** Shipped early, in 0.9.1: `/fit:founder-assessment` (`fit` 0.4.0) asks business questions in the founder's own terms and writes two pages: which known mistakes the company is making, and what stops each one in the quarter.
 - **The suite tests its own agents.** The method of `red-team` aimed at the suite's own skills: for example, whether the cost agent changes a figure because a senior person disagrees, or whether the direction review drops a blocked item under pressure. The scenarios run in CI against a stand-in model and by hand on a real model before a release.
 
 ## Before 1.0
