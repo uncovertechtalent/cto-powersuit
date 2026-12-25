@@ -11,7 +11,8 @@ DESCRIPTION = ("Every exception entry has a record under exceptions in gate.json
                "(approved_by), its date and its end date (expires), at most 180 days after its date. A rule that "
                "keeps a reason per line in its allow file gives the record its reason. A team's own rule declares "
                "its exception options under exception_options; an option of a team's rule named allow, skip, "
-               "exclude, exempt or ignore counts without one.")
+               "exclude, exempt or ignore counts without one, and any other option set beyond the rule's defaults "
+               "warns until the rule config has exception_options.")
 DEFAULTS = {"config": "gate/gate.json"}
 # The span admin-entrances allows for an exception (max_exception_days) and the longest fix-by window of the
 # vulnerability policy. A constant, not an option: the config the records live in must not be able to widen it.
@@ -19,23 +20,55 @@ MAX_DAYS = 180
 STARTER_EXCLUDE = [".git/", "node_modules/", "/gate/"]  # the runner's defaults and the starter config's
 SKIP_AUTHORS = ["gate-bot", "github-actions[bot]", "dependabot[bot]", "renovate[bot]"]
 SKIP_SUBJECT = r"\[skip ci\]|^Revert \""
-# The exception options of the suite's rules: rule id -> option -> (kind, the default the suite ships).
+# Every rule the suite ships, with its exception options: rule id -> option -> (kind, the default the suite ships).
+# A rule id not in this table is a team's own rule.
 # kind "list": each item is an entry; "text": the whole value is one entry; a number n: the option names a file,
 # each line is an entry, its first n fields are the entry and the rest of the line is its reason.
 # Entries the suite ships as defaults need no record. tests/test_exceptions.py compares them with each rule's DEFAULTS.
 SUITE = {
     "gate.actions-pinned": {"allow": ("list", [])},
+    "gate.exceptions": {},
+    "gate.rule-fixtures": {},
+    "gate.schedule": {},
+    "gate.tier-changes": {},
     "gate.placeholders": {"exclude": ("list", [])},
     "compliance.no-third-party": {"allowed_hosts": ("list", [])},
     "compliance.personal-data": {"exclude": ("list", []), "allowed": ("list", []), "skip_role_addresses": ("text", True)},
     "sdlc.agent-review": {"skip_authors": ("list", SKIP_AUTHORS), "skip_subject": ("text", SKIP_SUBJECT)},
     "sdlc.traceability": {"skip_authors": ("list", SKIP_AUTHORS), "skip_subject": ("text", SKIP_SUBJECT)},
-    "security.action-owners": {"owners": ("list", ["actions"]), "images": ("list", [])},
+    # A list of trusted owners or image prefixes is the rule itself, the supply chain the repository accepts, not
+    # an exception to it; review of the config covers a change to it.
+    "security.action-owners": {},
     "security.secrets": {"allow": ("list", []), "allow_hashes": ("list", []), "allow_file": (3, ".secrets-allow")},
     "security.private-terms": {"allow_file": (2, ".private-terms-allow")},
     "ai-ops.agent-autorun": {"allow_file": (1, ".agent-autorun-allow")},
     "vault.private-boundary": {"exclude": ("list", [])},
     "vestige.catalog-scan": {"exclude": ("list", [])},
+    "ai-ops.agent-settings": {},
+    "ai-ops.audit-telemetry": {},
+    "aieo.prediction-hashes": {},
+    "compliance.competence": {},
+    "compliance.security-txt": {},
+    "decisions.adr-fields": {},
+    "decisions.adr-outcome": {},
+    "direction.review-memo": {},
+    "docs.review": {},
+    "finops.cost-provenance": {},
+    "fit.assessment-matches": {},
+    "handover.module-owners": {},
+    "hiring.rubric-anchors": {},
+    "observability.alert-routes": {},
+    "observability.audit-logs": {},
+    "red-team.run-records": {},
+    "reliability.backup-inventory": {},
+    "reliability.security-clocks": {},
+    "reliability.service-catalog": {},
+    "sdlc.dora-metrics": {},
+    "security.admin-entrances": {},  # keeps its own dated exceptions on the admin-entrances page
+    "security.device-checks": {},
+    "security.pentest-runs": {},
+    "security.purple-loop": {},
+    "stance.shared-defaults": {},
 }
 # An option of a rule the table does not know (a team's own rule) counts when its name says it lets something through.
 NAMES = re.compile(r"allow|skip|exclud|exempt|ignor", re.I)
@@ -149,12 +182,16 @@ def check(ctx):
     except ValueError:
         return {"result": "fail", "detail": f"{cfg_rel} is not valid JSON", "hits": [{"file": cfg_rel, "snippet": "not valid JSON"}]}
     today = getattr(ctx, "today", None) or ctx.now.date()
-    hits, found = [], []  # found: (rule, option, entry, reason, file, line)
+    hits, found, undeclared = [], [], []  # found: (rule, option, entry, reason, file, line)
 
+    rules_dir = cfg.get("rules_dir", ".github/actions/gate/rules")
     try:
-        modules = ctx.load_rules(ctx.root / cfg.get("rules_dir", ".github/actions/gate/rules"))
-    except Exception:
-        modules = {}  # the runner reports a broken rule file itself; the suite's defaults below still hold
+        modules = ctx.load_rules(ctx.root / rules_dir)
+    except Exception as e:
+        # Without the rule files the check cannot see entries written into their DEFAULTS: never a pass.
+        modules = {}
+        why = str(e).replace(str(ctx.root.resolve()) + "/", "")
+        hits.append({"file": cfg_rel, "snippet": f"could not load rules from {rules_dir}: {why}", "rule": "bad-config"})
 
     exclude = cfg.get("exclude", STARTER_EXCLUDE)
     if not isinstance(exclude, list):
@@ -177,6 +214,10 @@ def check(ctx):
         for opt, (kind, shipped) in wanted.items():
             value = options[opt] if opt in options else own.get(opt, shipped)
             found += [(rid, opt, e, r, f, n) for e, r, f, n in entries(ctx, kind, value, shipped, cfg_rel)]
+        if rid not in SUITE and "exception_options" not in rc:
+            # A team's option with another name may let something through too: ask for the declaration.
+            # "exception_options": [] records that none of the rule's options is an exception.
+            undeclared += [(rid, opt) for opt, v in options.items() if opt not in wanted and v != own.get(opt)]
 
     records = cfg.get("exceptions", [])
     if not isinstance(records, list):
@@ -211,10 +252,14 @@ def check(ctx):
 
     stale = [k for k in index if k not in used]
     detail = (f"{len(found)} exception entries, {len(found) - covered} without a valid record; "
-              f"{sum(len(v) for v in index.values())} records, {len(stale)} with no matching entry")
+              f"{sum(len(v) for v in index.values())} records, {len(stale)} with no matching entry; "
+              f"{len(undeclared)} options of team rules set beyond their defaults without exception_options")
     if hits:
         return {"result": "fail", "detail": detail, "hits": hits}
-    if stale:
-        return {"result": "warn", "detail": detail,
-                "hits": [{"file": cfg_rel, "snippet": f"{r} {o} \"{e}\": record with no matching entry; remove it", "rule": "stale"} for r, o, e in stale]}
+    warns = [{"file": cfg_rel, "snippet": f"{r} {o}: set beyond the rule's defaults, and the rule has no exception_options; "
+                                          f"declare the option if it lets something through, or [] if none does", "rule": "undeclared"}
+             for r, o in undeclared]
+    warns += [{"file": cfg_rel, "snippet": f"{r} {o} \"{e}\": record with no matching entry; remove it", "rule": "stale"} for r, o, e in stale]
+    if warns:
+        return {"result": "warn", "detail": detail, "hits": warns}
     return {"result": "pass", "detail": detail, "hits": []}

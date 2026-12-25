@@ -216,6 +216,17 @@ def record_dated_after_the_run_fails(tmp):
 
 
 @case
+def record_with_a_malformed_date_fails(tmp):
+    expect(run_allowed(tmp, record("gate.actions-pinned", "allow", "somebody/", date="2026/01/01")), 1, "date is not YYYY-MM-DD")
+
+
+@case
+def record_ending_before_its_date_fails(tmp):
+    expect(run_allowed(tmp, record("gate.actions-pinned", "allow", "somebody/", date=days(-5), expires=days(-6))), 1,
+           f"ends {days(-6)}, before its date {days(-5)}")
+
+
+@case
 def record_without_reason_fails_for_a_config_entry(tmp):
     expect(run_allowed(tmp, record("gate.actions-pinned", "allow", "somebody/", reason=None)), 1, "record lacks reason")
 
@@ -301,13 +312,59 @@ def a_team_rule_option_named_allow_counts_without_a_declaration(tmp):
            f"{LEDGER} allow_negative \"true\": {NO_RECORD}", absent=["skip_accounts"])
 
 
+UNDECLARED = f"{LEDGER} vip: set beyond the rule's defaults, and the rule has no exception_options"
+
+
 @case
-def a_team_rule_option_with_another_name_needs_a_declaration(tmp):
-    rules = {LEDGER: {"tier": "warn", "options": {"accounts_ok": ["owners-trading-firm"]}}}
+def a_team_rule_option_with_another_name_warns_until_declared(tmp):
+    # vip lets an account through, and its name says nothing: the check cannot tell, so it asks for the declaration.
+    rules = {LEDGER: {"tier": "warn", "options": {"vip": ["owners-trading-firm"]}}}
+    expect(Repo(tmp).run(with_checks(rules)), 0, "WARN gate.exceptions", UNDECLARED)
+
+
+@case
+def a_team_rule_option_declared_as_an_exception_needs_a_record(tmp):
+    rules = {LEDGER: {"tier": "warn", "exception_options": ["vip"], "options": {"vip": ["owners-trading-firm"]}}}
     repo = Repo(tmp)
-    expect(repo.run(with_checks(rules)), 0, "gate.exceptions:pass")
-    rules[LEDGER]["exception_options"] = ["accounts_ok"]
-    expect(repo.run(with_checks(rules)), 1, f"{LEDGER} accounts_ok \"owners-trading-firm\": {NO_RECORD}")
+    expect(repo.run(with_checks(rules)), 1, f"{LEDGER} vip \"owners-trading-firm\": {NO_RECORD}", absent=[UNDECLARED])
+    expect(repo.run(with_checks(rules), exceptions=[record(LEDGER, "vip", "owners-trading-firm")]), 0, "gate.exceptions:pass")
+
+
+@case
+def an_empty_declaration_is_quiet(tmp):
+    # "exception_options": [] records that none of the rule's options is an exception.
+    rules = {LEDGER: {"tier": "warn", "exception_options": [], "options": {"vip": ["owners-trading-firm"]}}}
+    expect(Repo(tmp).run(with_checks(rules)), 0, "gate.exceptions:pass", absent=[UNDECLARED])
+
+
+@case
+def an_option_left_at_the_rule_default_is_quiet(tmp):
+    rules = {LEDGER: {"tier": "warn", "options": {"ledger": "ledger/accounts.csv"}}}
+    expect(Repo(tmp).run(with_checks(rules)), 0, "gate.exceptions:pass")
+
+
+@case
+def suite_options_that_are_not_exceptions_are_quiet(tmp):
+    # A list of trusted owners is the rule itself, not an exception to it; a suite rule's other options are not asked about.
+    rules = {"security.action-owners": {"tier": "warn", "options": {"owners": ["actions", "example-org"], "images": ["docker://ghcr.io/example-org/"]}},
+             "gate.actions-pinned": {"tier": "block", "options": {"globs": [".github/workflows/*.yml"]}}}
+    expect(Repo(tmp).run(with_checks(rules)), 0, "gate.exceptions:pass")
+
+
+@case
+def a_broken_rules_folder_fails(tmp):
+    # Without the rule files the check cannot read entries written into their DEFAULTS, so it does not pass. The runner
+    # stops on a broken rule file of its own config, so this reads a config whose rules_dir only the check loads.
+    root = Path(tmp) / "repo"
+    (root / "gate").mkdir(parents=True)
+    (root / "broken").mkdir()
+    (root / "broken/no_id.py").write_text("def check(ctx):\n    return {'result': 'pass'}\n")
+    (root / "gate/gate.json").write_text(json.dumps({"name": "t", "rules_dir": "broken", "rules": {}}))
+    cfg = Path(tmp) / "runner.json"
+    cfg.write_text(json.dumps({"name": "t", "rules_dir": str(GATE / "checks"), "rules": {"gate.exceptions": {"tier": "block"}}}))
+    p = subprocess.run([sys.executable, str(RUNNER), "--root", str(root), "--config", str(cfg), "--out", tmp, "--sha", "c1",
+                        "--dry-run", "--exit-code"], capture_output=True, text=True)
+    expect((p.returncode, p.stdout + p.stderr), 1, "could not load rules from broken: broken/no_id.py: a rule file needs ID and check(ctx)")
 
 
 @case
@@ -330,7 +387,7 @@ def the_fail_fixture_has_every_kind(tmp):
     runs = sorted((Path(tmp) / "runs").glob("*.json"))
     assert runs, "no run record"
     got = {h["rule"] for h in json.loads(runs[-1].read_text())["checks"]["gate.exceptions"]["hits"]}
-    want = {"bad-config", "no-record", "same-person", "too-long", "expired", "no-expiry", "future-date", "record-incomplete"}
+    want = {"bad-config", "no-record", "same-person", "too-long", "expired", "no-expiry", "future-date", "record-incomplete", "bad-date"}
     assert got == want, sorted(got ^ want)
 
 
@@ -355,8 +412,8 @@ def the_list_of_suite_options_matches_the_rules(tmp):
         if not f.name.startswith("_"):
             m = load(f)
             mods[m.ID] = m
+    assert set(table.SUITE) == set(mods), f"rules not in the table, or not in the suite: {sorted(set(table.SUITE) ^ set(mods))}"
     for rid, opts in table.SUITE.items():
-        assert rid in mods, f"{rid}: no rule file"
         for opt, (kind, shipped) in opts.items():
             assert opt in mods[rid].DEFAULTS, f"{rid}: no option {opt}"
             assert mods[rid].DEFAULTS[opt] == shipped, f"{rid} {opt}: the rule ships {mods[rid].DEFAULTS[opt]!r}, the table says {shipped!r}"

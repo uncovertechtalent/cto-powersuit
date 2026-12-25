@@ -7,7 +7,7 @@
     "gate.actions-pinned": {"tier": "block", "options": {"allow": []}},
     "ai-ops.agent-autorun": {"tier": "warn"},
     "sdlc.traceability": {"tier": "warn", "options": {"skip_authors": ["gate-bot", "github-actions[bot]", "dependabot[bot]", "renovate[bot]"]}},
-    "security.action-owners": {"tier": "warn", "options": {"owners": ["actions"]}},
+    "security.action-owners": {"tier": "warn", "options": {"owners": ["actions", "example-org"]}},
     "gate.exceptions": {"tier": "block"}
   },
   "exceptions": [
