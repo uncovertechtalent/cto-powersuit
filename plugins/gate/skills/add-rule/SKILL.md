@@ -6,14 +6,17 @@ description: >
   or wants to enable a check that another module ships. Every rule starts in the
   warn tier, gets a pass fixture and a fail fixture, and moves to the block tier
   only after a recorded false-positive test. Also moves the gate's test job from
-  warn to block, and records the second person who approves lowering a tier. Activates on "/add-rule", "add a gate rule", "gate this", "make
-  the gate check", "install the docs check", "block the deploy on failing tests".
+  warn to block, records the second person who approves lowering a tier, and
+  records an exception entry (an allow entry, an excluded path) with a second
+  person and an end date. Activates on "/add-rule", "add a gate rule", "gate this", "make
+  the gate check", "install the docs check", "block the deploy on failing tests",
+  "allow this", "add an exception", "exclude this path".
 user-invocable: true
 ---
 
 # Add rule
 
-Adds one rule to the gate in the current repository, or moves the gate's test job to the `block` tier (path C). Run `/gate:gate-init` first if `gate/gate.json` does not exist.
+Adds one rule to the gate in the current repository, moves the gate's test job to the `block` tier (path C), lowers a tier (path D), or records an exception entry (path E). Run `/gate:gate-init` first if `gate/gate.json` does not exist.
 
 A gate rule is mechanical: it reads files in the repository and returns pass or fail with no network, no model call and no judgment. A check that needs judgment belongs in a review skill, outside the gate.
 
@@ -43,7 +46,7 @@ Modules ship their checks in `checks/<rule>.py`, with fixtures in `checks/fixtur
 2. **Name it.** Id `<module or team>.<rule-name>`, file `<rule_name>.py` in the rules folder. Check that no rule file already uses the id.
 3. **Write the rule** to the contract in `.github/actions/gate/rules/README.md`: `ID`, `DESCRIPTION`, `DEFAULTS` for globs and patterns, `check(ctx)` returning `result`, `detail`, `hits`. Use `ctx.files`, `ctx.front_matter` and `ctx.rel`. Keep each hit snippet stable (no dates or counts in it), so the same problem keeps the same finding id across runs.
 4. **Write the fixtures.** `gate/fixtures/<rule id>/pass/` and `fail/`: the smallest repository trees that show the rule passing and failing, with one file in `fail/` per kind of hit. Git does not track empty folders, so each tree needs at least one file.
-5. **Register on warn.** Add the rule to `gate/gate.json` under `rules` with `"tier": "warn"` and any `options` the repository needs.
+5. **Register on warn.** Add the rule to `gate/gate.json` under `rules` with `"tier": "warn"` and any `options` the repository needs. If a rule you write has an option that lets something through (an allow list, accounts or paths it skips) and its name does not contain `allow`, `skip`, `exclude`, `exempt` or `ignore`, declare it under the rule: `"exception_options": ["<option>"]`, so `gate.exceptions` asks for a record per entry (path E). If none of the rule's options lets anything through, write `"exception_options": []`; without the key, `gate.exceptions` warns on every option set beyond the rule's defaults.
 6. **Run it on the repository.**
 
    ```bash
@@ -123,10 +126,36 @@ Moving a rule from `block` to `warn` or `off`, removing a rule that was on `bloc
    python3 .github/actions/gate/run.py --only gate.tier-changes --dry-run --exit-code
    ```
 
+## Path E: record an exception
+
+An entry in a rule's allow-style option (`allow`, `allowed_hosts`, `skip_authors`, `exclude`, a line of an allow file such as `.secrets-allow`) or a path in the gate-wide `exclude` list beyond `.git/`, `node_modules/` and `/gate/` lets something through that the rule would stop. It needs a record and a second person.
+
+1. **Ask what and why.** The rule, the option, the entry, the reason, and what limits the risk until the end date.
+2. **Ask for the approver.** A second person, not the one asking, who approves it. Never fill this field yourself, and never with the name of the person who asked.
+3. **Ask for the end date.** At most 180 days after the record's date. When the entry is still needed then, someone decides again and writes a new record.
+4. **Record it** in `gate/gate.json` under `exceptions`, in the same commit as the entry:
+
+   ```json
+   "exceptions": [
+     {"rule": "<rule id, or gate for the gate-wide exclude list>", "option": "<option>", "entry": "<the entry as written>", "reason": "<why>", "requested_by": "<who asked>", "approved_by": "<the second person>", "date": "YYYY-MM-DD", "expires": "YYYY-MM-DD"}
+   ]
+   ```
+
+   For a line of an allow file, `entry` is the line without its reason (`<path glob> <kind> <sha256 prefix>` in `.secrets-allow`, `<path glob> <label>` in `.private-terms-allow`, `<fingerprint>` in `.agent-autorun-allow`), and the record leaves `reason` out: the line already carries it.
+5. **Ask the approver to approve the pull request** that carries the entry and the record, as in path D.
+6. **Check it.**
+
+   ```bash
+   python3 .github/actions/gate/run.py --only gate.exceptions --dry-run --exit-code
+   ```
+
+   A record whose entry is gone shows as a warning; remove the record.
+
 ## Rules
 
 - Never overwrite an existing rule file or fixture. Never push.
 - Never lower a tier without a `tier_changes` entry that names a second person as the approver.
+- Never add an exception entry without a record under `exceptions` that names a second person as the approver and an end date.
 - A new rule never starts on `block`.
 - The test job moves to `block` only with a recorded false-positive test that has `legitimate` at zero. Never record a test that was not run, and never edit the record to make the check pass.
 - A rule reads only files under `ctx.root`. No network, no clock-dependent hits except dates the files themselves carry.

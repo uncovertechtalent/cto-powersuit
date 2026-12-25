@@ -3,7 +3,7 @@ name: gate-init
 description: >
   Set up a deploy gate in the current repository: a rules folder, a runner that
   writes run records, a GitHub Actions workflow whose deploy job waits for the
-  gate and for the repository's tests, and five starter rules. Use when a
+  gate and for the repository's tests, and six starter rules. Use when a
   repository has no deploy gate yet and the team wants checks and tests to run
   before every deploy. Copies templates and
   never overwrites a file. Activates on "/gate-init", "set up the gate", "add a
@@ -31,7 +31,7 @@ Sets up the gate in the repository the user is working in. After setup, every pu
 
 Each run writes `gate/latest.json` (history and findings; the workflow commits it), `gate/summary.md`, `gate/runs/<timestamp>-<id>.json` (kept as a workflow artifact for 90 days) and `gate/.result`.
 
-Starter rules: `gate.placeholders` (`TODO`, `TBD` and fill-in markers in Markdown and HTML); `gate.schedule` (the weekly run happened); `gate.actions-pinned` (every action from outside the repository is pinned to a full commit SHA); `gate.rule-fixtures` (every blocking rule passes its pass fixture, fails its fail fixture and has a recorded false-positive test); and `gate.tier-changes` (lowering a rule's tier needs a record that names a second person as the approver).
+Starter rules: `gate.placeholders` (`TODO`, `TBD` and fill-in markers in Markdown and HTML); `gate.schedule` (the weekly run happened); `gate.actions-pinned` (every action from outside the repository is pinned to a full commit SHA); `gate.rule-fixtures` (every blocking rule passes its pass fixture, fails its fail fixture and has a recorded false-positive test); `gate.tier-changes` (lowering a rule's tier needs a record that names a second person as the approver); and `gate.exceptions` (every exception entry, such as an `allow` entry or a path in the gate-wide `exclude` list, needs a dated record with a second person as the approver and an end date).
 
 ## Steps
 
@@ -40,13 +40,14 @@ Starter rules: `gate.placeholders` (`TODO`, `TBD` and fill-in markers in Markdow
 
    ```bash
    rsync -a --ignore-existing "${CLAUDE_PLUGIN_ROOT}/templates/" ./
-   cp -n "${CLAUDE_PLUGIN_ROOT}/checks/rule_fixtures.py" "${CLAUDE_PLUGIN_ROOT}/checks/actions_pinned.py" "${CLAUDE_PLUGIN_ROOT}/checks/tier_changes.py" .github/actions/gate/rules/
+   cp -n "${CLAUDE_PLUGIN_ROOT}/checks/rule_fixtures.py" "${CLAUDE_PLUGIN_ROOT}/checks/actions_pinned.py" "${CLAUDE_PLUGIN_ROOT}/checks/tier_changes.py" "${CLAUDE_PLUGIN_ROOT}/checks/exceptions.py" .github/actions/gate/rules/
    mkdir -p gate/fixtures/gate.tier-changes && cp -Rn "${CLAUDE_PLUGIN_ROOT}/checks/fixtures/gate.tier-changes/." gate/fixtures/gate.tier-changes/
+   mkdir -p gate/fixtures/gate.exceptions && cp -Rn "${CLAUDE_PLUGIN_ROOT}/checks/fixtures/gate.exceptions/." gate/fixtures/gate.exceptions/
    mkdir -p gate/fixtures/gate.actions-pinned && cp -Rn "${CLAUDE_PLUGIN_ROOT}/checks/fixtures/gate.actions-pinned/." gate/fixtures/gate.actions-pinned/
    ```
 
    Without rsync, use `cp -Rn "${CLAUDE_PLUGIN_ROOT}/templates/." ./`. Hidden folders (`.github`) and `gate/.gitignore` must come across. Report the files copied and the files skipped because they existed.
-3. **Fill the config.** In `gate/gate.json`, set `name` to the repository name and `owner` to the person who keeps the gate true (ask). Keep the starter tiers: `gate.placeholders`, `gate.schedule` and `gate.tier-changes` on `warn`, `gate.actions-pinned` and `gate.rule-fixtures` on `block`. Ask the user to add `gate/gate.json` to `CODEOWNERS` with code owner review required, so the second person in a `tier_changes` entry also approves the pull request; a person changes that repository setting.
+3. **Fill the config.** In `gate/gate.json`, set `name` to the repository name and `owner` to the person who keeps the gate true (ask). Keep the starter tiers: `gate.placeholders`, `gate.schedule`, `gate.tier-changes` and `gate.exceptions` on `warn`, `gate.actions-pinned` and `gate.rule-fixtures` on `block`. Ask the user to add `gate/gate.json` to `CODEOWNERS` with code owner review required, so the second person in a `tier_changes` entry also approves the pull request; a person changes that repository setting.
 4. **Name the test command.** The `tests` job runs one command, `tests.command` in `gate/gate.json`. The template ships it empty on the `warn` tier. Never guess it from the language.
    - If `docs/sdlc.md` has a "Test strategy" section, read its pre-PR command and show it. That command may include lint and the gate dry run; ask which part runs the tests.
    - Otherwise list what the repository itself offers (a `test` script in `package.json`, a `Makefile` target, a `tox` or `pytest` configuration, a CI job that runs tests) as candidates, and ask the user to name the command. If the repository has no tests, say so, leave `command` empty, and point to `/sdlc:test-strategy`.
@@ -73,7 +74,7 @@ Starter rules: `gate.placeholders` (`TODO`, `TBD` and fill-in markers in Markdow
    python3 .github/actions/gate/run.py --dry-run
    ```
 
-   Expect `overall=pass`. `gate.placeholders` may print warnings; go through them with the user and fix them or leave them on `warn`. `gate.actions-pinned` fails when a workflow uses an action by tag or branch. For each hit, read the commit SHA from the action's release tag (`gh api repos/<owner>/<repo>/commits/<tag> -q .sha`), show the pinned line (`uses: <owner>/<repo>@<sha> # <tag>`) and pin it on the user's yes. If the user wants to pin later, set `gate.actions-pinned` to `warn` and say that the deploy then runs on unpinned actions. `gate.rule-fixtures` runs `gate.actions-pinned` against its fixtures in `gate/fixtures/gate.actions-pinned/`.
+   Expect `overall=pass`. `gate.placeholders` may print warnings; go through them with the user and fix them or leave them on `warn`. `gate.exceptions` warns on every exception entry without a record: an install into a repository that already has a gate config with `allow` entries or extra `exclude` paths. Record each one with `/gate:add-rule` (path E), or take it out. `gate.actions-pinned` fails when a workflow uses an action by tag or branch. For each hit, read the commit SHA from the action's release tag (`gh api repos/<owner>/<repo>/commits/<tag> -q .sha`), show the pinned line (`uses: <owner>/<repo>@<sha> # <tag>`) and pin it on the user's yes. If the user wants to pin later, set `gate.actions-pinned` to `warn` and say that the deploy then runs on unpinned actions. `gate.rule-fixtures` runs `gate.actions-pinned` against its fixtures in `gate/fixtures/gate.actions-pinned/`.
 7. **Record the first run.** `python3 .github/actions/gate/run.py --trigger manual` writes `gate/latest.json` and `gate/summary.md`. Commit the new files when the user says so.
 8. **Next.** Add rules with `/gate:add-rule`. Installed modules ship their own checks, for example `decisions.adr-fields` and `docs.review`. Tell the user to mark the `Gate checks` job as a required status check in the branch protection settings; that is a repository setting the user changes.
 

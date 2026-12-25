@@ -104,7 +104,7 @@
     {
       "name": "gate",
       "source": "./plugins/gate",
-      "description": "Deploy gate: rules with pass and fail fixtures, run records, findings that close only on a passing rerun, and a workflow that deploys after the gate and the tests; lowering a rule's tier needs a second person on record, with a gate check.",
+      "description": "Deploy gate: rules with pass and fail fixtures, run records, findings that close only on a passing rerun, and a workflow that deploys after the gate and the tests; lowering a rule's tier or adding an exception entry needs a second person on record, with gate checks; an exception also needs an end date.",
       "category": "development",
       "skills": [
         "./skills/add-rule",
