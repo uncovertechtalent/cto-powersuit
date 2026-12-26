@@ -102,6 +102,23 @@ npx skills add uncovertechtalent/cto-powersuit
 
 This installs the portable copies in [`skills/`](skills/): each skill folder carries the templates, checks and scripts of its plugin that the skill needs, so a skill installed alone finds its files, and its `SKILL.md` names them relative to its own folder. One exception: `/security:secrets` takes its test fixtures, which hold made-up keys, from a clone. `scripts/build_portable.py` generates them from the plugins, and CI fails when they differ from a fresh build. The hooks and the MCP server run only with the plugin install above.
 
+### Other agents
+
+OpenCode 2.5.1 was tested on 26 December 2026 with three skills from the portable copies, `/decisions:adr`, `/gate:gate-init` and `/fit:estate-assessment`, each with a local Qwen model and with Claude Sonnet: all six ran and listed every file they changed, and the local model found every file in the copies without a download. Codex has not been tested yet.
+
+- **What does not travel:** the hooks and the MCP server run only with the plugin install in Claude Code. `/security:secrets` takes its test fixtures, which hold made-up keys, from a clone.
+- **Mind the shell:** OpenCode's `external_directory: deny` stops its file tools outside the project, but not its shell. In the test, a model ran `find /` and read a file outside the project with `cat`; `webfetch: deny` does not stop `curl` either. Run the agent where it cannot read your other files: a separate user, a container, or on macOS a sandbox profile that denies the home folders and allows the project, started with `sandbox-exec -f <profile> opencode run ...`:
+
+```scheme
+(version 1)
+(allow default)
+(deny file-read* file-write* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders"))
+(allow file-read* file-write* (subpath "/path/to/project"))
+```
+
+  The agent needs its own configuration and data folders: allow them with more lines, or point `HOME` and the `XDG_*` folders into an allowed folder, as the test did, and allow the file with your model provider's key. Such a profile does not stop the agent from signalling your other processes or from using the network.
+- **Claude through a gateway:** with an OpenAI-compatible provider (`@ai-sdk/openai-compatible`), OpenCode sends no cache marks, so every step pays full price for its input. With `@ai-sdk/anthropic` against the same gateway the cache works: one run of `/decisions:adr` cost a quarter as much.
+
 ## Versions and rollback
 
 Each release is a git tag `v<version>` on `main` with an entry in [CHANGELOG.md](CHANGELOG.md). What is on `main` and not yet released is in [`changelog.d/`](changelog.d/README.md): each pull request adds one file there, and the release puts them together with `python3 scripts/changelog.py assemble --version x.y.z`. Functions we still intend to add are in the [roadmap](ROADMAP.md). The suit version sits in `.claude-plugin/marketplace.json` under `metadata.version`. Each plugin keeps its own version in its `plugin.json`, and a release raises the version of every plugin whose files changed since the last tag, other than its tests, evals, fixtures and recorded cases, and its top-level README unless a skill sends the agent to that README at run time. `scripts/check_release.py` does not see that case, so a release raises such a plugin by hand. `claude plugin update` compares that version only, so CI fails a change to a shipped file of a plugin that does not raise it.

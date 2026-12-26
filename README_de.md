@@ -106,6 +106,23 @@ npx skills add uncovertechtalent/cto-powersuit
 
 Das installiert die portablen Kopien in [`skills/`](skills/): Jeder Skill-Ordner trägt die Vorlagen, Checks und Skripte seines Plugins, die der Skill braucht, damit auch ein einzeln installierter Skill seine Dateien findet, und seine `SKILL.md` nennt sie relativ zum eigenen Ordner. Eine Ausnahme: `/security:secrets` nimmt seine Test-Fixtures, die erfundene Schlüssel enthalten, aus einem Klon. `scripts/build_portable.py` erzeugt sie aus den Plugins, und CI schlägt fehl, wenn sie von einem frischen Build abweichen. Die Hooks und der MCP-Server laufen nur mit der Plugin-Installation oben.
 
+### Andere Agenten
+
+OpenCode 2.5.1 wurde am 26. Dezember 2026 mit drei Skills aus den portablen Kopien getestet, `/decisions:adr`, `/gate:gate-init` und `/fit:estate-assessment`, jeweils mit einem lokalen Qwen-Modell und mit Claude Sonnet: Alle sechs liefen und nannten jede Datei, die sie geändert hatten, und das lokale Modell fand jede Datei in den Kopien ohne Download. Codex ist noch nicht getestet.
+
+- **Was nicht mitkommt:** Die Hooks und der MCP-Server laufen nur mit der Plugin-Installation in Claude Code. `/security:secrets` nimmt seine Test-Fixtures, die erfundene Schlüssel enthalten, aus einem Klon.
+- **Achtung bei der Shell:** OpenCodes `external_directory: deny` hält seine Datei-Werkzeuge im Projekt, aber nicht seine Shell. Im Test lief bei einem Modell `find /`, und es las mit `cat` eine Datei außerhalb des Projekts; auch `webfetch: deny` hält `curl` nicht auf. Lass den Agenten dort laufen, wo er deine anderen Dateien nicht lesen kann: unter einem eigenen Benutzer, in einem Container oder unter macOS mit einem Sandbox-Profil, das die Home-Ordner sperrt und das Projekt erlaubt, gestartet mit `sandbox-exec -f <Profil> opencode run ...`:
+
+```scheme
+(version 1)
+(allow default)
+(deny file-read* file-write* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders"))
+(allow file-read* file-write* (subpath "/path/to/project"))
+```
+
+  Der Agent braucht seine eigenen Konfigurations- und Datenordner: Erlaube sie mit weiteren Zeilen oder lege `HOME` und die `XDG_*`-Ordner in einen erlaubten Ordner, wie im Test, und erlaube die Datei mit dem Schlüssel deines Modell-Anbieters. Ein solches Profil hält den Agenten nicht davon ab, deinen anderen Prozessen Signale zu senden oder das Netz zu nutzen.
+- **Claude über ein Gateway:** Mit einem OpenAI-kompatiblen Provider (`@ai-sdk/openai-compatible`) sendet OpenCode keine Cache-Marken, also zahlt jeder Schritt den vollen Preis für seine Eingabe. Mit `@ai-sdk/anthropic` am selben Gateway wirkt der Cache: Ein Lauf von `/decisions:adr` kostete ein Viertel.
+
 ## Versionen und Rollback
 
 Jedes Release ist ein Git-Tag `v<version>` auf `main` mit einem Eintrag in [CHANGELOG.md](CHANGELOG.md). Was auf `main` liegt und noch nicht veröffentlicht ist, steht in [`changelog.d/`](changelog.d/README.md) (auf Englisch): Jeder Pull Request legt dort eine Datei ab, und das Release führt sie mit `python3 scripts/changelog.py assemble --version x.y.z` zusammen. Funktionen, die noch geplant sind, stehen in der [Roadmap](ROADMAP.md) (auf Englisch). Die Version des Powersuits steht in `.claude-plugin/marketplace.json` unter `metadata.version`. Jedes Plugin hat seine eigene Version in seiner `plugin.json`, und ein Release erhöht die Version jedes Plugins, dessen Dateien sich seit dem letzten Tag geändert haben, außer seinen Tests, Evals, Fixtures und aufgezeichneten Fällen und seiner README auf oberster Ebene, solange kein Skill den Agenten zur Laufzeit auf diese README verweist. `scripts/check_release.py` erkennt diesen Fall nicht, daher erhöht ein Release ein solches Plugin von Hand. `claude plugin update` vergleicht nur diese Version. Deshalb lässt CI eine Änderung an einer ausgelieferten Datei eines Plugins scheitern, die seine Version nicht erhöht.
