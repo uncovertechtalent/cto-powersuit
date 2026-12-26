@@ -1,6 +1,6 @@
 ### Changed
 
-- `sdlc` 0.5.1: `/sdlc:sdlc-audit` no longer counts skills installed for an agent (`.agents/skills/`, `.claude/skills/`, `.opencode/skills/`) as the repository's own tests, verify functions or secrets. A key in a template still counts.
+- `sdlc` 0.5.1: `/sdlc:sdlc-audit` no longer counts skills installed for an agent at the repository root (`.agents/skills/`, `.claude/skills/`, `.opencode/skills/`) as the repository's own tests, verify functions or secrets. A key in a template still counts.
 - README: a section on other agents. OpenCode 2.5.1 ran three skills from the portable copies with a local model and with Claude; what does not travel (the hooks, the MCP server, the test fixtures of `/security:secrets`); OpenCode's folder block does not hold its shell, so the section gives a sandbox profile for macOS; and OpenCode sends cache marks to Claude only through `@ai-sdk/anthropic`.
 
 ### Security
