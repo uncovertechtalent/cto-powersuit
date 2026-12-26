@@ -1,5 +1,5 @@
 {
- "title": "skills installed for an agent under .agents/skills/ are not the repository's own tests, checks or verify functions",
+ "title": "skills installed for an agent under .agents/skills/ are not the repository's own tests, checks, verify functions or secrets",
  "purpose": "users",
  "observations": {
   "files": [
@@ -184,12 +184,15 @@
    ".agents/skills/gate-init/plugins/gate/checks/rule_fixtures.py"
   ],
   "tags": [],
-  "secret_hits": [],
+  "secret_hits": [
+   ".agents/skills/repo-clinic/cases/fail-copy/pr-plan.md:16 sk-a****"
+  ],
   "hurt_commits": [],
   "failed_runs": 0,
   "issues": 12
  },
  "expect": {
-  "stages.test.state": "missing"
+  "stages.test.state": "missing",
+  "stages.secrets.state": "present"
  }
 }

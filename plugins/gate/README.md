@@ -122,7 +122,7 @@ gh api repos/<owner>/<repo>/commits/<tag> -q .sha
 
 **What counts as an entry.**
 
-- A path in the gate-wide `exclude` list other than the starter defaults `.git/`, `node_modules/`, `/gate/` and the folders where agents install skills (`/.agents/skills/`, `/.claude/skills/`, `/.opencode/skills/`). Its records name the rule `gate` and the option `exclude`.
+- A path in the gate-wide `exclude` list other than the starter defaults `.git/`, `node_modules/` and `/gate/`. Its records name the rule `gate` and the option `exclude`.
 - An entry in an exception option of a suite rule, beyond the defaults the suite ships:
 
   | Rule | Exception options |

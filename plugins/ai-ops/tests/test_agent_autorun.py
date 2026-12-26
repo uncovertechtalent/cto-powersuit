@@ -218,8 +218,6 @@ want = sorted([(".agent-autorun-allow", "allow-without-reason"), (".claude/setti
 expect("the fail fixture's hits", got == want, got)
 with gate_run.fixture_tree(FIXTURES / "pass") as tree:
     expect("the pass fixture", rule.check(Ctx(tree))["result"] == "pass", rule.check(Ctx(tree)))
-expect("no fixture file carries a real agent-settings name", not [p for p in FIXTURES.rglob("*") if p.is_file() and p.name in
-       ("AGENTS.md", ".mcp.json", "settings.json", "tasks.json") or p.suffix == ".mdc"])
 
 print(f"{count} cases, {len(failures)} failures")
 sys.exit(1 if failures else 0)

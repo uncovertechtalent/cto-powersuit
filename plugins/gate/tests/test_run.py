@@ -354,6 +354,52 @@ def tier_changes_sees_a_lowering_since_the_last_run(tmp):
     assert r.run("--exit-code", sha="c3").returncode == 0, r.record()["checks"]["gate.tier-changes"]
 
 
+def _runner():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("gate_run_module", RUNNER)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@case
+def fixture_tree_without_neutral_names_is_used_as_it_is(tmp):
+    root = Path(tmp) / "pass"
+    (root / "a").mkdir(parents=True)
+    (root / "a/x.txt").write_text("x")
+    with _runner().fixture_tree(root) as tree:
+        assert tree == root
+
+
+@case
+def fixture_tree_gives_real_names_in_a_copy_that_is_gone_after(tmp):
+    root = Path(tmp) / "fail"
+    (root / ".claude").mkdir(parents=True)
+    (root / ".claude/settings.json.fixture").write_text("{}")
+    (root / "AGENTS.md.fixture").write_text("# bad on purpose")
+    with _runner().fixture_tree(root) as tree:
+        assert tree != root
+        assert (tree / ".claude/settings.json").is_file() and (tree / "AGENTS.md").is_file()
+        assert not list(tree.rglob("*.fixture"))
+        kept = tree
+    assert not kept.exists()
+    assert (root / "AGENTS.md.fixture").is_file() and not (root / "AGENTS.md").exists()
+
+
+@case
+def fixture_tree_refuses_a_real_and_a_neutral_name_side_by_side(tmp):
+    root = Path(tmp) / "fail"
+    root.mkdir()
+    (root / "AGENTS.md").write_text("one")
+    (root / "AGENTS.md.fixture").write_text("two")
+    try:
+        with _runner().fixture_tree(root):
+            pass
+    except FileExistsError:
+        return
+    raise AssertionError("no error for AGENTS.md next to AGENTS.md.fixture")
+
+
 def main():
     failures = 0
     for fn in CASES:

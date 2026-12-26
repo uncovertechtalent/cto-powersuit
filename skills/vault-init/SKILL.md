@@ -23,10 +23,11 @@ Copies the starter vault to the user's vault path. The starter holds the folder 
 
    ```bash
    mkdir -p "<path>"
-   rsync -a --ignore-existing "${SKILL_DIR}/plugins/vault/templates/vault-starter/" "<path>/"
+   rsync -a --ignore-existing --exclude CLAUDE.md.template "${SKILL_DIR}/plugins/vault/templates/vault-starter/" "<path>/"
+   cp -n "${SKILL_DIR}/plugins/vault/templates/vault-starter/CLAUDE.md.template" "<path>/CLAUDE.md"
    ```
 
-   Without rsync, use `cp -Rn "${SKILL_DIR}/plugins/vault/templates/vault-starter/." "<path>/"`. Hidden files (`.vsearchignore`, `.gitignore`) must come across.
+   Without rsync, use `cp -Rn "${SKILL_DIR}/plugins/vault/templates/vault-starter/." "<path>/"`, then give the template its name: if `<path>/CLAUDE.md` does not exist yet, rename `<path>/CLAUDE.md.template` to it; otherwise leave the user's file and remove the copied template. Hidden files (`.vsearchignore`, `.gitignore`) must come across. The starter keeps its `CLAUDE.md` as `CLAUDE.md.template` so that an agent working near a copy of the starter does not load it as its instructions; only the copy in the vault gets the real name.
 4. **Report.** List the files copied and any that already existed and were skipped.
 5. **Point at the search path.** The plugin's `vault-search` MCP server reads the vault path from the plugin option `vault_path` (default `~/vault`). If the user picked another path, tell them to set it: `claude plugin configure vault@<marketplace>` or reinstall with `--config vault_path=<path>`, then restart Claude Code.
 6. **Next step.** Tell them to run `/vault:seed`. It replaces the starter's generic structure with one built from their own domains.

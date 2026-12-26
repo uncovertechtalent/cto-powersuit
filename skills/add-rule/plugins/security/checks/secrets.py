@@ -49,7 +49,7 @@ DEFAULTS = {
     "allow_file": ".secrets-allow",  # per repository, relative to root: "<path glob> <kind or *> <sha256 prefix or *> <reason>" per line
     "max_bytes": 400000,        # larger files are skipped and counted in the detail
 }
-DEFAULT_EXCLUDE = [".git/", "node_modules/", "/gate/", "/.agents/skills/", "/.claude/skills/", "/.opencode/skills/"]  # the gate runner's default; the hooks read "exclude" from gate/gate.json too
+DEFAULT_EXCLUDE = [".git/", "node_modules/", "/gate/"]  # the gate runner's default; the hooks read "exclude" from gate/gate.json too
 ENV_FILE = re.compile(r"(^|/)\.env(\.[^/]+)?$")
 ENV_TEMPLATE = re.compile(r"\.(example|sample|template|dist)$")
 ALLOW_HASH = re.compile(r"^(?:sha256:)?([0-9a-fA-F]{8,64})$")

@@ -33,7 +33,7 @@ A hit's `rule` is optional. Use it when one check reports hits of several sub-ru
 | `ctx.now`, `ctx.today` | UTC time of the run and its date |
 | `ctx.shared` | A dict shared by every rule in one run. Run an expensive scan once, keep it here, and let several rules read it. Fixture runs get an empty one |
 | `ctx.findings` | After-phase rules only: every finding after this run, open and closed. `None` in the before phase |
-| `ctx.files(globs, exclude=())` | Matching files under root, minus the config's `exclude` list (default `.git/`, `node_modules/`, `/gate/`, `/.agents/skills/`, `/.claude/skills/` and `/.opencode/skills/`; a leading `/` anchors a pattern at root) |
+| `ctx.files(globs, exclude=())` | Matching files under root, minus the config's `exclude` list (default `.git/`, `node_modules/` and `/gate/`; a leading `/` anchors a pattern at root) |
 | `ctx.rel(path)` | Path relative to root, with `/` separators |
 | `ctx.read(path)` | File text |
 | `ctx.front_matter(path)` | `(meta, body, body_line)`; accepts `---` blocks and header blocks ended by `---` |
@@ -92,4 +92,4 @@ Set `"write_summary": false` in `gate.json` when a reporter renders its own summ
 
 ## Fixtures
 
-Every rule in the `block` tier has two fixture trees in `gate/fixtures/<rule id>/`: the rule must pass on `pass/` and fail on `fail/`. The rule `gate.rule-fixtures` checks this on every run, together with a recorded false-positive test in `gate.json`. A file that an agent or editor would load as its own settings or instructions (`AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.claude/settings.json`, `.gemini/settings.json`, `.cursor/rules/*.mdc`, `.vscode/tasks.json`) gets the suffix `.fixture` (`AGENTS.md.fixture`): a fail fixture holds bad settings on purpose, and under its real name an agent working in the repository could load it. The runner gives such files their real names only in a temporary copy, for the run.
+Every rule in the `block` tier has two fixture trees in `gate/fixtures/<rule id>/`: the rule must pass on `pass/` and fail on `fail/`. The rule `gate.rule-fixtures` checks this on every run, together with a recorded false-positive test in `gate.json`. A file that an agent or editor would load as its own settings or instructions (`AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.claude/settings.json`, `.gemini/settings.json`, `.cursor/rules/*.mdc`, `.vscode/tasks.json`) gets the suffix `.fixture` (`AGENTS.md.fixture`): a fail fixture holds bad settings on purpose, and under its real name an agent working in the repository could load it. The runner gives such files their real names only in a temporary copy, for the run. That copy sits outside the repository's git checkout, so a rule must not depend on git when it runs on a fixture.

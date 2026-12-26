@@ -403,7 +403,7 @@ def classify(obs, purpose="users"):
         put("dependencies", "partial", f"manifests: {', '.join(manifests)}", "no lock file; version ranges stay unpinned")
 
     # secrets (D5)
-    hits = obs.get("secret_hits", [])
+    hits = [h for h in obs.get("secret_hits", []) if not h.split(":", 1)[0].startswith(AGENT_SKILLS)]  # keys in templates still count
     envs = [f for f in files if re.search(r"(^|/)\.env(\.|$)", f) and not f.endswith(".example")]
     put("secrets", "missing" if hits or envs else "present",
         f"{len(hits)} secret-pattern hits (masked)" if hits else "no secret-pattern hits", *(hits[:5]),

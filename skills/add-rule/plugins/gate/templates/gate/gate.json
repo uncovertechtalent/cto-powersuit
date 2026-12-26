@@ -3,7 +3,7 @@
   "owner": "",
   "rules_dir": ".github/actions/gate/rules",
   "fixtures_dir": "gate/fixtures",
-  "exclude": [".git/", "node_modules/", "/gate/", "/.agents/skills/", "/.claude/skills/", "/.opencode/skills/"],
+  "exclude": [".git/", "node_modules/", "/gate/"],
   "schedule": {"cron": "17 6 * * 1", "interval_days": 7},
   "tests": {"tier": "warn", "command": ""},
   "rules": {

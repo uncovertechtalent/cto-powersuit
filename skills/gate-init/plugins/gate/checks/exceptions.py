@@ -17,7 +17,7 @@ DEFAULTS = {"config": "gate/gate.json"}
 # The span admin-entrances allows for an exception (max_exception_days) and the longest fix-by window of the
 # vulnerability policy. A constant, not an option: the config the records live in must not be able to widen it.
 MAX_DAYS = 180
-STARTER_EXCLUDE = [".git/", "node_modules/", "/gate/", "/.agents/skills/", "/.claude/skills/", "/.opencode/skills/"]  # the runner's defaults and the starter config's
+STARTER_EXCLUDE = [".git/", "node_modules/", "/gate/"]  # the runner's defaults and the starter config's
 SKIP_AUTHORS = ["gate-bot", "github-actions[bot]", "dependabot[bot]", "renovate[bot]"]
 SKIP_SUBJECT = r"\[skip ci\]|^Revert \""
 # Every rule the suite ships, with its exception options: rule id -> option -> (kind, the default the suite ships).

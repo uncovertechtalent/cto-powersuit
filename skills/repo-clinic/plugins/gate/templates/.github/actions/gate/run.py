@@ -28,7 +28,7 @@ NOW = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
 TS = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
 RESULTS = ("pass", "warn", "fail", "partial", "pending", "n/a")
 PHASES = ("before", "after")
-DEFAULT_EXCLUDE = [".git/", "node_modules/", "/gate/", "/.agents/skills/", "/.claude/skills/", "/.opencode/skills/"]
+DEFAULT_EXCLUDE = [".git/", "node_modules/", "/gate/"]
 RESERVED_LATEST = ("history", "findings", "last_run", "overall", "gate", "requirement_states")
 
 
@@ -209,7 +209,10 @@ def fixture_tree(root):
         tree = Path(tmp) / root.name
         shutil.copytree(root, tree, symlinks=True)
         for p in sorted(tree.rglob("*" + FIXTURE_SUFFIX), key=lambda q: len(q.parts), reverse=True):
-            p.rename(p.with_name(p.name[:-len(FIXTURE_SUFFIX)]))
+            target = p.with_name(p.name[:-len(FIXTURE_SUFFIX)])
+            if target.exists():
+                raise FileExistsError(f"fixture holds both {target.name} and {p.name}: keep one")
+            p.rename(target)
         yield tree
 
 

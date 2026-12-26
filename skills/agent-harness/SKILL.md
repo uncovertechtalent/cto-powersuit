@@ -24,9 +24,11 @@ Gives every agent session in a repository the same starting point: what it may d
 2. **Copy the templates** without overwriting:
 
    ```bash
-   rsync -a --ignore-existing "${SKILL_DIR}/plugins/ai-ops/templates/.claude/" .claude/
-   mkdir -p docs && cp -n "${SKILL_DIR}/plugins/ai-ops/templates/docs/agents.md" docs/
+   mkdir -p .claude && cp -n "${SKILL_DIR}/plugins/ai-ops/templates/.claude/settings.json.template" .claude/settings.json
+   mkdir -p docs && cp -n "${SKILL_DIR}/plugins/ai-ops/templates/docs/agents.md.template" docs/agents.md
    ```
+
+   The templates carry `.template` so that no copy of this skill, in a plugin cache or a project's skill folder, looks like a real settings or instruction file to an agent; only the copy in the repository gets the real name.
 
 3. **Set the permissions.**
    - Allow without asking: read-only commands, the test command, the gate dry run. Allow the dry run as its exact command or with `--dry-run` in the prefix; a prefix rule on the runner alone also allows the run that writes records.
