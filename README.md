@@ -119,10 +119,10 @@ OpenCode 2.5.1 was tested on 26 December 2026 with three skills from the portabl
 
 ```bash
 mkdir -p "$AGENT/tmp"
-cd "$PROJECT" && HOME="$AGENT" TMPDIR="$AGENT/tmp" sandbox-exec -D PROJECT="$PROJECT" -D AGENT="$AGENT" -f fence.sb opencode run "..."
+cd "$PROJECT" && HOME="$AGENT" TMPDIR="$AGENT/tmp" sandbox-exec -D PROJECT="$PROJECT" -D AGENT="$AGENT" -f "$HOME/fence.sb" opencode run "..."
 ```
 
-  The agent reaches nothing else, so its configuration, and the key for your model provider, go into `$AGENT/.config/opencode/`. Apple's `/usr/bin/git` warns about a cache file it cannot write and still works. Such a profile does not stop the agent from signalling your other processes or from using the network.
+  Keep `fence.sb` outside both folders, so that the agent cannot change it, and give `PROJECT` and `AGENT` as full paths without symbolic links (`/tmp/x` does not match, because the system sees `/private/tmp/x`). The shell fills in `$HOME/fence.sb` before `HOME` is set for the command, so it is your own home folder. The agent reaches nothing else, so its configuration, and the key for your model provider, go into `$AGENT/.config/opencode/`. Apple's `/usr/bin/git` warns about a cache file it cannot write and still works. Such a profile does not stop the agent from signalling your other processes or from using the network.
 - **Claude through a gateway:** with an OpenAI-compatible provider (`@ai-sdk/openai-compatible`), OpenCode sends no cache marks, so every step pays full price for its input. With `@ai-sdk/anthropic` against the same gateway the cache works: one run of `/decisions:adr` cost a quarter as much.
 
 ## Versions and rollback

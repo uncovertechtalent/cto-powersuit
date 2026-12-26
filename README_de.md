@@ -123,10 +123,10 @@ OpenCode 2.5.1 wurde am 26. Dezember 2026 mit drei Skills aus den portablen Kopi
 
 ```bash
 mkdir -p "$AGENT/tmp"
-cd "$PROJECT" && HOME="$AGENT" TMPDIR="$AGENT/tmp" sandbox-exec -D PROJECT="$PROJECT" -D AGENT="$AGENT" -f fence.sb opencode run "..."
+cd "$PROJECT" && HOME="$AGENT" TMPDIR="$AGENT/tmp" sandbox-exec -D PROJECT="$PROJECT" -D AGENT="$AGENT" -f "$HOME/fence.sb" opencode run "..."
 ```
 
-  Der Agent erreicht sonst nichts, also gehören seine Konfiguration und der Schlüssel deines Modell-Anbieters nach `$AGENT/.config/opencode/`. Apples `/usr/bin/git` warnt über eine Cache-Datei, die es nicht schreiben kann, und arbeitet trotzdem. Ein solches Profil hält den Agenten nicht davon ab, deinen anderen Prozessen Signale zu senden oder das Netz zu nutzen.
+  Leg `fence.sb` außerhalb beider Ordner ab, damit der Agent es nicht ändern kann, und gib `PROJECT` und `AGENT` als volle Pfade ohne symbolische Links an (`/tmp/x` passt nicht, weil das System `/private/tmp/x` sieht). Die Shell setzt `$HOME/fence.sb` ein, bevor `HOME` für den Befehl gesetzt wird, also ist es dein eigener Home-Ordner. Der Agent erreicht sonst nichts, also gehören seine Konfiguration und der Schlüssel deines Modell-Anbieters nach `$AGENT/.config/opencode/`. Apples `/usr/bin/git` warnt über eine Cache-Datei, die es nicht schreiben kann, und arbeitet trotzdem. Ein solches Profil hält den Agenten nicht davon ab, deinen anderen Prozessen Signale zu senden oder das Netz zu nutzen.
 - **Claude über ein Gateway:** Mit einem OpenAI-kompatiblen Provider (`@ai-sdk/openai-compatible`) sendet OpenCode keine Cache-Marken, also zahlt jeder Schritt den vollen Preis für seine Eingabe. Mit `@ai-sdk/anthropic` am selben Gateway wirkt der Cache: Ein Lauf von `/decisions:adr` kostete ein Viertel.
 
 ## Versionen und Rollback
