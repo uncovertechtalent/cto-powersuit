@@ -141,7 +141,7 @@ All files go to a clinic folder outside any public repository: `<vault>/clinic/<
       python3 "$SUPPLY/provenance.py" <owner>/<repo> --expected-owner <owner> --data-scope <scope> --json > "$CLINIC/evidence/provenance.json"
       ```
 
-      `--expected-owner` is the account that posted the consent request, when it is the repository owner. `--data-scope` comes from the README and the code: what the tool reads once installed (`none`, `repo`, `home`, `agent-data`, or `secrets`). Amber signals on an honest new project are normal; the worked example in `/security:supply-chain` shows one. A signal becomes a gap only where the owner can close it, for example by publishing checksums next to release archives, or by naming a marketplace or registry install.
+      `--expected-owner` is the account that posted the consent request, when it is the repository owner. `--data-scope` comes from the README and the code: what the tool reads once installed (`none`, `repo`, `home`, `agent-data`, or `secrets`). Amber signals on a legitimate new project are normal; the worked example in `/security:supply-chain` shows one. A signal becomes a gap only where the owner can close it, for example by publishing checksums next to release archives, or by naming a marketplace or registry install.
    7. **Read the open issues and pull requests.** A gap someone already filed stays out of the top three; name its issue in the report's opening lines. A bug users already hit, or a pull request that waits on a missing check, is evidence for a gap:
 
       ```bash

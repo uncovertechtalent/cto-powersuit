@@ -1,0 +1,7 @@
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "0",
+    "OTEL_LOGS_EXPORTER": "none",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://<stack-host>:4317"
+  }
+}

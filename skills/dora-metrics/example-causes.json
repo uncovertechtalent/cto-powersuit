@@ -1,0 +1,10 @@
+{
+  "_comment": "Optional failure-cause classification for dora.py --causes. A failed main run on a merge commit with no entry is counted 'unknown'. Key by the run's git sha (by_sha) or its gh run id (by_run). cause is one of change, infra, pin-drift, unknown. idle true marks an episode where a person was not working the fix (for example waiting for a cross-repo pin pull request), so it is kept out of the change-caused recovery median. The shas below are synthetic examples.",
+  "by_sha": {
+    "0123456789abcdef0123456789abcdef01234567": {"cause": "change", "idle": false, "note": "a null check was missing in the request handler"},
+    "89abcdef0123456789abcdef0123456789abcdef": {"cause": "infra", "idle": false, "note": "the deploy step hit the known artifact-listing lag and passed on a rerun"}
+  },
+  "by_run": {
+    "17000000001": {"cause": "pin-drift", "idle": true, "note": "main stayed red until the downstream site pinned the new release"}
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "found": [
+    "wrong-hires",
+    "knowledge-two-heads",
+    "cloud-bill",
+    "blind-system",
+    "ai-control",
+    "unchecked-decisions"
+  ],
+  "not_found": [
+    "release-check",
+    "one-bottleneck",
+    "security-evidence"
+  ],
+  "levels": {
+    "wrong-hires": 2,
+    "knowledge-two-heads": 2,
+    "release-check": 4,
+    "one-bottleneck": 3,
+    "security-evidence": 3,
+    "cloud-bill": 1,
+    "blind-system": 2,
+    "ai-control": 1,
+    "unchecked-decisions": 2
+  },
+  "critical": [
+    "cloud-bill"
+  ],
+  "does_not_know": [
+    "knowledge-written",
+    "ai-spend"
+  ],
+  "clear_despite_words": [
+    "security-deal-waited"
+  ],
+  "measure_does_not_know": [
+    "last-tested-restore"
+  ]
+}

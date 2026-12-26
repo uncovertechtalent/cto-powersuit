@@ -15,7 +15,7 @@ You are growing a vault around THIS user's life, not installing a filing system.
 
 ## Phase 1: locate
 
-Confirm the vault path (default `~/vault`, or `VAULT_PATH`). If the starter isn't copied yet, run `/vault:vault-init` first (it copies `${CLAUDE_PLUGIN_ROOT}/vault-starter/` without overwriting anything). If a vault already exists with content, switch to enrichment mode: propose additions, never restructure what exists without explicit approval.
+Confirm the vault path (default `~/vault`, or `VAULT_PATH`). If the starter isn't copied yet, run `/vault:vault-init` first (it copies `${CLAUDE_PLUGIN_ROOT}/templates/vault-starter/` without overwriting anything). If a vault already exists with content, switch to enrichment mode: propose additions, never restructure what exists without explicit approval.
 
 ## Phase 2: interview
 

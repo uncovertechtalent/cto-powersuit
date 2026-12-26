@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "tickets": { "command": "tickets-mcp", "args": ["--read-only"], "env": { "TICKETS_TOKEN": "${TICKETS_TOKEN}" } }
+  }
+}

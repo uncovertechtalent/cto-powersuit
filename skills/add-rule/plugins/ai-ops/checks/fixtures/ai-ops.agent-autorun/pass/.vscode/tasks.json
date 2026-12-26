@@ -1,0 +1,7 @@
+{
+  // Runs when a person starts it, so it needs no entry in the allow file.
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "test", "type": "shell", "command": "python3 -m pytest", "runOptions": { "runOn": "default" }, },
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "setup", "type": "shell", "command": "bash tools/setup.sh", "runOptions": { "runOn": "folderOpen" } }
+  ]
+}

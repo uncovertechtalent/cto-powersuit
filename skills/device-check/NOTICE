@@ -1,0 +1,23 @@
+The device-check skill runs the Zero-Breach-Toolkit and copies none of its code.
+
+Zero Breach Toolkit
+Copyright 2026 archivegenocide.com
+https://github.com/interplains/Zero-Breach-Toolkit
+Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
+
+device_check.py clones that repository at the commit pinned in its ZBT constant, runs it from source, and
+calls its functions (zbtriage.homenet, zbtriage.accounts, zbtriage.modules.doors and zbtriage.modules.browser)
+from three short shims that the script writes at run time. The ZBT NOTICE file, with its list of the research
+organisations it is not affiliated with, ships with every clone.
+
+The JSON files under tests/cases/device-check/ named zbt-*.json are reports that ZBT 3.0.4 (commit b0a524a)
+wrote about synthetic inputs only: its own --training phone, a folder its training code built, a made-up
+link, email, file and text, a fake router on 127.0.0.1, and a made-up browser profile. Host paths in them
+were replaced with /home/zbt, and the router fixture points its port mappings at documentation addresses
+(192.0.2.0/24). They are ZBT output, kept here as test fixtures under the same licence. One exception:
+zbt-qr.json is written by hand in the shape of ZBT's QR check report (qr_command in scan/zbtriage/qrcheck.py),
+because no QR picture was made for the tests.
+
+The indicator sets ZBT downloads in its update step (MVT indicators, Amnesty International, Citizen Lab,
+Echap stalkerware indicators, MISP warninglists) keep their own licences and are never stored in this
+repository.

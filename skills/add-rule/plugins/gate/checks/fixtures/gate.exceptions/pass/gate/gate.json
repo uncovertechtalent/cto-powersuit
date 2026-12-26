@@ -1,0 +1,17 @@
+{
+  "name": "fixture-pass",
+  "rules_dir": ".github/actions/gate/rules",
+  "exclude": [".git/", "node_modules/", "/gate/"],
+  "rules": {
+    "ledger.no-negative-balance": {"tier": "block", "exception_options": ["allow"], "options": {"allow": []}},
+    "gate.actions-pinned": {"tier": "block", "options": {"allow": []}},
+    "ai-ops.agent-autorun": {"tier": "warn"},
+    "sdlc.traceability": {"tier": "warn", "options": {"skip_authors": ["gate-bot", "github-actions[bot]", "dependabot[bot]", "renovate[bot]"]}},
+    "security.action-owners": {"tier": "warn", "options": {"owners": ["actions", "example-org"]}},
+    "gate.exceptions": {"tier": "block"}
+  },
+  "exceptions": [
+    {"rule": "gate.actions-pinned", "option": "allow", "entry": "somebody/", "reason": "an entry taken out since; the record stays until someone removes it",
+     "requested_by": "Dana Example", "approved_by": "Lee Example", "date": "2026-01-01", "expires": "2026-03-01"}
+  ]
+}

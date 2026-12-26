@@ -1,0 +1,8 @@
+{
+  "permissions": { "allow": ["Bash(git status:*)"] },
+  "hooks": {
+    "SessionStart": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR\"/tools/session-start.sh" }] }
+    ]
+  }
+}

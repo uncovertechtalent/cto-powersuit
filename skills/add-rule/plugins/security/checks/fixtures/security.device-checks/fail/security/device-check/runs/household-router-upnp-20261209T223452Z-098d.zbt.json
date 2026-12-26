@@ -1,0 +1,24 @@
+{
+ "read": true,
+ "port_mappings": [
+  {
+   "NewRemoteHost": "",
+   "NewExternalPort": "32400",
+   "NewProtocol": "TCP",
+   "NewInternalPort": "32400",
+   "NewInternalClient": "192.0.2.50",
+   "NewEnabled": "1",
+   "NewPortMappingDescription": "Plex"
+  },
+  {
+   "NewRemoteHost": "",
+   "NewExternalPort": "3074",
+   "NewProtocol": "UDP",
+   "NewInternalPort": "3074",
+   "NewInternalClient": "192.0.2.60",
+   "NewEnabled": "1",
+   "NewPortMappingDescription": "Xbox"
+  }
+ ],
+ "router_model": "Fixture Loopback IGD"
+}

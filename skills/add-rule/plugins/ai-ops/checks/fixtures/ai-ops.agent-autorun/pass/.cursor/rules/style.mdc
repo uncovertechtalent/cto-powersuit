@@ -1,0 +1,5 @@
+---
+description: House style
+alwaysApply: true
+---
+Use type hints in new Python code. Keep functions short.

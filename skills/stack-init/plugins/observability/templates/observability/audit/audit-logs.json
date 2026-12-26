@@ -1,0 +1,22 @@
+{
+  "schema": "audit-logs/1",
+  "owner": "<who keeps this inventory true>",
+  "streams": [
+    {
+      "name": "agent-tool-calls",
+      "selector": "{service_name=~\"claude-code.*\"}",
+      "what": "Every tool call of the coding agents with who decided it (ai-ops tool audit)",
+      "owner": "<who owns the stream>",
+      "required_by": "<the regime, contract or internal policy that sets the period, with its clause>",
+      "required_days": "<days the records must be kept>",
+      "loki_days": "<days Loki keeps the stream searchable>",
+      "readers": "<who may read the stream>",
+      "copy": {
+        "store": "<bucket or WORM store that holds the copy>",
+        "lock": "compliance",
+        "retain_days": "<days the lock holds each object, at least required_days>",
+        "writer": "<what writes the copy, and how often>"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "fixture-fail",
+  "rules": {
+    "docs.review": {"tier": "warn", "false_positive_test": {"date": "2026-10-01", "corpus": "docs/", "hits": 3, "legitimate": 0, "decision": "block: every hit was a stale page"}},
+    "decisions.adr-fields": {"tier": "off", "false_positive_test": {"date": "2026-11-15", "corpus": "docs/decisions/", "hits": 1, "legitimate": 0, "decision": "block"}},
+    "gate.actions-pinned": {"tier": "warn", "false_positive_test": {"date": "2026-10-11", "corpus": "workflows", "hits": 2, "legitimate": 0, "decision": "block"}},
+    "security.secrets": {"tier": "warn", "false_positive_test": {"date": "2026-10-11", "corpus": "repo", "hits": 0, "legitimate": 0, "decision": "block"}},
+    "observability.alert-routes": {"tier": "warn"},
+    "gate.tier-changes": {"tier": "block"}
+  },
+  "tests": {"tier": "warn", "command": "make check"},
+  "tier_changes": [
+    {"rule": "decisions.adr-fields", "from": "block", "to": "off", "date": "2026-11-01", "by": "Dana Example", "approved_by": "Lee Example", "reason": "an entry from before the rule was promoted again"},
+    {"rule": "gate.actions-pinned", "from": "block", "to": "warn", "date": "2026-11-02", "by": "Dana Example", "approved_by": " dana  example ", "reason": "approved by the same person"},
+    {"rule": "security.secrets", "from": "warn", "to": "block", "date": "2026-11-03", "by": "Lee Example", "approved_by": "Sam Example", "reason": "a raise, not a lowering"},
+    {"rule": "docs.review", "from": "block", "to": "warn", "date": "2026-11-04", "by": "Lee Example", "reason": "no approver"},
+    "not an entry"
+  ]
+}

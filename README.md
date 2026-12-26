@@ -100,7 +100,7 @@ With the [skills CLI](https://skills.sh), for Claude Code and other agents:
 npx skills add uncovertechtalent/cto-powersuit
 ```
 
-The skills CLI copies the skill folders only. Skills that copy templates, the hooks and the MCP server need the plugin install above or a clone of this repository.
+This installs the portable copies in [`skills/`](skills/): each skill folder carries the templates, checks and scripts of its plugin that the skill needs, so a skill installed alone finds its files, and its `SKILL.md` names them relative to its own folder. One exception: `/security:secrets` takes its test fixtures, which hold made-up keys, from a clone. `scripts/build_portable.py` generates them from the plugins, and CI fails when they differ from a fresh build. The hooks and the MCP server run only with the plugin install above.
 
 ## Versions and rollback
 

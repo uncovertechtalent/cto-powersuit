@@ -52,7 +52,7 @@ Low-stakes factual questions. Forcing two delusional poles onto a question with 
 
 ## The limit
 
-The format is cheap to keep honest because anyone can check the *shape* at a glance: the three sections are there or they are not. Its main rule (the CALL commits and does not average) is still a stance, as fragile as good-chad. That part could not be made structural. The commit-not-average discipline still needs external scrutiny, and the user stays the check on that one piece. Structural controls hold where procedural ones degrade, and this tool converts most of a procedural guardrail into a structural one, not all of it.
+The format is cheap to keep accurate because anyone can check the *shape* at a glance: the three sections are there or they are not. Its main rule (the CALL commits and does not average) is still a stance, as fragile as good-chad. That part could not be made structural. The commit-not-average discipline still needs external scrutiny, and the user stays the check on that one piece. Structural controls hold where procedural ones degrade, and this tool converts most of a procedural guardrail into a structural one, not all of it.
 
 ## Boundaries
 

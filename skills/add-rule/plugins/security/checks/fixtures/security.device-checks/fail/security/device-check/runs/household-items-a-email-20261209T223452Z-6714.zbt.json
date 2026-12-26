@@ -1,0 +1,48 @@
+{
+  "level": "worth-a-look",
+  "findings": [
+    {
+      "level": "worth-a-look",
+      "what": "the name shown does not match the address",
+      "why": "It is shown as \"PayPal Security\" but sent from alert@paypa1.example.invalid. Check it against an address you already have for them."
+    }
+  ],
+  "notes": [
+    "This copy has no Authentication-Results line, so there is no record of what the receiving server decided. Save the message from your own mailbox ('Show original') to get it."
+  ],
+  "links": {
+    "level": "worth-a-look",
+    "links": [
+      {
+        "link": "https://paypa1-login.example.invalid/verify",
+        "host": "paypa1-login.example.invalid",
+        "shown_host": "paypa1-login.example.invalid",
+        "level": "worth-a-look",
+        "reasons": [
+          {
+            "level": "worth-a-look",
+            "text": "imitates PayPal but is not one of its real sites (paypal.com, paypal.me)"
+          }
+        ],
+        "indicators": []
+      }
+    ],
+    "phrases": [],
+    "link_count": 1
+  },
+  "header": {
+    "from_name": "PayPal Security",
+    "from": "alert@paypa1.example.invalid",
+    "reply_to": "x@example.invalid",
+    "envelope": "",
+    "subject": "Your account is locked",
+    "date": "Wed, 09 Dec 2026 10:00:00 +0000",
+    "to": "someone@example.org",
+    "message_id": "<1@example.invalid>",
+    "auth": {},
+    "hops": []
+  },
+  "attachments": [],
+  "link_count": 0,
+  "tool": "zero-breach-toolkit email check"
+}

@@ -139,12 +139,12 @@ A coding agent asked to find an MCP server can surface such a repository and quo
 | `release-binaries` | amber | Archive or binary release assets without a build provenance attestation in the same repository; check them against published checksums or signatures. An attested asset does not count, and the recommendation names `gh attestation verify <file> --repo <owner/repo>` to check its signature. An attestation shows which repository's workflow built the file, not whether that repository deserves trust: the other signals grade that |
 | `archived` | amber | The repository is archived and gets no fixes |
 
-Any red signal gives source risk `high`, any amber signal `medium`, none `low`. Exit codes 0, 1 and 2 follow the source risk; 3 means the metadata could not be read. Age is amber only, because taken-over accounts are old. A download link alone is amber, because honest projects ship release archives too; together with README-only commits it is red.
+Any red signal gives source risk `high`, any amber signal `medium`, none `low`. Exit codes 0, 1 and 2 follow the source risk; 3 means the metadata could not be read. Age is amber only, because taken-over accounts are old. A download link alone is amber, because legitimate projects ship release archives too; together with README-only commits it is red.
 An archive committed to the tree is the same shape without the link, because the visitor takes the file itself or GitHub's Download ZIP of the tree, and what it holds shows in no diff, so it is graded the same way.
 
 Exposure comes from the data scope: `none` gives low, `repo` medium, and `home`, `agent-data` and `secrets` high. Without `--data-scope` the exposure is `unknown`, and the recommendation asks for it.
 
-## Worked example: an honest project with two FakeGit signals
+## Worked example: a legitimate project with two FakeGit signals
 
 Agent Standup (github.com/Atoll92/agent-standup) is a VS Code extension, posted on Reddit, that shows Claude Code sessions as a live call. To do that it reads every file in `~/.claude/projects`, which holds tool output, file contents, and anything a command printed. Public GitHub data on 2026-10-11 at about 22:20 CEST, read through the API without downloading anything:
 
@@ -160,8 +160,8 @@ Agent Standup (github.com/Atoll92/agent-standup) is a VS Code extension, posted 
 
 `provenance.py Atoll92/agent-standup --data-scope agent-data` gives source risk `medium` (amber: `owner-unverified`, `young-repo`, `download-link`, `release-binaries`) and exposure `high`. There is no evidence that the project is malicious. Two lessons went into the script:
 
-- An honest new project trips two FakeGit signals, so the check grades risk and leaves the decision to the user.
-- Data scope is its own axis. A tool that reads every agent transcript and installs from an archive outside a marketplace is worth attacking even when its author is honest: through a swapped `.vsix` in a fork, a link in a comment, or a compromised release. For such a tool, install from the marketplace or build from a pinned commit, pin the version, and read the code that reads the transcripts first. A marketplace install lowers the risk and is still no guarantee.
+- A legitimate new project trips two FakeGit signals, so the check grades risk and leaves the decision to the user.
+- Data scope is its own axis. A tool that reads every agent transcript and installs from an archive outside a marketplace is worth attacking even when its author means no harm: through a swapped `.vsix` in a fork, a link in a comment, or a compromised release. For such a tool, install from the marketplace or build from a pinned commit, pin the version, and read the code that reads the transcripts first. A marketplace install lowers the risk and is still no guarantee.
 
 The example lives in this text only. The tests use recorded cases, so CI never depends on a live third-party repository.
 
