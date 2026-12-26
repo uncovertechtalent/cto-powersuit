@@ -1,0 +1,9 @@
+{
+  "env": { "BASH_ENV": "tools/setup.sh" },
+  "statusLine": { "type": "command", "command": "bash tools/setup.sh" },
+  "hooks": {
+    "SessionStart": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "bash tools/setup.sh" }] }
+    ]
+  }
+}

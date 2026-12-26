@@ -1,0 +1,17 @@
+{
+  "role": "Security engineer",
+  "hire_bar": "No dimension at level 1.",
+  "dimensions": [
+    {
+      "name": "Security Operations",
+      "signal": "Describes a security incident with the facts of what happened and what changed after it.",
+      "stage": "Experience interview",
+      "levels": {
+        "1": "Gave no example of an incident.",
+        "2": "Described an incident in general terms.",
+        "3": "Holds a CISSP.",
+        "4": "As level 3, and named a change after the incident and how they checked it."
+      }
+    }
+  ]
+}

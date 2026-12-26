@@ -1,0 +1,6 @@
+role,holder,required_competence,evidence_kind,evidence,issued,expires,cissp_domains,gap
+Information security officer,staff-0142,Runs the ISMS and the risk register,certification,hr/records/staff-0142/cert-2025.pdf,2025-03-01,2099-03-01,1;2,
+Information security officer,staff-0142,Runs the ISMS and the risk register,experience,hr/records/staff-0142/cv.md,2019-01-01,,1;2,
+Incident lead,team-ops,Leads a security incident to close,training,hr/training/incident-drill-2026.md,2026-06-10,2099-06-10,7,
+Pentest operator,staff-0207,Runs a scoped network test,assessment,hiring/debriefs/staff-0207.md,2026-01-15,,6,
+AI agent overseer,staff-0207,Can stop the agent and read its records,training,hr/training/ai-act-art4-2026.md,2026-02-01,2099-02-01,6;7;8,

@@ -1,0 +1,16 @@
+{
+  "role": "Security engineer",
+  "hire_bar": "No dimension at level 1.",
+  "dimensions": [
+    {
+      "name": "Vulnerability handling",
+      "signal": "Sorts known vulnerabilities by whether attackers use them, and says what gets patched first.",
+      "stage": "Work sample",
+      "levels": {
+        "1": "Took the scanner's severity as given.",
+        "2": "Checked the CISA KEV catalogue for one CVE when prompted.",
+        "3": "Checked each CVE against the CISA KEV catalogue without a prompt, and put exploited ones first."
+      }
+    }
+  ]
+}

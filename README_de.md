@@ -104,7 +104,7 @@ Mit der [skills-CLI](https://skills.sh), für Claude Code und andere Agenten:
 npx skills add uncovertechtalent/cto-powersuit
 ```
 
-Die skills-CLI kopiert nur die Skill-Ordner. Skills, die Vorlagen kopieren, die Hooks und der MCP-Server brauchen die Plugin-Installation oben oder einen Klon dieses Repositorys.
+Das installiert die portablen Kopien in [`skills/`](skills/): Jeder Skill-Ordner trägt die Vorlagen, Checks und Skripte seines Plugins, die der Skill braucht, damit auch ein einzeln installierter Skill seine Dateien findet, und seine `SKILL.md` nennt sie relativ zum eigenen Ordner. Eine Ausnahme: `/security:secrets` nimmt seine Test-Fixtures, die erfundene Schlüssel enthalten, aus einem Klon. `scripts/build_portable.py` erzeugt sie aus den Plugins, und CI schlägt fehl, wenn sie von einem frischen Build abweichen. Die Hooks und der MCP-Server laufen nur mit der Plugin-Installation oben.
 
 ## Versionen und Rollback
 

@@ -2,3 +2,10 @@
 # The label names no term (the term list header requires that); the reason explains why the mention is intended.
 plugins/security/skills/pentest/pentest.py lan-net a fixed address-block constant the scope validator needs; not a specific host or network
 plugins/security/skills/pentest/backend_common.py lan-net a fixed address-block constant the model-host check needs; not a specific host or network
+skills/pentest/plugins/security/skills/pentest/pentest.py lan-net a fixed address-block constant the scope validator needs; not a specific host or network; portable copy
+skills/pentest/plugins/security/skills/pentest/backend_common.py lan-net a fixed address-block constant the model-host check needs; not a specific host or network; portable copy
+skills/professional-b2/SKILL.md ai-tell-honest the stance skill lists the words to strip; the word is the subject; portable copy
+skills/professional-b2/SKILL.md ai-tell-honestly the stance skill lists the words to strip; the word is the subject; portable copy
+skills/professional-b2/SKILL.md ai-tell-to-be-honest the stance skill lists the words to strip; the word is the subject; portable copy
+.private-terms-allow ai-tell-honest the allow file names this label for the portable professional-b2 copy
+.private-terms-allow ai-tell-honestly the allow file names this label for the portable professional-b2 copy

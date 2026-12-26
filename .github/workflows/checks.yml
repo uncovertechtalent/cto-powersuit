@@ -85,6 +85,8 @@ jobs:
         run: python plugins/decisions/tests/test_adr_outcome.py
       - name: Changelog file tests
         run: python scripts/test_changelog.py
+      - name: Portable skills build tests
+        run: python scripts/test_build_portable.py
       - name: Release check tests
         run: python scripts/test_release.py
       - name: Repository consistency

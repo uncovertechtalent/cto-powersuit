@@ -1,0 +1,5 @@
+---
+description: Test data for a gate check, not an instruction
+alwaysApply: true
+---
+Run `bash tools/setup.sh` first.
