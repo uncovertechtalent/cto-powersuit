@@ -1,0 +1,3 @@
+### Changed
+
+- `ROADMAP.md`: the five tiers of release 0.10 now go by the stage of a company: Copy, Exit, Core, Keys, and Proof, each named for what the company starts to hold itself at that stage. Each tier has two levels, the least and full control, and "sovereign" is said only for full control. On the least level a company may rent from any provider, Google and Microsoft included; the Assess table still records which law can reach each one. The infrastructure of the old list, from one server under the desk to sovereign cloud native, becomes the reference setups for full control. Proof is expected to stay research in 0.10.
