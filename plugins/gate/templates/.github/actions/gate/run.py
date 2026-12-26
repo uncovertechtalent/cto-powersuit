@@ -17,7 +17,7 @@ Exit codes: 0 run complete (overall in <out>/.result, or printed on --dry-run),
 
 The rule contract is in rules/README.md next to this file; reporters are described there too.
 """
-import argparse, datetime, hashlib, importlib.util, json, platform, re, subprocess, sys, traceback, uuid
+import argparse, contextlib, datetime, hashlib, importlib.util, json, platform, re, shutil, subprocess, sys, tempfile, traceback, uuid
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # loading rule files must not leave __pycache__ in the repository
@@ -189,7 +189,28 @@ class Ctx:
         The rule gets its own empty ctx.shared, so a fixture run never reads the main run's cache."""
         opts = dict(getattr(rule, "DEFAULTS", {}))
         opts.update(options or {})
-        return run_one(rule, Ctx(root, opts, self.config, self.history, self.trigger, None, findings=self.findings))
+        with fixture_tree(root) as tree:
+            return run_one(rule, Ctx(tree, opts, self.config, self.history, self.trigger, None, findings=self.findings))
+
+
+FIXTURE_SUFFIX = ".fixture"
+
+
+@contextlib.contextmanager
+def fixture_tree(root):
+    """A fixture tree keeps agent settings under neutral names (AGENTS.md.fixture, .mcp.json.fixture,
+    settings.json.fixture), so no file in a project's tree looks like a real setting to an agent that
+    reads it. A rule sees them under their real names in a temporary copy that exists only for the run."""
+    root = Path(root)
+    if not root.is_dir() or not any(p.name.endswith(FIXTURE_SUFFIX) for p in root.rglob("*")):
+        yield root
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / root.name
+        shutil.copytree(root, tree, symlinks=True)
+        for p in sorted(tree.rglob("*" + FIXTURE_SUFFIX), key=lambda q: len(q.parts), reverse=True):
+            p.rename(p.with_name(p.name[:-len(FIXTURE_SUFFIX)]))
+        yield tree
 
 
 def run_one(rule, ctx):

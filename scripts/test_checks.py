@@ -15,6 +15,9 @@ sys.dont_write_bytecode = True  # loading rule files must not leave __pycache__ 
 
 REPO = Path(__file__).resolve().parent.parent
 RUNNER = REPO / "plugins/gate/templates/.github/actions/gate/run.py"
+_spec = importlib.util.spec_from_file_location("gate_run", RUNNER)
+RUN = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(RUN)
 VERBOSE = "-v" in sys.argv
 
 
@@ -45,8 +48,9 @@ def main():
                     if not root.is_dir():
                         failures.append(f"{rid}: no {kind} fixture at {root.relative_to(REPO)}")
                         continue
-                    p = subprocess.run([sys.executable, str(RUNNER), "--config", str(cfg), "--root", str(root), "--dry-run", "--exit-code", "--sha", "fixture"],
-                                       capture_output=True, text=True, env=env)
+                    with RUN.fixture_tree(root) as tree:  # neutral names (AGENTS.md.fixture) become real ones only here
+                        p = subprocess.run([sys.executable, str(RUNNER), "--config", str(cfg), "--root", str(tree), "--dry-run", "--exit-code", "--sha", "fixture"],
+                                           capture_output=True, text=True, env=env)
                     ok = p.returncode == want
                     print(f"{'ok  ' if ok else 'FAIL'} {rid} {kind}: exit {p.returncode} (want {want})")
                     if VERBOSE or not ok:
