@@ -56,7 +56,7 @@ the answer either way, compact:
 > Label check: bounded yes · agents ordinary yes · evidence public (source
 > named) · denial ad-hominem. Label withheld; engaging the evidence.
 
-## The honest layer note
+## A note on the layer
 
 This file is the instruction layer, and instruction-layer suppression decays
 (measured: a resident style rule broken at ~7x the rate on cold starts; see

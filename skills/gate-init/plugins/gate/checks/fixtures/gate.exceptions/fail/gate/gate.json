@@ -1,0 +1,34 @@
+{
+  "name": "fixture-fail",
+  "rules_dir": ".github/actions/gate/rules",
+  "exclude": [".git/", "node_modules/", "/gate/", ".github/workflows/"],
+  "rules": {
+    "ledger.no-negative-balance": {"tier": "block", "exception_options": ["allow"], "options": {"allow": ["owners-trading-firm"]}},
+    "gate.actions-pinned": {"tier": "block", "options": {"allow": ["somebody/"]}},
+    "ai-ops.agent-autorun": {"tier": "warn"},
+    "sdlc.traceability": {"tier": "warn", "options": {"skip_authors": ["gate-bot", "github-actions[bot]", "dependabot[bot]", "renovate[bot]", "release-bot"]}},
+    "compliance.no-third-party": {"tier": "warn", "options": {"allowed_hosts": ["cdn.example.com"]}},
+    "security.secrets": {"tier": "warn", "options": {"allow": ["docs/examples/*"]}},
+    "vault.private-boundary": {"tier": "warn", "options": {"exclude": ["docs/drafts/"]}},
+    "gate.placeholders": {"tier": "warn", "options": {"exclude": ["docs/notes/"]}},
+    "compliance.personal-data": {"tier": "warn", "options": {"allowed": ["@example.com"], "exclude": ["docs/archive/"]}},
+    "team.declares-badly": {"tier": "warn", "exception_options": "allow"},
+    "gate.exceptions": {"tier": "block"}
+  },
+  "exceptions": [
+    {"rule": "sdlc.traceability", "option": "skip_authors", "entry": "release-bot", "reason": "the release bot commits the changelog only",
+     "requested_by": "Dana Example", "approved_by": " dana  example ", "date": "2026-11-01", "expires": "2099-01-01"},
+    {"rule": "compliance.no-third-party", "option": "allowed_hosts", "entry": "cdn.example.com", "reason": "fonts until the self-hosted copy ships",
+     "requested_by": "Dana Example", "approved_by": "Lee Example", "date": "2026-01-01", "expires": "2026-03-01"},
+    {"rule": "security.secrets", "option": "allow", "entry": "docs/examples/*", "reason": "documented example values",
+     "requested_by": "Dana Example", "approved_by": "Lee Example", "date": "2026-11-01"},
+    {"rule": "compliance.personal-data", "option": "exclude", "entry": "docs/archive/", "reason": "old pages, removed with the archive",
+     "requested_by": "Dana Example", "approved_by": "Lee Example", "date": "2026/11/01", "expires": "2026-10-01"},
+    {"rule": "vault.private-boundary", "option": "exclude", "entry": "docs/drafts/", "reason": "drafts are not published",
+     "requested_by": "Dana Example", "approved_by": "Lee Example", "date": "2026-11-01", "expires": "2099-01-01"},
+    {"rule": "gate.placeholders", "option": "exclude", "entry": "docs/notes/", "reason": "working notes",
+     "requested_by": "Dana Example", "approved_by": "Lee Example", "date": "2098-12-01", "expires": "2099-01-01"},
+    {"rule": "compliance.personal-data", "option": "allowed", "entry": "@example.com", "reason": "the documentation domain",
+     "requested_by": "Dana Example", "date": "2026-11-01", "expires": "2099-01-01"}
+  ]
+}

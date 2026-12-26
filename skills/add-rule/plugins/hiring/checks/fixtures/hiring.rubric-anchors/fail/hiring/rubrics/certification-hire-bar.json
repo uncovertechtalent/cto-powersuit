@@ -1,0 +1,16 @@
+{
+  "role": "Security lead",
+  "hire_bar": "Holds Security+ or an equivalent. No dimension at level 1.",
+  "dimensions": [
+    {
+      "name": "Asset Security",
+      "signal": "Knows what data a system holds, who owns it and how it is removed.",
+      "stage": "Experience interview",
+      "levels": {
+        "1": "Named no data set.",
+        "2": "Named a data set and where it lived.",
+        "3": "Named a data set with its owner, how long it was kept and how it was removed."
+      }
+    }
+  ]
+}

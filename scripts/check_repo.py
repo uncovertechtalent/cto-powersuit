@@ -7,12 +7,13 @@
 - the MODULES and INSTALL lists of assets/animation/canary-suit-up.html match the Modules table of README.md;
 - every plugin README has exactly one line that starts with "Demo:";
 - every SKILL.md (and the vestige output-filter template) ends with the overlay section;
-- no __pycache__ folder sits in the tree.
+- no __pycache__ folder sits in the tree;
+- skills/, the portable copy of every skill, matches a fresh build of scripts/build_portable.py.
 Standard library only. Exit 0 when all hold.
 
 Usage: python3 scripts/check_repo.py
 """
-import json, re, sys
+import json, re, subprocess, sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -73,6 +74,9 @@ def main():
             problems.append(f"{f.relative_to(REPO)}: overlay names module {m.group(1)}, want {module}")
     caches = [str(p.relative_to(REPO)) for p in REPO.rglob("__pycache__") if ".git" not in p.parts]
     problems += [f"{c}: remove it" for c in caches]
+    portable = subprocess.run([sys.executable, str(REPO / "scripts/build_portable.py"), "--check"], capture_output=True, text=True)
+    if portable.returncode:
+        problems += [l[5:] for l in portable.stdout.splitlines() if l.startswith("FAIL ")] or ["skills/: build_portable.py --check failed: " + (portable.stderr.strip() or portable.stdout.strip())]
     print(f"{len(folders)} plugins, {sum(len(e.get('skills', [])) for e in entries.values())} skills, {len(skill_files)} skill files checked")
     for p in problems:
         print("FAIL " + p)

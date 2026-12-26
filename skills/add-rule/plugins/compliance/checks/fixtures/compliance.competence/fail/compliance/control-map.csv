@@ -1,0 +1,3 @@
+framework,number,title,control_id,owner,evidence,status,gap
+ISO/IEC 27001:2022,A.6.3,,CTL-020,Information security officer,compliance/competence-register.csv,implemented,
+ISO/IEC 27001:2022,A.8.16,,CTL-040,Monitoring team,observability/,implemented,
