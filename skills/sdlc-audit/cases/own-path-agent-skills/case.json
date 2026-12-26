@@ -1,5 +1,5 @@
 {
- "title": "skills installed for an agent under .agents/skills/ are not the repository's own tests or checks",
+ "title": "skills installed for an agent under .agents/skills/ are not the repository's own tests, checks or verify functions",
  "purpose": "users",
  "observations": {
   "files": [
@@ -180,7 +180,9 @@
   "local_modules": [
    "app"
   ],
-  "verify_defs": [],
+  "verify_defs": [
+   ".agents/skills/gate-init/plugins/gate/checks/rule_fixtures.py"
+  ],
   "tags": [],
   "secret_hits": [],
   "hurt_commits": [],

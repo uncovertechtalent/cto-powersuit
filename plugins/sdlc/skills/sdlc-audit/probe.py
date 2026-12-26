@@ -336,7 +336,7 @@ def classify(obs, purpose="users"):
 
     # test (D6)
     tests = [f for f in all_files if not f.startswith(AGENT_SKILLS) and (TEST_FILE.search(f) or any(p in TEST_DIRS for p in Path(f).parts[:-1]))]
-    verify = obs.get("verify_defs", [])
+    verify = [f for f in obs.get("verify_defs", []) if not f.startswith(AGENT_SKILLS)]
     runs = bool(TEST_RUNNERS.search(wf_all)) or any(Path(f).stem.lower() in wf_all for f in verify + tests[:50])
     if not tests and not verify:
         put("test", "missing", "no test files, eval harness or verify functions")
