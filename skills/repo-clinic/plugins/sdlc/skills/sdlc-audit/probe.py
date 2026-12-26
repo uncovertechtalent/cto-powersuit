@@ -40,6 +40,7 @@ ROLLBACK = re.compile(r"\broll ?back\b|\brevert\b", re.I)
 OBSERVE = re.compile(r"(^|/)(prometheus|grafana|alloy|otel|opentelemetry|sentry|datadog|loki)[^/]*(/|$)|\.alloy$|sentry|opentelemetry", re.I)
 HYGIENE = re.compile(r"(^|/)__pycache__/|\.pyc$|\.zip$|(^|/)node_modules/|\.DS_Store$")
 NOT_OWN = {"templates", "template", "fixtures", "examples", "example", "testdata", "vendor", "third_party", "node_modules"}
+AGENT_SKILLS = (".agents/skills/", ".claude/skills/", ".opencode/skills/")  # where the skills CLI and the agents install skills
 STAGES = ["request", "decision", "build", "review", "test", "gate", "release_record", "rollback", "observe", "incident",
           "docs", "dependencies", "secrets", "hygiene"]
 OUT_OF_SCOPE = {"grader": {"gate", "release_record", "rollback", "observe", "incident"},
@@ -220,8 +221,9 @@ def is_user(c, author):
 
 
 def own_path(f):
-    """Files under templates, fixtures, examples or vendored code are not evidence of this repository's own practice."""
-    return not any(part.lower() in NOT_OWN for part in Path(f).parts[:-1])
+    """Files under templates, fixtures, examples or vendored code, and skills installed for an agent, are not
+    evidence of this repository's own practice."""
+    return not (any(part.lower() in NOT_OWN for part in Path(f).parts[:-1]) or Path(f).as_posix().startswith(AGENT_SKILLS))
 
 
 def npm_has_deps(text):
@@ -333,8 +335,8 @@ def classify(obs, purpose="users"):
     put("review", rv, prot, f"CODEOWNERS: {owners}", f"pull request template: {prt}")
 
     # test (D6)
-    tests = [f for f in all_files if TEST_FILE.search(f) or any(p in TEST_DIRS for p in Path(f).parts[:-1])]
-    verify = obs.get("verify_defs", [])
+    tests = [f for f in all_files if not f.startswith(AGENT_SKILLS) and (TEST_FILE.search(f) or any(p in TEST_DIRS for p in Path(f).parts[:-1]))]
+    verify = [f for f in obs.get("verify_defs", []) if not f.startswith(AGENT_SKILLS)]
     runs = bool(TEST_RUNNERS.search(wf_all)) or any(Path(f).stem.lower() in wf_all for f in verify + tests[:50])
     if not tests and not verify:
         put("test", "missing", "no test files, eval harness or verify functions")
@@ -401,7 +403,7 @@ def classify(obs, purpose="users"):
         put("dependencies", "partial", f"manifests: {', '.join(manifests)}", "no lock file; version ranges stay unpinned")
 
     # secrets (D5)
-    hits = obs.get("secret_hits", [])
+    hits = [h for h in obs.get("secret_hits", []) if not h.split(":", 1)[0].startswith(AGENT_SKILLS)]  # keys in templates still count
     envs = [f for f in files if re.search(r"(^|/)\.env(\.|$)", f) and not f.endswith(".example")]
     put("secrets", "missing" if hits or envs else "present",
         f"{len(hits)} secret-pattern hits (masked)" if hits else "no secret-pattern hits", *(hits[:5]),

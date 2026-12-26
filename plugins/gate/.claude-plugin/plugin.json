@@ -1,6 +1,6 @@
 {
   "name": "gate",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Deploy gate for any repository: a standard-library runner, a rules folder with pass and fail fixtures per rule, run records with findings that close only on a passing rerun, a second person on record for lowering a rule's tier and for each exception entry, with an end date, and a GitHub Actions workflow whose deploy job waits for the gate and for the repository's own test command.",
   "author": { "name": "Stefan Coetzee", "url": "https://github.com/uncovertechtalent" },
   "license": "MIT",

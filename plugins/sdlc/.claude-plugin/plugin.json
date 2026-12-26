@@ -1,6 +1,6 @@
 {
   "name": "sdlc",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "The software delivery lifecycle that ties the other modules together: an audit for repositories built without one, the lifecycle map, tickets, review, test strategy, release, the DORA (DevOps Research and Assessment) four keys, and a page that fits the lifecycle to Scrum and Kanban; a gate check that every change names a ticket or decision, a gate check that every agent-written change carries a Reviewed-by trailer from a person, and a gate check that the four keys meet the team's targets.",
   "author": { "name": "Stefan Coetzee", "url": "https://github.com/uncovertechtalent" },
   "license": "MIT",

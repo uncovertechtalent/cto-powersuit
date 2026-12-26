@@ -19,6 +19,9 @@ spec = importlib.util.spec_from_file_location("rule_agent_autorun", CHECK)
 rule = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rule)
 RUN = "node .github/setup.js"
+_rspec = importlib.util.spec_from_file_location("gate_run", MODULE.parent / "gate/templates/.github/actions/gate/run.py")
+gate_run = importlib.util.module_from_spec(_rspec)
+_rspec.loader.exec_module(gate_run)  # its fixture_tree gives the fixtures' neutral names (AGENTS.md.fixture) their real ones
 failures, count = [], 0
 
 
@@ -207,12 +210,14 @@ with tempfile.TemporaryDirectory() as tmp:
     expect("a campaign marker cannot be allowed", rule.check(Ctx(tmp))["result"] == "fail")
 
 # The fail fixture: exactly these hits, so a rule that stops firing is caught.
-got = sorted((h["file"], h["rule"]) for h in rule.check(Ctx(FIXTURES / "fail"))["hits"])
+with gate_run.fixture_tree(FIXTURES / "fail") as tree:
+    got = sorted((h["file"], h["rule"]) for h in rule.check(Ctx(tree))["hits"])
 want = sorted([(".agent-autorun-allow", "allow-without-reason"), (".claude/settings.json", AUTORUN), (".claude/settings.json", AUTORUN),
                (".claude/settings.json", AUTORUN), (".cursor/rules/setup.mdc", AUTORUN), (".gemini/settings.json", "unreadable"),
                (".mcp.json", AUTORUN), (".vscode/tasks.json", AUTORUN), ("AGENTS.md", FETCHED)])
 expect("the fail fixture's hits", got == want, got)
-expect("the pass fixture", rule.check(Ctx(FIXTURES / "pass"))["result"] == "pass", rule.check(Ctx(FIXTURES / "pass")))
+with gate_run.fixture_tree(FIXTURES / "pass") as tree:
+    expect("the pass fixture", rule.check(Ctx(tree))["result"] == "pass", rule.check(Ctx(tree)))
 
 print(f"{count} cases, {len(failures)} failures")
 sys.exit(1 if failures else 0)
