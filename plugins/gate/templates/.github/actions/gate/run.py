@@ -28,7 +28,7 @@ NOW = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
 TS = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
 RESULTS = ("pass", "warn", "fail", "partial", "pending", "n/a")
 PHASES = ("before", "after")
-DEFAULT_EXCLUDE = [".git/", "node_modules/", "/gate/"]
+DEFAULT_EXCLUDE = [".git/", "node_modules/", "/gate/", "/.agents/skills/", "/.claude/skills/", "/.opencode/skills/"]
 RESERVED_LATEST = ("history", "findings", "last_run", "overall", "gate", "requirement_states")
 
 

@@ -33,7 +33,7 @@ A hit's `rule` is optional. Use it when one check reports hits of several sub-ru
 | `ctx.now`, `ctx.today` | UTC time of the run and its date |
 | `ctx.shared` | A dict shared by every rule in one run. Run an expensive scan once, keep it here, and let several rules read it. Fixture runs get an empty one |
 | `ctx.findings` | After-phase rules only: every finding after this run, open and closed. `None` in the before phase |
-| `ctx.files(globs, exclude=())` | Matching files under root, minus the config's `exclude` list (default `.git/`, `node_modules/` and `/gate/`; a leading `/` anchors a pattern at root) |
+| `ctx.files(globs, exclude=())` | Matching files under root, minus the config's `exclude` list (default `.git/`, `node_modules/`, `/gate/`, `/.agents/skills/`, `/.claude/skills/` and `/.opencode/skills/`; a leading `/` anchors a pattern at root) |
 | `ctx.rel(path)` | Path relative to root, with `/` separators |
 | `ctx.read(path)` | File text |
 | `ctx.front_matter(path)` | `(meta, body, body_line)`; accepts `---` blocks and header blocks ended by `---` |

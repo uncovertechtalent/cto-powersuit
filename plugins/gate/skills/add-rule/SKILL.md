@@ -128,7 +128,7 @@ Moving a rule from `block` to `warn` or `off`, removing a rule that was on `bloc
 
 ## Path E: record an exception
 
-An entry in a rule's allow-style option (`allow`, `allowed_hosts`, `skip_authors`, `exclude`, a line of an allow file such as `.secrets-allow`) or a path in the gate-wide `exclude` list beyond `.git/`, `node_modules/` and `/gate/` lets something through that the rule would stop. It needs a record and a second person.
+An entry in a rule's allow-style option (`allow`, `allowed_hosts`, `skip_authors`, `exclude`, a line of an allow file such as `.secrets-allow`) or a path in the gate-wide `exclude` list beyond the starter defaults (`.git/`, `node_modules/`, `/gate/` and the agents' skill folders `/.agents/skills/`, `/.claude/skills/`, `/.opencode/skills/`) lets something through that the rule would stop. It needs a record and a second person.
 
 1. **Ask what and why.** The rule, the option, the entry, the reason, and what limits the risk until the end date.
 2. **Ask for the approver.** A second person, not the one asking, who approves it. Never fill this field yourself, and never with the name of the person who asked.

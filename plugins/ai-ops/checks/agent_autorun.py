@@ -31,7 +31,7 @@ DEFAULTS = {
                 r"DontRevokeOrItGoesBoom", r"\.cheopis\b", r"CHEOPIS_BUN_CACHE"],
 }
 NEVER_ALLOWED = ("campaign-marker",)  # a false match is fixed in the option "markers", not in the allow file
-GATE_EXCLUDE = [".git/", "node_modules/", "/gate/"]  # the gate runner's default
+GATE_EXCLUDE = [".git/", "node_modules/", "/gate/", "/.agents/skills/", "/.claude/skills/", "/.opencode/skills/"]  # the gate runner's default
 IC = re.IGNORECASE  # macOS and Windows open .Claude/Settings.json too, so every name is matched without case
 CONFIG_DIRS = (".claude", ".gemini", ".codex", ".cursor", ".vscode", ".opencode")
 AT = r"(?:^|.*/)"
