@@ -53,7 +53,7 @@ class Case(unittest.TestCase):
         self.assertIn("${SKILL_DIR}/plugins/docs/templates/docs/", text)
         self.assertNotIn("CLAUDE_PLUGIN_ROOT", text)
         self.assertTrue(text.startswith(FRONT.format(name="init")))
-        self.assertIn("version 1.2.3", text)
+        self.assertIn("(docs 0.1.0)", text)
         self.assertIn(bp.REPO_URL, text)
         self.assertIn("MIT licence", text)
 

@@ -145,8 +145,7 @@ def main():
         problems = assemble(args.repo, args.version, args.date)
         if not problems:
             print(f"CHANGELOG.md: {args.version} written. By hand: the lead paragraph, the rollback paragraph, "
-                  "metadata.version in .claude-plugin/marketplace.json, and the pin examples in both READMEs. "
-                  "Then run python3 scripts/build_portable.py: the portable copies in skills/ name the version.")
+                  "metadata.version in .claude-plugin/marketplace.json, and the pin examples in both READMEs.")
     for p in problems:
         print("FAIL " + p, file=sys.stderr)
     sys.exit(1 if problems else 0)
