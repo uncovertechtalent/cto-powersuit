@@ -107,16 +107,22 @@ This installs the portable copies in [`skills/`](skills/): each skill folder car
 OpenCode 2.5.1 was tested on 26 December 2026 with three skills from the portable copies, `/decisions:adr`, `/gate:gate-init` and `/fit:estate-assessment`, each with a local Qwen model and with Claude Sonnet: all six ran and listed every file they changed, and the local model found every file in the copies without a download. Codex has not been tested yet.
 
 - **What does not travel:** the hooks and the MCP server run only with the plugin install in Claude Code. `/security:secrets` takes its test fixtures, which hold made-up keys, from a clone.
-- **Mind the shell:** OpenCode's `external_directory: deny` stops its file tools outside the project, but not its shell. In the test, a model ran `find /` and read a file outside the project with `cat`; `webfetch: deny` does not stop `curl` either. Run the agent where it cannot read your other files: a separate user, a container, or on macOS a sandbox profile that denies the home folders and allows the project, started with `sandbox-exec -f <profile> opencode run ...`:
+- **Mind the shell:** OpenCode's `external_directory: deny` stops its file tools outside the project, but not its shell. In the test, a model ran `find /` and read a file outside the project with `cat`; `webfetch: deny` does not stop `curl` either. Run the agent where it cannot read your other files: a separate user, a container, or on macOS a sandbox profile (here `fence.sb`) that denies the home folders and allows only two folders: `PROJECT`, the project, and `AGENT`, an empty folder for the agent's own settings, data and temporary files:
 
 ```scheme
 (version 1)
 (allow default)
 (deny file-read* file-write* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders"))
-(allow file-read* file-write* (subpath "/path/to/project"))
+(allow file-read-metadata (path-ancestors (param "PROJECT")) (path-ancestors (param "AGENT")))
+(allow file-read* file-write* (subpath (param "PROJECT")) (subpath (param "AGENT")))
 ```
 
-  The agent needs its own configuration and data folders: allow them with more lines, or point `HOME` and the `XDG_*` folders into an allowed folder, as the test did, and allow the file with your model provider's key. Such a profile does not stop the agent from signalling your other processes or from using the network.
+```bash
+mkdir -p "$AGENT/tmp"
+cd "$PROJECT" && HOME="$AGENT" TMPDIR="$AGENT/tmp" sandbox-exec -D PROJECT="$PROJECT" -D AGENT="$AGENT" -f fence.sb opencode run "..."
+```
+
+  The agent reaches nothing else, so its configuration, and the key for your model provider, go into `$AGENT/.config/opencode/`. Apple's `/usr/bin/git` warns about a cache file it cannot write and still works. Such a profile does not stop the agent from signalling your other processes or from using the network.
 - **Claude through a gateway:** with an OpenAI-compatible provider (`@ai-sdk/openai-compatible`), OpenCode sends no cache marks, so every step pays full price for its input. With `@ai-sdk/anthropic` against the same gateway the cache works: one run of `/decisions:adr` cost a quarter as much.
 
 ## Versions and rollback
