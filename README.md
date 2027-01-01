@@ -59,7 +59,7 @@ These three plugins are the knowledge infrastructure layer and the optional part
 |---|---|---|
 | `vestige` | An output filter you calibrate to yourself. `/vestige:calibrate` mines your own transcripts for the moments you pushed back and builds your catalog from them. Hooks scan every reply and every Markdown file Claude writes. | Node 14+ |
 | `vault` | A plain-Markdown vault with hybrid keyword and semantic search, served to Claude as an MCP server. Skills to create the vault, seed it from an interview, atomize documents into it, and copy a GitHub repository's issues, pull requests, and documents into it. | [uv](https://docs.astral.sh/uv/) (Python 3.12+) |
-| `stance` | Stance filters against the trained accommodation reflex: `professional-b2` (plain register, no politeness vestiges), `good-chad` (holds position under pushback, no grovel), `receipts` (probe before you assert), `poles` (decisions without the hedge) and `mode-leak` (speech devices in writing). | Node 14+, bash |
+| `stance` | Stance filters against the trained accommodation reflex: `professional-b2` (plain register, no politeness vestiges), `good-chad` (holds position under pushback, no grovel), `receipts` (probe before you assert), `poles` (decisions without the hedge), `bofh` and `pfy` (the operator's and the apprentice's read of a request), and `mode-leak` (speech devices in writing). | Node 14+, bash |
 
 The plugins are independent. Install the ones you need. Each module works without the others; the gate checks of the modules need `gate` to run in CI. On an existing repository, start with `/sdlc:sdlc-audit`: it needs no other module and names the module that fills each gap.
 
@@ -227,7 +227,7 @@ The private boundary: folders listed in `.vsearchignore` at the vault root, and 
 
 The stance plugin is on by default. At session start its hooks load `receipts`, `professional-b2` (level `full`), `good-chad` and two example pairs of corrected output. On every prompt the mode trackers re-inject a one-line reminder for each active mode.
 
-Switch modes in the session: `/stance:professional-b2 lite|full|ultra`, `b2 mode`, `stop b2`, `/stance:good-chad off`, `stop good chad`, `normal mode` (all off). `poles` and `mode-leak` run only when you invoke them.
+Switch modes in the session: `/stance:professional-b2 lite|full|ultra`, `b2 mode`, `stop b2`, `/stance:good-chad off`, `stop good chad`, `normal mode` (all off). `poles`, `bofh`, `pfy`, and `mode-leak` run only when you invoke them.
 
 Change the defaults with environment variables (shell, or the `env` block in `settings.json`):
 
