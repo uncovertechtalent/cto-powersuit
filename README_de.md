@@ -63,7 +63,7 @@ Diese drei Plugins bilden die Ebene der Wissensinfrastruktur und sind die option
 |---|---|---|
 | `vestige` | Ein Ausgabefilter, den du auf dich selbst kalibrierst. `/vestige:calibrate` durchsucht deine eigenen Transkripte nach den Momenten, in denen du widersprochen hast, und baut daraus deinen Katalog. Hooks prüfen jede Antwort und jede Markdown-Datei, die Claude schreibt. | Node 14+ |
 | `vault` | Ein Vault aus reinem Markdown mit hybrider Stichwort- und semantischer Suche, für Claude als MCP-Server bereitgestellt. Skills, um den Vault anzulegen, ihn aus einem Interview zu befüllen, Dokumente in Atome zu zerlegen und die Issues, Pull Requests und Dokumente eines GitHub-Repositorys hineinzukopieren. | [uv](https://docs.astral.sh/uv/) (Python 3.12+) |
-| `stance` | Haltungsfilter gegen den antrainierten Anpassungsreflex: `professional-b2` (klares Register, keine Höflichkeitsreste), `good-chad` (hält die Position bei Widerspruch, kein Einknicken), `receipts` (erst prüfen, dann behaupten), `poles` (Entscheidungen ohne Absicherungsfloskeln) und `mode-leak` (Sprechmuster in geschriebenem Text). | Node 14+, bash |
+| `stance` | Haltungsfilter gegen den antrainierten Anpassungsreflex: `professional-b2` (klares Register, keine Höflichkeitsreste), `good-chad` (hält die Position bei Widerspruch, kein Einknicken), `receipts` (erst prüfen, dann behaupten), `poles` (Entscheidungen ohne Absicherungsfloskeln), `bofh` und `pfy` (der Blick des Betreibers und des Lehrlings auf eine Anfrage) und `mode-leak` (Sprechmuster in geschriebenem Text). | Node 14+, bash |
 
 Die Plugins sind unabhängig voneinander. Installiere die, die du brauchst. Jedes Modul funktioniert ohne die anderen; die Gate-Checks der Module brauchen `gate`, um in der CI zu laufen. In einem bestehenden Repository beginnst du mit `/sdlc:sdlc-audit`: Es braucht kein anderes Modul und nennt für jede Lücke das Modul, das sie schließt.
 
@@ -231,7 +231,7 @@ Die private Grenze: Ordner, die in `.vsearchignore` im Stammordner des Vaults st
 
 Das Plugin `stance` ist standardmäßig aktiv. Beim Start einer Sitzung laden seine Hooks `receipts`, `professional-b2` (Stufe `full`), `good-chad` und zwei Beispielpaare korrigierter Ausgabe. Bei jedem Prompt fügen die Modus-Tracker für jeden aktiven Modus eine einzeilige Erinnerung ein.
 
-Modi in der Sitzung umschalten: `/stance:professional-b2 lite|full|ultra`, `b2 mode`, `stop b2`, `/stance:good-chad off`, `stop good chad`, `normal mode` (alle aus). `poles` und `mode-leak` laufen nur, wenn du sie aufrufst.
+Modi in der Sitzung umschalten: `/stance:professional-b2 lite|full|ultra`, `b2 mode`, `stop b2`, `/stance:good-chad off`, `stop good chad`, `normal mode` (alle aus). `poles`, `bofh`, `pfy` und `mode-leak` laufen nur, wenn du sie aufrufst.
 
 Die Standardwerte änderst du mit Umgebungsvariablen (in der Shell oder im `env`-Block von `settings.json`):
 

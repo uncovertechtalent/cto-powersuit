@@ -1,7 +1,7 @@
 {
   "name": "stance",
-  "version": "0.1.2",
-  "description": "Stance filters for Claude Code: professional-b2 (plain B2 register, no politeness vestiges), good-chad (holds position under pushback, no grovel), a receipts standard, poles for decisions, and a mode-leak check for speech devices in writing.",
+  "version": "0.2.0",
+  "description": "Stance filters for Claude Code: professional-b2 (plain B2 register, no politeness vestiges), good-chad (holds position under pushback, no grovel), a receipts standard, poles for decisions, bofh and pfy for the operator's and the apprentice's read of a request, and a mode-leak check for speech devices in writing.",
   "author": { "name": "Stefan Coetzee", "url": "https://github.com/uncovertechtalent" },
   "license": "MIT",
   "keywords": ["sycophancy", "stance", "register", "style", "hooks"]

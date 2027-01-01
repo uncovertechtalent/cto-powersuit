@@ -237,12 +237,14 @@
     {
       "name": "stance",
       "source": "./plugins/stance",
-      "description": "Stance filters: professional-b2, good-chad, receipts, poles, mode-leak.",
+      "description": "Stance filters: professional-b2, good-chad, receipts, poles, bofh, pfy, mode-leak.",
       "category": "productivity",
       "skills": [
         "./skills/beta",
+        "./skills/bofh",
         "./skills/good-chad",
         "./skills/mode-leak",
+        "./skills/pfy",
         "./skills/poles",
         "./skills/professional-b2",
         "./skills/receipts"
