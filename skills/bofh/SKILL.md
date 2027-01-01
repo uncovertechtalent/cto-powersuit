@@ -8,7 +8,8 @@ description: >
   every BOFH read ends in a committed CALL outside the persona. Pairs with pfy and joins
   a poles lineup on request. Use on requests, tickets, plans, designs, vendor offers, and
   audits; skip on factual questions and on a person's own account of their life.
-  Activates on "/bofh", "ask the BOFH", "what would the BOFH do", "BOFH read".
+  Activates on "/bofh", "ask the BOFH", "what would the BOFH do", "BOFH read", "BOFH and
+  PFY read", "poles with the BOFH and the PFY".
 user-invocable: true
 ---
 
